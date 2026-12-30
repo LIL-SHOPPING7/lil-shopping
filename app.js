@@ -453,9 +453,10 @@ async function loadAdmin(){
   // مفتاح DHD: نخليو غير علم «محفوظ/لا» في الذاكرة، القيمة ما تبقاش ولا تبان في الصفحة
   const dhdTokenSaved = !!(settingsMap.dhd_api_token||"").trim();
   delete settingsMap.dhd_api_token;
+  const autoValidateDhd = ["true","1","on","yes"].includes((settingsMap.auto_validate_dhd||"").trim().toLowerCase());
   const aiKeySaved = !!(settingsMap.ai_api_key||"").trim();
   delete settingsMap.ai_api_key;
-  A = {orders, prods, vars, expenses, blacklist, notes, events, landings, discounts:discounts||[], pages:pages||[], dhdTokenSaved, aiKeySaved,
+  A = {orders, prods, vars, expenses, blacklist, notes, events, landings, discounts:discounts||[], pages:pages||[], dhdTokenSaved, aiKeySaved, autoValidateDhd,
     costs:Object.fromEntries(costs.map(c=>[c.product_id,c.cost])),
     settings:settingsMap,
     v2: settings.length>0 || costs.length>0};
@@ -512,10 +513,37 @@ async function setOrderStatus(order, status){
   return !error;
 }
 
-/* تأكيد + إرسال مباشر لـDHD عبر Edge Function (المفتاح يبقى في الخادم) */
+/* حذف طلبية من المنصة (بعد إلغائها في DHD إذا تبعثت): يرجع المخزون،
+   يحذف سجل المكالمات، ومن بعد يحذف الطلبية. الحذف هنا ما يلغي والو عند DHD. */
+async function deleteOrder(order){
+  const warn = "تحذف هذه الطلبية نهائياً من منصتك؟\n" +
+    "إذا بعثتها لـDHD، الغيها أولاً في منصة DHD من بعد احذفها هنا؛ الحذف هنا ما يلغيها عند DHD." +
+    (order.tracking ? "\nرقم التتبع: " + order.tracking : "");
+  if (!confirm(warn)) return false;
+  if (order.stock_deducted) await adjustStock(order,+1);
+  await sb.from("call_log").delete().eq("order_id",order.id);
+  const {error} = await sb.from("orders").delete().eq("id",order.id);
+  if (error){ alert("ما تحذفتش الطلبية: " + (error.message||"خطأ")); return false; }
+  A.orders = A.orders.filter(x=>String(x.id)!==String(order.id));
+  return true;
+}
+function bindOrderDeleteCancel(rerender){
+  app.querySelectorAll("[data-delorder]").forEach(b=>b.onclick=async()=>{
+    const o=A.orders.find(x=>String(x.id)===b.dataset.delorder); if(!o) return;
+    if (await deleteOrder(o)){ await loadAdmin(); await loadData(); }
+    rerender(); });
+  app.querySelectorAll("[data-cancelorder]").forEach(b=>b.onclick=async()=>{
+    const o=A.orders.find(x=>String(x.id)===b.dataset.cancelorder); if(!o) return;
+    if (!confirm("تلغي هذه الطلبية؟ المخزون يرجع إذا كان تنقّص." +
+      (o.tracking ? "\nإذا بعثتها لـDHD، الغيها ثاني في منصة DHD." : ""))) return;
+    await setOrderStatus(o,"cancelled"); await loadAdmin(); await loadData(); rerender(); });
+}
+
+/* إرسال لـDHD للموافقة عبر Edge Function: تتخلق بلا تأكيد شحن،
+   وصاحب المتجر يوافق عليها بنفسو في منصة DHD (إلا إذا فعّل التأكيد التلقائي) */
 async function shipOrderDhd(order, btn){
   if (order.tracking){ alert("هذه الطلبية مبعوثة أصلاً — رقم التتبع: "+order.tracking); return false; }
-  if (!confirm("تأكد وتبعث هذه الطلبية لـDHD درك؟\n"+order.customer_name+" — "+fmt(order.total)+" عند الاستلام")) return false;
+  if (!confirm("تبعث هذه الطلبية لـDHD؟\n"+order.customer_name+" — "+fmt(order.total)+" عند الاستلام\nالطلبية تتخلق في DHD بلا تأكيد، توافق عليها بنفسك في منصة DHD قبل الشحن.")) return false;
   if (btn){ btn.disabled = true; btn.textContent = "جاري الإرسال لـDHD…"; }
   let data, error;
   try {
@@ -529,19 +557,23 @@ async function shipOrderDhd(order, btn){
       ? "دالة الإرسال لـDHD (dhd-ship) مازال ما تنشرتش في Supabase — انشرها من Edge Functions كيما في README، ومن بعد عاود."
       : "ما تبعثتش الطلبية لـDHD: " + (msg || "خطأ غير معروف") +
         "\nتحقق بلي مفتاح DHD محفوظ في الإعدادات وبلي البلدية صحيحة، ومن بعد عاود.");
-    if (btn){ btn.disabled = false; btn.textContent = "تأكيد وإرسال لـDHD"; }
+    if (btn){ btn.disabled = false; btn.textContent = "إرسال لـDHD للموافقة"; }
     return false;
   }
-  // نجح الإرسال: الدالة حطت tracking وstatus=shipped في قاعدة البيانات
+  // نجح الإرسال: الدالة حطت tracking، والحالة confirmed (تستنى موافقة صاحب
+  // المتجر في DHD) — ولا shipped غير إذا التأكيد التلقائي مفعّل وتأكدت صح
   order.tracking = data.tracking || order.tracking;
-  order.status = "shipped";
+  order.status = data.validated ? "shipped" : "confirmed";
   if (!order.stock_deducted){
     const warnings = await adjustStock(order,-1);
     const {error:uerr} = await sb.from("orders").update({stock_deducted:true}).eq("id",order.id);
     if (!uerr) order.stock_deducted = true;
     if (warnings.length) alert("تنبيه مخزون:\n"+warnings.join("\n"));
   }
-  alert("تبعثت الطلبية لـDHD ✓\nرقم التتبع: " + (order.tracking || "—"));
+  alert(data.validated
+    ? "تبعثت وتأكدت الطلبية عند DHD ✓\nرقم التتبع: " + (order.tracking || "—")
+    : "تخلقت الطلبية في DHD ✓\nرقم التتبع: " + (order.tracking || "—") +
+      "\nمازال ما تشحنتش: ادخل لمنصة DHD ووافق عليها بنفسك قبل الشحن.");
   return true;
 }
 
@@ -611,7 +643,7 @@ function tabToday(){
     [A.prods.length>0,"أضف منتجك الأول","products","زيد منتج",
      A.prods.length?A.prods.length+" منتج في المتجر":"ما كاش منتجات بعد"],
     [A.dhdTokenSaved,"اربط شركة التوصيل","shipping","ربط التوصيل",
-     A.dhdTokenSaved?"DHD مربوطة بالمفتاح ✓":"حط مفتاح DHD باش الطلبية المؤكدة توصلها مباشرة"],
+     A.dhdTokenSaved?"DHD مربوطة بالمفتاح ✓":"حط مفتاح DHD باش تبعث الطلبية لـDHD وتوافق عليها بنفسك"],
     [o.length>0,"جرّب طلباً من متجرك","","شوف المتجر",
      o.length?o.length+" طلبية وصلت للوحة ✓":"اطلب كزبونة وشوف الطلبية توصل هنا"],
     [confirmedAny,"أكّد طلبك التجريبي","orders","روح للطلبات",
@@ -683,9 +715,12 @@ function orderRow(x){
       <input data-note="${x.id}" placeholder="ملاحظة…" value="${esc(x.notes||"")}">
       <button class="btn small" data-savecall="${x.id}">حفظ المكالمة</button></td>
     <td>${x.tracking
-        ? `<span class="badge">تتبع DHD: ${esc(x.tracking)}</span><br>`
+        ? (x.status==="confirmed"
+            ? `<span class="badge riskMed">في DHD — يستنى موافقتك</span><br><span class="badge">تتبع DHD: ${esc(x.tracking)}</span><br>`
+            : `<span class="badge">تتبع DHD: ${esc(x.tracking)}</span><br>`)
         : (["new","confirmed"].includes(x.status)
-            ? `<button class="btn small" data-shipdhd="${x.id}">تأكيد وإرسال لـDHD</button><br>` : "")}
+            ? `<button class="btn small" data-shipdhd="${x.id}">إرسال لـDHD للموافقة</button><br>` : "")}
+      ${x.status!=="cancelled"?`<button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلبية</button><br>`:""}
       <button class="btn small danger" data-delorder="${x.id}">حذف</button></td></tr>`;
 }
 function tabOrders(){
@@ -727,10 +762,7 @@ function tabOrders(){
     if(!o) return;
     if(await shipOrderDhd(o,b)){ await loadAdmin(); await loadData(); }
     rerender(); });
-  app.querySelectorAll("[data-delorder]").forEach(b=>b.onclick=async()=>{
-    if(confirm("تحذف هذه الطلبية نهائياً؟")){
-      await sb.from("orders").delete().eq("id",b.dataset.delorder);
-      A.orders=A.orders.filter(x=>String(x.id)!==b.dataset.delorder); rerender(); } });
+  bindOrderDeleteCancel(rerender);
   app.querySelectorAll("[data-blacklist]").forEach(b=>b.onclick=async()=>{
     const phone=b.dataset.blacklist;
     if(!confirm("تحط الرقم "+phone+" في القائمة السوداء؟"))return;
@@ -951,9 +983,13 @@ function tabStats(){
 }
 
 function dhdTokenCard(){
-  return `<div class="summary"><h3>التوصيل DHD — الإرسال المباشر</h3>
-    <p>حط مفتاح DHD API تاعك هنا مرة وحدة، ومن بعد كل طلبية تأكدها بزر
-    «تأكيد وإرسال لـDHD» في الطلبات توصل شركة التوصيل مباشرة ويرجع رقم التتبع للوحة.</p>
+  return `<div class="summary"><h3>التوصيل DHD — الإرسال للموافقة</h3>
+    <p>حط مفتاح DHD API تاعك هنا مرة وحدة، ومن بعد زر «إرسال لـDHD للموافقة» في الطلبات
+    يخلق الطلبية في DHD ويرجع رقم التتبع للوحة. <b>الطلبية تتخلق في DHD بلا تأكيد،
+    توافق عليها بنفسك في منصة DHD قبل الشحن</b> — ما تتشحنش وحدها.</p>
+    <div class="row"><label><input type="checkbox" id="autoValidateDhd" ${A.autoValidateDhd?"checked":""}>
+      تأكيد تلقائي عند DHD (auto_validate_dhd) — مطفي افتراضياً؛ فعّلو غير إذا حبيت
+      الطلبية تتأكد وتتشحن وحدها بلا موافقتك في DHD</label></div>
     <div class="row"><label>مفتاح DHD API</label>
       <input id="setDhdToken" type="password" autocomplete="off"
         placeholder="${A.dhdTokenSaved?"•••••••• (محفوظ — اكتب مفتاح جديد للتبديل)":"الصق المفتاح هنا"}"></div>
@@ -964,6 +1000,16 @@ function dhdTokenCard(){
     والإرسال يديرو خادم Supabase (Edge Function) ماشي المتصفح. ما تبعث المفتاح لحتى واحد في المحادثة.</p></div>`;
 }
 function bindDhdTokenForm(rerender){
+  const toggle=document.getElementById("autoValidateDhd");
+  if(toggle) toggle.onchange=async()=>{
+    const value=toggle.checked?"true":"false";
+    const {error}=await sb.from("settings").upsert({key:"auto_validate_dhd",value});
+    if(error){ toggle.checked=!toggle.checked; alert("ما تحفظش الإعداد — شغّل schema v2 أولاً"); return; }
+    A.autoValidateDhd=toggle.checked;
+    alert(toggle.checked
+      ? "تفعّل التأكيد التلقائي: الطلبية المبعوثة لـDHD تتأكد وتتشحن وحدها."
+      : "تطفى التأكيد التلقائي: الطلبية تتخلق في DHD وتوافق عليها بنفسك قبل الشحن.");
+    rerender(); };
   const save=document.getElementById("saveDhdToken"); if(!save) return;
   save.onclick=async()=>{
     const input=document.getElementById("setDhdToken");
@@ -983,29 +1029,40 @@ function bindDhdTokenForm(rerender){
 }
 
 function tabTracking(){
-  const shipped=A.orders.filter(x=>x.tracking||x.status==="shipped");
+  const shipped=A.orders.filter(x=>["shipped","delivered","returned"].includes(x.status));
+  const awaitingApproval=A.orders.filter(x=>x.status==="confirmed"&&x.tracking);
   const waiting=A.orders.filter(x=>x.status==="confirmed"&&!x.tracking);
   adminShell("tracking", `<h1 class="adminH">التتبع</h1>
     <div class="stats">
       <div class="stat"><b>${shipped.length}</b>طرد مشحون</div>
+      <div class="stat"><b>${awaitingApproval.length}</b>في DHD تستنى موافقتك</div>
       <div class="stat"><b>${waiting.length}</b>مؤكدة تستنى الإرسال</div>
       <div class="stat"><b>${A.orders.filter(x=>x.status==="delivered").length}</b>تم توصيلها</div>
       <div class="stat"><b>${A.orders.filter(x=>x.status==="returned").length}</b>مرتجعة</div></div>
-    ${waiting.length?`<div class="opCard"><h2>مؤكدة مازال ما تشحنتش</h2>
+    ${awaitingApproval.length?`<div class="opCard"><h2>في DHD — يستنى موافقتك</h2>
+      <p>هذو الطلبيات تخلقو في DHD بلا تأكيد ومازال ما تشحنوش. ادخل لمنصة DHD،
+      وافق عليهم بنفسك، ومن بعد بدّل حالتهم لـ«تم الشحن» في الطلبات.</p>
+      ${awaitingApproval.map(x=>`<div class="checkRow"><span>${esc(x.customer_name)} — تتبع ${esc(x.tracking)} — ${x.wilaya_id} ${esc(x.wilaya_name||"")} ${esc(x.commune)}</span>
+        <span class="badge riskMed">في DHD — يستنى موافقتك</span>
+        <button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلبية</button>
+        <button class="btn small danger" data-delorder="${x.id}">حذف</button></div>`).join("")}</div>`:""}
+    ${waiting.length?`<div class="opCard"><h2>مؤكدة مازال ما تبعثتش لـDHD</h2>
       ${waiting.map(x=>`<div class="checkRow"><span>${esc(x.customer_name)} — ${x.wilaya_id} ${esc(x.wilaya_name||"")} ${esc(x.commune)}</span>
-        <button class="btn small" data-shipdhd="${x.id}">تأكيد وإرسال لـDHD</button></div>`).join("")}</div>`:""}
+        <button class="btn small" data-shipdhd="${x.id}">إرسال لـDHD للموافقة</button></div>`).join("")}</div>`:""}
     <div class="opCard"><h2>الطرود المشحونة</h2>
-    ${shipped.length?`<div style="overflow-x:auto"><table><tr><th>رقم التتبع</th><th>الزبونة</th><th>الوجهة</th><th>المجموع</th><th>الحالة</th><th>التاريخ</th></tr>
+    ${shipped.length?`<div style="overflow-x:auto"><table><tr><th>رقم التتبع</th><th>الزبونة</th><th>الوجهة</th><th>المجموع</th><th>الحالة</th><th>التاريخ</th><th></th></tr>
       ${shipped.map(x=>`<tr><td><b>${esc(x.tracking||"—")}</b></td><td>${esc(x.customer_name)}<br>${esc(x.phone)}</td>
         <td>${x.wilaya_id} ${esc(x.wilaya_name||"")} — ${esc(x.commune)} (${x.delivery_type==="desk"?"مكتب":"دار"})</td>
         <td>${fmt(x.total)}</td><td>${STATUS[x.status]||x.status}</td>
-        <td>${new Date(x.created_at).toLocaleDateString("fr-DZ")}</td></tr>`).join("")}</table></div>`
-      :`<p class="emptyState">ما كاش طرود مشحونة بعد — كي تبعث أول طلبية لـDHD، رقم تتبعها يبان هنا.</p>`}
+        <td>${new Date(x.created_at).toLocaleDateString("fr-DZ")}</td>
+        <td>${x.status!=="cancelled"?`<button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلبية</button> `:""}<button class="btn small danger" data-delorder="${x.id}">حذف</button></td></tr>`).join("")}</table></div>`
+      :`<p class="emptyState">ما كاش طرود مشحونة بعد — الطلبية المبعوثة لـDHD تبقى «تستنى موافقتك» حتى توافق عليها في DHD وتبدّل حالتها لـ«تم الشحن».</p>`}
     <p>حالة الطرد عند DHD تتبدل يدوياً في الطلبات درك (تم التوصيل/مرتجع) كي تعرف النتيجة.</p></div>`);
   app.querySelectorAll("[data-shipdhd]").forEach(b=>b.onclick=async()=>{
     const o=A.orders.find(x=>String(x.id)===b.dataset.shipdhd);
     if(o && await shipOrderDhd(o,b)){ await loadAdmin(); await loadData(); }
     tabTracking(); });
+  bindOrderDeleteCancel(tabTracking);
 }
 
 function tabAppearance(){
@@ -1078,8 +1135,10 @@ function tabShipping(){
       ${A.aiKeySaved?`<button class="btn small danger" id="clearAiKey">مسح المفتاح</button>`:""}
       <p>المفتاح يتحفظ في قاعدة بياناتك وما يبانش للزبونات. ما تبعثوش في المحادثة.</p></div>
     <div class="opCard"><h2>كيفاش يخدم الإرسال</h2>
-      <p>1) أكّد الطلبية مع الزبونة بالهاتف. 2) اضغط «تأكيد وإرسال لـDHD» في الطلبات.
-      3) الطلبية توصل DHD ويرجع رقم التتبع، والحالة تولي «تم الشحن» والمخزون ينقص.
+      <p>1) أكّد الطلبية مع الزبونة بالهاتف. 2) اضغط «إرسال لـDHD للموافقة» في الطلبات:
+      الطلبية تتخلق في DHD بلا تأكيد ويرجع رقم التتبع، والحالة تبقى «مؤكد» والمخزون ينقص.
+      3) ادخل لمنصة DHD ووافق عليها بنفسك قبل الشحن، ومن بعد بدّل حالتها لـ«تم الشحن» هنا.
+      التأكيد التلقائي مطفي افتراضياً وما يخدم غير إذا فعّلتو بنفسك في الأعلى.
       الولايات 50/54/56 توصيلها يدوي، والمكتب غير متوفر في بني عباس والمغير.</p></div>`);
   bindDhdTokenForm(tabShipping);
 }
