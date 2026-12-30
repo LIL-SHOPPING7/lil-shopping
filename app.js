@@ -323,19 +323,88 @@ function addToCart(vid, qty){
   const want = (line?line.qty:0) + qty;
   if (want > f.v.stock){ alert("بقات " + f.v.stock + " فقط من هذا اللون"); return; }
   if (line) line.qty = want; else cart.push({variant_id:vid, qty});
-  pixel("AddToCart", {content_name:f.p.name, value:f.p.price*qty, currency:"DZD", quantity:qty});
+  pixel("AddToCart", {content_name:f.p.name, value:variantPrice(f.p,f.v)*qty, currency:"DZD", quantity:qty});
   saveCart(); location.hash = "#/cart";
 }
 
 /* ===== المتجر ===== */
 let shopState = {q:"", cat:"الكل", sort:"new", favOnly:false};
+
+/* ===== ألوان/مقاسات/أسعار القطع (variants) ===== */
+const SIZES = ["XS","S","M","L","XL","XXL","قياس موحد"];
+const variantPrice = (p,v) => (v && Number(v.price)>0) ? Number(v.price) : (p?p.price:0);
+function parseVariant(v){
+  let color=(v&&v.color)||"", size=(v&&v.size)||"";
+  if(!color && !size && v && v.name){
+    const parts=String(v.name).split(/\s*[-–—/]\s*/).map(x=>x.trim()).filter(Boolean);
+    if(parts.length>=2){ color=parts[0]; size=parts.slice(1).join(" - "); }
+    else if(SIZES.includes(parts[0])) size=parts[0];
+    else color=parts[0]||"";
+  }
+  return {color:color||"قياس موحد", size:size||"قياس موحد"};
+}
+const variantName = (color,size) =>
+  [String(color||"").trim(), String(size||"").trim()].filter(Boolean).join(" - ") || "قياس موحد";
+/* ===== v11: حقول المنتج الإضافية (سعر قديم/معرض/مميزات/SEO) ===== */
+const asArray = x => Array.isArray(x) ? x : (typeof x==="string" && x.trim().startsWith("[")
+  ? (()=>{try{return JSON.parse(x)||[]}catch(e){return[]}})() : []);
+const productGallery = p => [...new Set(asArray(p&&p.gallery).filter(Boolean))];
+const productFeatures = p => asArray(p&&p.features).map(x=>String(x||"").trim()).filter(Boolean);
+const productCustomFields = p => asArray(p&&p.custom_fields)
+  .map(x=>({label:String((x&&x.label)||"").trim(), value:String((x&&x.value)||"").trim()}))
+  .filter(x=>x.label&&x.value);
+/* السعر القديم يبان غير إذا كان حقيقي وأكبر من السعر الحالي — بلا تخفيض وهمي */
+const oldPriceHTML = (p,price) => (Number(p&&p.old_price)>Number(price||p.price))
+  ? `<span class="oldPrice">${fmt(p.old_price)}</span>
+     <span class="badge riskLow">وفّري ${fmt(p.old_price-(price||p.price))}</span>` : "";
+/* وصف غني خفيف: **عريض** *مائل* ## عنوان - قائمة (بعد esc، بلا HTML خام) */
+function richText(t){
+  const lines=String(t||"").split(/\n/); let html="", inList=false;
+  const inline=x=>esc(x).replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>")
+    .replace(/(^|[^*])\*([^*]+)\*/g,"$1<i>$2</i>");
+  for(const ln of lines){
+    const line=ln.trim();
+    if(line.startsWith("- ")||line.startsWith("• ")){
+      if(!inList){html+="<ul class=\"richList\">";inList=true;}
+      html+=`<li>${inline(line.slice(2))}</li>`; continue; }
+    if(inList){html+="</ul>";inList=false;}
+    if(!line) continue;
+    if(line.startsWith("## ")) html+=`<h3>${inline(line.slice(3))}</h3>`;
+    else html+=`<p>${inline(line)}</p>`;
+  }
+  if(inList) html+="</ul>";
+  return html;
+}
+/* رفع صورة/فيديو لـSupabase Storage (bucket product-media — schema v10).
+   إذا الـbucket مازال ما تدارش: الصورة تتخزن مصغّرة data-URL،
+   والفيديو يطلب تشغيل schema v10 ولا رابط مباشر. */
+async function uploadMedia(file, kind){
+  if(!file) return "";
+  const ext=(String(file.name||"").split(".").pop()||(kind==="video"?"mp4":"jpg"))
+    .toLowerCase().replace(/[^a-z0-9]/g,"")||"bin";
+  const path=(kind==="video"?"videos/":"images/")+Date.now().toString(36)+"-"+
+    Math.random().toString(36).slice(2,8)+"."+ext;
+  if(sb && sb.storage){
+    try{
+      const {error}=await sb.storage.from("product-media")
+        .upload(path,file,{upsert:false,contentType:file.type||undefined});
+      if(!error){
+        const {data}=sb.storage.from("product-media").getPublicUrl(path);
+        if(data && data.publicUrl) return data.publicUrl;
+      }
+    }catch(e){/* نكملو للبديل */}
+  }
+  if(kind==="image") return await readImageFile(file);
+  throw new Error("ما ترفعش الفيديو — شغّل supabase-schema-v10.sql أولاً (bucket product-media)، ولا حط رابط فيديو مباشر.");
+}
 function productCard(p){
   const img = (p.variants[0]||{}).image_url || "assets/logo.png";
   return `<article class="card">
     <button class="favBtn ${isFav(p.id)?"on":""}" data-fav="${p.id}" aria-label="المفضلة">${isFav(p.id)?"♥":"♡"}</button>
     <a href="#/product/${p.id}"><img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy"></a>
     <div class="pad"><span class="badge">${esc(p.category||"أخرى")}</span>
-    <h3>${esc(p.name)}</h3><div class="price">${fmt(p.price)}</div>
+    <h3>${esc(p.name)}</h3>${p.brand?`<p class="brandLine">${esc(p.brand)}</p>`:""}
+    <div class="price">${fmt(p.price)}${oldPriceHTML(p)}</div>
     <p>${inStock(p) ? '<span class="ok">متوفر</span>' : '<span class="soldout">نفد المخزون</span>'}</p>
     <a class="btn" href="#/product/${p.id}">${inStock(p)?"اطلبي الآن":"شوفي التفاصيل"}</a></div></article>`;
 }
@@ -434,17 +503,38 @@ function viewProduct(id){
   const p = products.find(x=>x.id===id); if(!p){ app.innerHTML="<p>المنتج غير موجود</p>"; return; }
   pixel("ViewContent", {content_name:p.name, value:p.price, currency:"DZD"});
   trackEvent("product_view", p.id);
-  let sel = (p.variants.find(v=>v.stock>0) || p.variants[0] || {}).id, qty = 1;
+  const vars=(p.variants||[]).map(v=>({...v,...parseVariant(v)}));
+  const colors=[...new Set(vars.map(v=>v.color))];
+  let selColor=(vars.find(v=>v.stock>0)||vars[0]||{}).color||"", selSize="", qty=1;
+  const sizesFor=c=>[...new Set(vars.filter(v=>v.color===c).map(v=>v.size))];
+  const pick=()=>vars.find(v=>v.color===selColor&&v.size===selSize)
+              || vars.find(v=>v.color===selColor&&v.stock>0)
+              || vars.find(v=>v.color===selColor) || vars[0] || {};
+  selSize=(pick()||{}).size||"";
   const related = products.filter(x=>x.id!==p.id);
+  let gallerySel = ""; // صورة إضافية مختارة من المعرض (فارغة = صورة القطعة)
   const render = () => {
-    const v = p.variants.find(x=>x.id===sel) || {};
+    const v = pick(); selSize=v.size||selSize;
     qty = Math.max(1, Math.min(qty, Math.max(1, v.stock||1)));
+    const price=variantPrice(p,v);
+    const galleryImgs=[...new Set([...vars.map(x=>x.image_url),...productGallery(p)].filter(Boolean))];
     app.innerHTML = `<div class="gallery"><div>
-      <img class="main" src="${esc(v.image_url||"assets/logo.png")}" alt="${esc(p.name)}">
-      <div class="thumbs">${p.variants.map(x=>`<img src="${esc(x.image_url||"")}" class="${x.id===sel?"on":""}" data-v="${x.id}" alt="${esc(x.name)}">`).join("")}</div></div>
+      <img class="main" src="${esc(gallerySel||v.image_url||galleryImgs[0]||"assets/logo.png")}" alt="${esc(p.name)}">
+      <div class="thumbs">${galleryImgs.map(u=>`<img src="${esc(u)}" class="${u===(gallerySel||v.image_url)?"on":""}" data-gal="${esc(u)}" alt="${esc(p.name)}">`).join("")}</div></div>
       <div><span class="badge">${esc(p.category||"أخرى")}</span>
-      <h1>${esc(p.name)}</h1><div class="price">${fmt(p.price)}</div><p>${esc(p.description||"")}</p>
-      <label>اللون</label><div>${p.variants.map(x=>`<button class="variantBtn ${x.id===sel?"on":""}" data-v="${x.id}" ${x.stock<=0?"disabled":""}>${esc(x.name)}${x.stock<=0?" — نفد":x.stock<=2?" — بقات "+x.stock:""}</button>`).join("")}</div>
+      ${p.brand?`<span class="badge">${esc(p.brand)}</span>`:""}
+      <h1>${esc(p.name)}</h1><div class="price">${fmt(price)}${oldPriceHTML(p,price)}</div>
+      <div class="richDesc">${richText(p.description||"")}</div>
+      ${productFeatures(p).length?`<ul class="lpBenefits">${productFeatures(p).map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`:""}
+      ${productCustomFields(p).length?`<div class="summary">${productCustomFields(p).map(f=>
+        `<div><span>${esc(f.label)}</span><b>${esc(f.value)}</b></div>`).join("")}</div>`:""}
+      <label>اللون</label><div>${colors.map(c=>{
+        const cv=vars.filter(x=>x.color===c), st=cv.reduce((a,x)=>a+(x.stock||0),0);
+        return `<button class="variantBtn ${c===selColor?"on":""}" data-color="${esc(c)}" ${st<=0?"disabled":""}>${esc(c)}${st<=0?" — نفد":st<=2?" — بقات "+st:""}</button>`;}).join("")}</div>
+      <label>المقاس</label><div>${sizesFor(selColor).map(z=>{
+        const zv=vars.find(x=>x.color===selColor&&x.size===z)||{};
+        return `<button class="variantBtn ${z===selSize?"on":""}" data-size="${esc(z)}" ${zv.stock<=0?"disabled":""}>${esc(z)}${zv.stock<=0?" — نفد":zv.stock<=2?" — بقات "+zv.stock:""}${Number(zv.price)>0&&Number(zv.price)!==p.price?" — "+fmt(zv.price):""}</button>`;}).join("")}</div>
+      <p>${v.stock>0?`<span class="ok">متوفر: ${v.stock} قطعة (${esc(v.color)} - ${esc(v.size)})</span>`:'<span class="soldout">نفد هذا اللون/المقاس</span>'}</p>
       <label>الكمية</label><div class="qtyRow">
         <button class="btn small ghost" id="qMinus">−</button><b id="qVal">${qty}</b>
         <button class="btn small ghost" id="qPlus">+</button></div>
@@ -456,12 +546,16 @@ function viewProduct(id){
       ${reviewsHTML(p)}
       ${related.length?`<section><h2>يعجبك أيضاً</h2><div class="grid">${related.map(productCard).join("")}</div></section>`:""}
       ${FAQ_HTML}`;
-    app.querySelectorAll("[data-v]").forEach(el=>el.onclick=()=>{sel=el.dataset.v;qty=1;render();});
+    app.querySelectorAll("[data-v]").forEach(el=>el.onclick=()=>{
+      const x=vars.find(y=>y.id===el.dataset.v); if(x){selColor=x.color;selSize=x.size;qty=1;render();} });
+    app.querySelectorAll("[data-gal]").forEach(el=>el.onclick=()=>{gallerySel=el.dataset.gal;render();});
+    app.querySelectorAll("[data-color]").forEach(el=>el.onclick=()=>{selColor=el.dataset.color;selSize="";qty=1;gallerySel="";render();});
+    app.querySelectorAll("[data-size]").forEach(el=>el.onclick=()=>{selSize=el.dataset.size;qty=1;render();});
     document.getElementById("qMinus").onclick=()=>{qty=Math.max(1,qty-1);render();};
     document.getElementById("qPlus").onclick=()=>{qty=Math.min(v.stock||1,qty+1);render();};
     document.getElementById("favBtn").onclick=()=>{toggleFav(p.id);render();};
     bindFavs(app, render);
-    const b=document.getElementById("buy"); if(b) b.onclick=()=>addToCart(sel,qty);
+    const b=document.getElementById("buy"); if(b) b.onclick=()=>addToCart(v.id,qty);
     bindReviewForm(p);
   };
   render();
@@ -470,9 +564,9 @@ function cartLines(){ return cart.map(i=>{const f=findVariant(i.variant_id); ret
 function viewCart(){
   const lines = cartLines();
   if(!lines.length){ app.innerHTML = `<h1>السلة فارغة</h1><p><a class="btn" href="#/">ارجعي للمتجر</a></p>`; return; }
-  const sub = lines.reduce((a,l)=>a+l.p.price*l.qty,0);
+  const sub = lines.reduce((a,l)=>a+variantPrice(l.p,l.v)*l.qty,0);
   app.innerHTML = `<h1>السلة</h1>${lines.map(l=>`<div class="summary"><div>
-    <span>${esc(l.p.name)} — ${esc(l.v.name)}</span><b>${fmt(l.p.price*l.qty)}</b></div>
+    <span>${esc(l.p.name)} — ${esc(l.v.name)}</span><b>${fmt(variantPrice(l.p,l.v)*l.qty)}</b></div>
     <div><span class="qtyRow"><button class="btn small ghost" data-dec="${l.variant_id}">−</button>
       <b>${l.qty}</b><button class="btn small ghost" data-inc="${l.variant_id}">+</button></span>
     <button class="btn small danger" data-del="${l.variant_id}">حذف</button></div></div>`).join("")}
@@ -491,9 +585,9 @@ function viewCart(){
 function viewCheckout(){
   const lines = cartLines();
   if(!lines.length){ location.hash="#/cart"; return; }
-  const sub0 = lines.reduce((a,l)=>a+l.p.price*l.qty,0);
+  const sub0 = lines.reduce((a,l)=>a+variantPrice(l.p,l.v)*l.qty,0);
   pixel("InitiateCheckout", {value:sub0, currency:"DZD"}); trackEvent("checkout_start");
-  const sub = lines.reduce((a,l)=>a+l.p.price*l.qty,0);
+  const sub = lines.reduce((a,l)=>a+variantPrice(l.p,l.v)*l.qty,0);
   app.innerHTML = `<h1>إتمام الطلب — الدفع عند الاستلام</h1>
   <form id="co">
     <div class="row"><label>الاسم الكامل</label><input name="name" required></div>
@@ -557,7 +651,7 @@ function viewCheckout(){
       (wid && !fees ? "هذه الولاية توصيلها يدوي، السعر يتأكد معاك في واتساب" : "");
     const fee = fees && dtype ? (dtype==="desk" ? fees[1] : fees[0]) : null;
     document.getElementById("sum").innerHTML =
-      lines.map(l=>`<div><span>${esc(l.p.name)} — ${esc(l.v.name)} × ${l.qty}</span><b>${fmt(l.p.price*l.qty)}</b></div>`).join("") +
+      lines.map(l=>`<div><span>${esc(l.p.name)} — ${esc(l.v.name)} × ${l.qty}</span><b>${fmt(variantPrice(l.p,l.v)*l.qty)}</b></div>`).join("") +
       (appliedDiscount?`<div><span>تخفيض ${esc(appliedDiscount.code)}</span><b>−${fmt(discountAmount(sub))}</b></div>`:"") +
       `<div><span>التوصيل</span><b>${fee===null?"يتأكد في واتساب":fmt(fee)}</b></div>` +
       `<div class="total"><span>المجموع عند الاستلام</span><b>${fee===null?fmt(sub-discountAmount(sub))+" + التوصيل":fmt(sub-discountAmount(sub)+fee)}</b></div>`;
@@ -584,7 +678,7 @@ function viewCheckout(){
     const total = sub - discAmt + (fee || 0);
     const order = { customer_name:name, phone, wilaya_id:wid, wilaya_name:WILAYAS[wid-1], commune,
       delivery_type:dtype, address:el("address").value.trim()||null,
-      items:lines.map(l=>({product:l.p.name, variant:l.v.name, variant_id:l.variant_id, qty:l.qty, price:l.p.price})),
+      items:lines.map(l=>({product:l.p.name, variant:l.v.name, variant_id:l.variant_id, qty:l.qty, price:variantPrice(l.p,l.v)})),
       subtotal:sub, delivery_fee:fee||0, total, status:"new", utm:utmParams(),
       ...(appliedDiscount?{discount_code:appliedDiscount.code,discount_amount:discAmt}:{}) };
     let saved = false;
@@ -1390,89 +1484,376 @@ function tabCustomers(){
     A.blacklist=A.blacklist.filter(x=>x.phone!==b.dataset.unblack); tabCustomers(); });
 }
 
-function tabProducts(){
-  adminShell("products", `<h1 class="adminH">المنتجات</h1>
-    ${A.prods.map(p=>`<div class="summary">
-      <div><span><b>${esc(p.name)}</b> <span class="badge">${esc(p.category||"أخرى")}</span>
-        ${p.active?"":'<span class="badge riskMed">مخفي</span>'}</span></div>
+let productEdit=null; // null=القائمة، {id?}=محرر منتج جديد/موجود
+function blankVariant(){ return {id:"",image_url:"",color:"",size:"قياس موحد",customSize:"",stock:0,price:""}; }
+function openProductEditor(p){
+  if(!p){ productEdit={id:"",name:"",price:"",old_price:"",category:"",description:"",
+      status:"active",active:true,cost:"",video_url:"",mainImage:"",gallery:[],
+      sku:"",weight:"",dimL:"",dimW:"",dimH:"",brand:"",tags:"",
+      seo_title:"",seo_description:"",features:[""],custom_fields:[],
+      variants:[blankVariant()],removed:[]}; }
+  else{
+    const vars=A.vars.filter(v=>v.product_id===p.id).map(v=>{
+      const pv=parseVariant(v);
+      return {id:v.id,image_url:v.image_url||"",color:pv.color,
+        size:SIZES.includes(pv.size)?pv.size:"__custom",
+        customSize:SIZES.includes(pv.size)?"":pv.size,
+        stock:v.stock||0,price:Number(v.price)>0?v.price:""}; });
+    const dims=(p.dimensions&&typeof p.dimensions==="object")?p.dimensions:{};
+    productEdit={id:p.id,name:p.name,price:p.price,
+      old_price:Number(p.old_price)>0?p.old_price:"",
+      category:p.category||"",description:p.description||"",
+      status:p.status==="draft"||!p.active?"draft":"active",active:!!p.active,
+      cost:A.costs[p.id]??"",video_url:p.video_url||"",
+      mainImage:(vars[0]||{}).image_url||"",gallery:productGallery(p),
+      sku:p.sku||"",weight:p.weight??"",dimL:dims.l??"",dimW:dims.w??"",dimH:dims.h??"",
+      brand:p.brand||"",tags:p.tags||"",
+      seo_title:p.seo_title||"",seo_description:p.seo_description||"",
+      features:productFeatures(p).length?productFeatures(p):[""],
+      custom_fields:productCustomFields(p),
+      variants:vars.length?vars:[blankVariant()],removed:[]};
+  }
+  tabProducts();
+}
+function variantRowHTML(v,i){
+  const sizeOpts=SIZES.map(z=>`<option value="${z}" ${v.size===z?"selected":""}>${z}</option>`).join("")
+    +`<option value="__custom" ${v.size==="__custom"?"selected":""}>مقاس آخر…</option>`;
+  return `<div class="variantRow" data-vrow="${i}">
+    <div class="vImgBox">
+      ${v.image_url?`<img class="vThumb" src="${esc(v.image_url)}" alt="">`:`<div class="vThumb vThumbEmpty">بلا صورة</div>`}
+      <label class="uploadBtn small">⬆ رفع صورة<input type="file" accept="image/*" data-vfile="${i}" hidden></label>
+      ${v.image_url?`<button type="button" class="btn small danger" data-vimgdel="${i}">نحّي الصورة</button>`:""}
+    </div>
+    <div class="vFields">
+      <div class="row"><label>اللون</label><input data-vcolor="${i}" value="${esc(v.color)}" placeholder="مثال: أحمر / بيج / أسود"></div>
+      <div class="row"><label>المقاس</label><select data-vsize="${i}">${sizeOpts}</select>
+        <input data-vcustom="${i}" value="${esc(v.customSize||"")}" placeholder="اكتب المقاس (مثال: 40 ولا 3XL)"
+          style="margin-top:6px;${v.size==="__custom"?"":"display:none"}"></div>
+      <div class="row"><label>الكمية (شحال من قطعة)</label>
+        <input data-vstock="${i}" type="number" min="0" value="${v.stock}"></div>
+      <div class="row"><label>سعر هذي القطعة (اختياري)</label>
+        <input data-vprice="${i}" type="number" min="0" value="${v.price}" placeholder="خليه فارغ = سعر المنتج"></div>
+    </div>
+    <button type="button" class="btn small danger" data-vdel="${i}">حذف القطعة</button>
+  </div>`;
+}
+function collectProductEditor(){
+  const e=productEdit; if(!e) return;
+  const g=id=>document.getElementById(id);
+  if(g("peName")){
+    e.name=g("peName").value; e.price=g("pePrice").value;
+    e.old_price=g("peOldPrice").value; e.category=g("peCat").value;
+    e.description=g("peDesc").value; e.cost=g("peCost").value;
+    e.status=g("peStatus").value; e.active=e.status==="active";
+    e.video_url=g("peVideoUrl").value.trim();
+    e.sku=g("peSku").value; e.weight=g("peWeight").value;
+    e.dimL=g("peDimL").value; e.dimW=g("peDimW").value; e.dimH=g("peDimH").value;
+    e.brand=g("peBrand").value; e.tags=g("peTags").value;
+    e.seo_title=g("peSeoTitle").value; e.seo_description=g("peSeoDesc").value;
+    e.features=[...app.querySelectorAll("[data-feature]")].map(x=>x.value);
+    e.custom_fields=[...app.querySelectorAll("[data-cfrow]")].map(r=>({
+      label:r.querySelector("[data-cflabel]").value,
+      value:r.querySelector("[data-cfvalue]").value}));
+  }
+  e.variants=e.variants.map((v,i)=>{
+    const q=sel=>app.querySelector(`[data-${sel}="${i}"]`);
+    return {...v,
+      color:q("vcolor")?q("vcolor").value:v.color,
+      size:q("vsize")?q("vsize").value:v.size,
+      customSize:q("vcustom")?q("vcustom").value:v.customSize,
+      stock:q("vstock")?q("vstock").value:v.stock,
+      price:q("vprice")?q("vprice").value:v.price}; });
+}
+function peSection(title, body){
+  return `<section class="peSection"><h2>${title}</h2>${body}</section>`;
+}
+function productEditorHTML(){
+  const e=productEdit, isNew=!e.id;
+  const seoTitle=(e.seo_title||e.name||"عنوان المنتج").trim()||"عنوان المنتج";
+  const seoDesc=(e.seo_description||e.description||"وصف المنتج يبان هنا في نتائج البحث…")
+    .replace(/[*#]/g,"").trim().slice(0,160);
+  const offer=(Number(e.old_price)>Number(e.price)&&Number(e.price)>0)
+    ? `<p class="ok">عرض حالي: ${fmt(e.price)} بدل ${fmt(e.old_price)}
+       — الزبونة توفّر ${fmt(e.old_price-e.price)}</p>`
+    : `<p>ما كاش عرض على هذا المنتج. إذا كان عندو سعر قديم حقيقي، حطو في
+       «التسعير» ويبان للزبونة بلا تخفيض وهمي. أكواد الخصم تلقاها في
+       قسم «التخفيضات»، وصفحات الهبوط في قسمها.</p>`;
+  return `<div class="peHead"><h1 class="adminH">${isNew?"إضافة منتج":"تعديل المنتج"}</h1>
+    <div class="toolbar">
+      <button class="btn ghost" id="peCancel">إلغاء</button>
+      <button class="btn" id="peSave">${isNew?"إنشاء منتج":"حفظ التعديلات"}</button>
+    </div></div>
+  ${peSection("الحالة", `
+    <div class="row"><label>حالة المنتج</label>
+      <select id="peStatus">
+        <option value="active" ${e.status!=="draft"?"selected":""}>نشط — يبان في المتجر</option>
+        <option value="draft" ${e.status==="draft"?"selected":""}>مسودة — مخفي على الزبونات</option>
+      </select></div>`)}
+  ${peSection("معلومات المنتج", `
+    <div class="row"><label>العنوان *</label>
+      <input id="peName" value="${esc(e.name)}" placeholder="مثال: قميص بأكمام قصيرة"></div>
+    <div class="row"><label>الوصف</label>
+      <div class="richBar">
+        <button type="button" class="btn small ghost" data-rich="bold" title="عريض"><b>B</b></button>
+        <button type="button" class="btn small ghost" data-rich="italic" title="مائل"><i>I</i></button>
+        <button type="button" class="btn small ghost" data-rich="heading" title="عنوان">عنوان</button>
+        <button type="button" class="btn small ghost" data-rich="list" title="قائمة">• قائمة</button>
+      </div>
+      <textarea id="peDesc" rows="5" placeholder="أدخل وصف المنتج…">${esc(e.description)}</textarea>
+      <small>علّم على نص واضغط عريض/مائل، ولا زيد سطر يبدا بـ«- » للقائمة.</small></div>`)}
+  ${peSection("الوسائط", `
+    <label>صورة المنتج الرئيسية</label>
+    <div class="mediaRow"><div class="vImgBox">
+      ${e.mainImage?`<img class="vThumb big" src="${esc(e.mainImage)}" alt="">`
+        :`<div class="vThumb big vThumbEmpty">+</div>`}
+      <label class="uploadBtn">⬆ رفع صورة<input type="file" id="peMainFile" accept="image/*" hidden></label>
+      ${e.mainImage?`<button type="button" class="btn small danger" id="peMainDel">نحّي الصورة</button>`:""}
+      <small>تتطبق على القطع بلا صورة</small>
+    </div>
+    <div class="vImgBox">
+      ${e.video_url?videoEmbed(e.video_url)||`<p class="ok">فيديو محفوظ ✓</p>`
+        :`<div class="vThumb big vThumbEmpty">فيديو</div>`}
+      <label class="uploadBtn">⬆ رفع فيديو<input type="file" id="peVideoFile" accept="video/*" hidden></label>
+      ${e.video_url?`<button type="button" class="btn small danger" id="peVideoDel">نحّي الفيديو</button>`:""}
+      <input id="peVideoUrl" value="${esc(e.video_url)}" placeholder="ولا رابط فيديو MP4 / YouTube">
+    </div></div>
+    <label>صور إضافية (معرض المنتج)</label>
+    <div class="galleryEdit">
+      ${e.gallery.map((u,i)=>`<span class="galThumb"><img src="${esc(u)}" alt="">
+        <button type="button" class="btn small danger" data-galdel="${i}">حذف</button></span>`).join("")}
+      <label class="uploadBtn small">+ زيد صور<input type="file" id="peGalleryFiles" accept="image/*" multiple hidden></label>
+    </div>`)}
+  ${peSection("التسعير", `
+    <div class="toolbar">
+      <span style="flex:1;min-width:150px"><label>السعر الحالي (دج) *</label>
+        <input id="pePrice" type="number" min="0" value="${e.price}" placeholder="2800"></span>
+      <span style="flex:1;min-width:150px"><label>السعر القديم (دج) — اختياري</label>
+        <input id="peOldPrice" type="number" min="0" value="${e.old_price}" placeholder="غير إذا كان حقيقي"></span>
+      <span style="flex:1;min-width:150px"><label>التكلفة (خاصة، ما تبانش)</label>
+        <input id="peCost" type="number" min="0" value="${e.cost}" placeholder="اختياري"></span>
+    </div>
+    <small>السعر القديم يبان مشطّب غير إذا كان أكبر من الحالي وكان سعر بيع حقيقي قبل — بلا تخفيضات وهمية.</small>`)}
+  ${peSection("المخزون", `
+    <div class="toolbar">
+      <span style="flex:1;min-width:150px"><label>SKU — رمز المنتج</label>
+        <input id="peSku" value="${esc(e.sku)}" placeholder="أدخل رمز المنتج (SKU)"></span>
+      <span style="flex:1;min-width:120px"><label>الوزن (كغ)</label>
+        <input id="peWeight" type="number" min="0" step="0.01" value="${e.weight}" placeholder="0.5"></span>
+    </div>
+    <label>أبعاد الطرد (سم)</label>
+    <div class="toolbar">
+      <span style="flex:1;min-width:100px"><label>الطول</label>
+        <input id="peDimL" type="number" min="0" value="${e.dimL}"></span>
+      <span style="flex:1;min-width:100px"><label>العرض</label>
+        <input id="peDimW" type="number" min="0" value="${e.dimW}"></span>
+      <span style="flex:1;min-width:100px"><label>الارتفاع</label>
+        <input id="peDimH" type="number" min="0" value="${e.dimH}"></span>
+    </div>`)}
+  ${peSection("متغيرات", `
+    <p>كل خيار بصورتو ولونو ومقاسو وكميتو: زيد خيار لكل لون/مقاس.</p>
+    <div id="variantRows">${e.variants.map(variantRowHTML).join("")}</div>
+    <button type="button" class="btn ghost" id="peAddVariant">+ إضافة خيار</button>`)}
+  ${peSection("العروض", offer)}
+  ${peSection("تنظيم المنتج", `
+    <div class="row"><label>الماركة</label>
+      <input id="peBrand" value="${esc(e.brand)}" placeholder="اختر ماركة أو أنشئ واحدة"></div>
+    <div class="row"><label>التصنيفات</label>
+      <input id="peCat" value="${esc(e.category)}" placeholder="ملابس / باكات…"></div>
+    <div class="row"><label>الوسوم</label>
+      <input id="peTags" value="${esc(e.tags)}" placeholder="أضف وسوماً مفصولة بفاصلة"></div>`)}
+  ${peSection("إعدادات المنتج", `
+    <p>يتبع إعدادات متجرك في التوصيل والمخزون والكمية: الدفع عند الاستلام،
+    التأكيد بالهاتف قبل الإرسال، والتوصيل DHD للمكتب أو للدار حسب اختيار الزبونة.
+    الظهور في المتجر يتحكم فيه قسم «الحالة» (نشط/مسودة).</p>`)}
+  ${peSection("حقول مخصصة", `
+    <div id="cfRows">${e.custom_fields.map((f,i)=>`
+      <div class="toolbar" data-cfrow="${i}">
+        <span style="flex:1;min-width:130px"><label>اسم الحقل</label>
+          <input data-cflabel value="${esc(f.label)}" placeholder="مثال: القماش"></span>
+        <span style="flex:1;min-width:130px"><label>القيمة</label>
+          <input data-cfvalue value="${esc(f.value)}" placeholder="مثال: قطيفة"></span>
+        <button type="button" class="btn small danger" data-cfdel="${i}">حذف</button>
+      </div>`).join("")}</div>
+    <button type="button" class="btn ghost" id="peAddCustom">+ إضافة حقل</button>
+    <small>تبان للزبونة في صفحة المنتج كجدول معلومات.</small>`)}
+  ${peSection("مميزات المنتج", `
+    <div id="featureRows">${e.features.map((f,i)=>`
       <div class="toolbar">
-        <input data-pname="${p.id}" value="${esc(p.name)}" placeholder="الاسم">
-        <input data-pprice="${p.id}" type="number" min="0" value="${p.price}" placeholder="السعر" style="max-width:130px">
-        <input data-pcat="${p.id}" value="${esc(p.category||"")}" placeholder="التصنيف" style="max-width:150px">
-        <input data-pcost="${p.id}" type="number" min="0" value="${A.costs[p.id]??""}" placeholder="التكلفة (خاصة)" style="max-width:150px">
-        <input data-pvideo="${p.id}" value="${esc(p.video_url||"")}" placeholder="رابط فيديو المنتج (MP4 ولا YouTube)" style="max-width:280px">
-        <label style="display:inline"><input type="checkbox" data-pactive="${p.id}" ${p.active?"checked":""} style="width:auto"> يبان في المتجر</label>
-        <button class="btn small" data-savep="${p.id}">حفظ المنتج</button>
-        <button class="btn small danger" data-delp="${p.id}">حذف</button></div>
-      ${A.vars.filter(v=>v.product_id===p.id).map(v=>`<div class="toolbar">
-        <input data-vname="${v.id}" value="${esc(v.name)}" placeholder="اللون/القياس" style="max-width:160px">
-        <span>المخزون <input type="number" min="0" value="${v.stock}" data-stock="${v.id}" style="width:80px;display:inline-block"></span>
-        <input data-vimg="${v.id}" value="${esc(v.image_url||"")}" placeholder="رابط الصورة" style="max-width:220px">
-        <button class="btn small" data-savev="${v.id}">حفظ</button>
-        <button class="btn small danger" data-delv="${v.id}">حذف اللون</button></div>`).join("")}
-      <div class="toolbar"><input data-newv="${p.id}" placeholder="لون/قياس جديد">
-        <input data-newvstock="${p.id}" type="number" min="0" value="0" style="max-width:110px" placeholder="المخزون">
-        <button class="btn small ghost" data-addv="${p.id}">+ زيد لون</button></div>
-    </div>`).join("")}
-    <h2>منتج جديد</h2><div class="summary"><div class="toolbar">
-      <input id="npName" placeholder="اسم المنتج">
-      <input id="npPrice" type="number" min="0" placeholder="السعر" style="max-width:130px">
-      <input id="npCat" placeholder="التصنيف" style="max-width:150px">
-      <input id="npVariant" placeholder="أول لون/قياس" style="max-width:160px">
-      <input id="npStock" type="number" min="0" value="0" style="max-width:110px" placeholder="المخزون">
-      <button class="btn small" id="addProduct">+ زيد منتج</button></div>
-      <p>الصورة: حط ملفها في مجلد assets في GitHub، ومن بعد اكتب مسارها (assets/…) في خانة صورة اللون.</p></div>`);
-  const refresh=async()=>{ await loadAdmin(); await loadData(); tabProducts(); };
-  app.querySelectorAll("[data-savep]").forEach(b=>b.onclick=async()=>{
-    const id=b.dataset.savep;
-    const patch={name:app.querySelector(`[data-pname="${id}"]`).value.trim(),
-      price:Number(app.querySelector(`[data-pprice="${id}"]`).value)||0,
-      active:app.querySelector(`[data-pactive="${id}"]`).checked};
-    const cat=app.querySelector(`[data-pcat="${id}"]`).value.trim();
-    const video=app.querySelector(`[data-pvideo="${id}"]`).value.trim();
-    let {error}=await sb.from("products").update({...patch,category:cat||null,video_url:video||null}).eq("id",id);
-    if(error) ({error}=await sb.from("products").update({...patch,category:cat||null}).eq("id",id)); // قبل v8
-    if(error) ({error}=await sb.from("products").update(patch).eq("id",id)); // قبل v2
-    const cost=app.querySelector(`[data-pcost="${id}"]`).value;
-    if(cost!=="") await sb.from("product_costs").upsert({product_id:id,cost:Number(cost)||0});
-    if(error) alert("ما تحفظش المنتج"); else { alert("تحفظ"); refresh(); } });
+        <span style="flex:1"><input data-feature="${i}" value="${esc(f)}"
+          placeholder="مثال: قماش دافئ ومريح"></span>
+        <button type="button" class="btn small danger" data-featuredel="${i}">حذف</button>
+      </div>`).join("")}</div>
+    <button type="button" class="btn ghost" id="peAddFeature">+ إضافة ميزة</button>`)}
+  ${peSection("الظهور في نتائج البحث", `
+    <div class="row"><label>عنوان البحث (SEO)</label>
+      <input id="peSeoTitle" value="${esc(e.seo_title)}" placeholder="خليه فارغ = عنوان المنتج"></div>
+    <div class="row"><label>وصف البحث (SEO)</label>
+      <textarea id="peSeoDesc" rows="2" placeholder="خليه فارغ = وصف المنتج">${esc(e.seo_description)}</textarea></div>
+    <div class="seoPreview">
+      <small>lil-shopping-two.vercel.app › product</small>
+      <div class="seoTitle" id="seoTitlePrev">${esc(seoTitle)} — Lil Shopping</div>
+      <p id="seoDescPrev">${esc(seoDesc)}</p>
+      <small>قد تعرض محركات البحث نصاً مختلفاً.</small>
+    </div>`)}
+  <p class="err" id="peMsg"></p>
+  <div class="toolbar">
+    <button class="btn" id="peSave2">${isNew?"إنشاء منتج":"حفظ التعديلات"}</button>
+    <button class="btn ghost" id="peCancel2">إلغاء</button>
+  </div>`;
+}
+
+function bindProductEditor(){
+  const e=productEdit, msg=document.getElementById("peMsg");
+  const rerender=()=>{ collectProductEditor(); tabProducts(); };
+  const onFile=async(file,kind,apply)=>{
+    if(!file) return;
+    msg.textContent="يترفع… استنى شوية"; msg.className="";
+    try{ const url=await uploadMedia(file,kind); collectProductEditor(); apply(url); tabProducts(); }
+    catch(err){ msg.textContent=err.message||"ما ترفعش الملف"; msg.className="err"; } };
+  const main=document.getElementById("peMainFile");
+  if(main) main.onchange=()=>onFile(main.files[0],"image",url=>{e.mainImage=url;});
+  const vid=document.getElementById("peVideoFile");
+  if(vid) vid.onchange=()=>onFile(vid.files[0],"video",url=>{e.video_url=url;});
+  const md=document.getElementById("peMainDel");
+  if(md) md.onclick=()=>{collectProductEditor();e.mainImage="";tabProducts();};
+  const vd=document.getElementById("peVideoDel");
+  if(vd) vd.onclick=()=>{collectProductEditor();e.video_url="";tabProducts();};
+  app.querySelectorAll("[data-vfile]").forEach(inp=>inp.onchange=()=>
+    onFile(inp.files[0],"image",url=>{e.variants[Number(inp.dataset.vfile)].image_url=url;}));
+  app.querySelectorAll("[data-vimgdel]").forEach(b=>b.onclick=()=>{
+    collectProductEditor(); e.variants[Number(b.dataset.vimgdel)].image_url=""; tabProducts(); });
+  app.querySelectorAll("[data-vsize]").forEach(sel=>sel.onchange=()=>{
+    const c=app.querySelector(`[data-vcustom="${sel.dataset.vsize}"]`);
+    if(c) c.style.display=sel.value==="__custom"?"":"none"; });
+  app.querySelectorAll("[data-vdel]").forEach(b=>b.onclick=()=>{
+    collectProductEditor();
+    const [gone]=e.variants.splice(Number(b.dataset.vdel),1);
+    if(gone&&gone.id) e.removed.push(gone.id);
+    if(!e.variants.length) e.variants=[blankVariant()];
+    tabProducts(); });
+  document.getElementById("peAddVariant").onclick=()=>{
+    collectProductEditor(); e.variants.push(blankVariant()); tabProducts(); };
+  /* v11: وصف غني + معرض + مميزات + حقول مخصصة + معاينة SEO */
+  app.querySelectorAll("[data-rich]").forEach(b=>b.onclick=()=>{
+    const ta=document.getElementById("peDesc"); if(!ta) return;
+    const a=ta.selectionStart||0, z=ta.selectionEnd||0;
+    const sel=ta.value.slice(a,z)||"نص";
+    const wrap={bold:"**"+sel+"**", italic:"*"+sel+"*",
+      heading:"\n## "+sel+"\n", list:"\n- "+sel+"\n"}[b.dataset.rich];
+    ta.value=ta.value.slice(0,a)+wrap+ta.value.slice(z); ta.focus(); });
+  const gal=document.getElementById("peGalleryFiles");
+  if(gal) gal.onchange=async()=>{
+    for(const f of [...gal.files]){
+      try{ const url=await uploadMedia(f,"image");
+        collectProductEditor(); e.gallery.push(url); }
+      catch(err){ msg.textContent=err.message||"ما ترفعتش صورة"; msg.className="err"; } }
+    tabProducts(); };
+  app.querySelectorAll("[data-galdel]").forEach(b=>b.onclick=()=>{
+    collectProductEditor(); e.gallery.splice(Number(b.dataset.galdel),1); tabProducts(); });
+  document.getElementById("peAddFeature").onclick=()=>{
+    collectProductEditor(); e.features.push(""); tabProducts(); };
+  app.querySelectorAll("[data-featuredel]").forEach(b=>b.onclick=()=>{
+    collectProductEditor(); e.features.splice(Number(b.dataset.featuredel),1);
+    if(!e.features.length) e.features=[""]; tabProducts(); });
+  document.getElementById("peAddCustom").onclick=()=>{
+    collectProductEditor(); e.custom_fields.push({label:"",value:""}); tabProducts(); };
+  app.querySelectorAll("[data-cfdel]").forEach(b=>b.onclick=()=>{
+    collectProductEditor(); e.custom_fields.splice(Number(b.dataset.cfdel),1); tabProducts(); });
+  const seoSync=()=>{
+    const t=document.getElementById("peSeoTitle"), d=document.getElementById("peSeoDesc");
+    const tp=document.getElementById("seoTitlePrev"), dp=document.getElementById("seoDescPrev");
+    const name=document.getElementById("peName"), desc=document.getElementById("peDesc");
+    if(tp) tp.textContent=((t&&t.value.trim())||(name&&name.value.trim())||"عنوان المنتج")+" — Lil Shopping";
+    if(dp) dp.textContent=((d&&d.value.trim())||(desc&&desc.value.replace(/[*#]/g,"").trim())
+      ||"وصف المنتج يبان هنا في نتائج البحث…").slice(0,160); };
+  ["peSeoTitle","peSeoDesc","peName","peDesc"].forEach(id=>{
+    const el=document.getElementById(id); if(el) el.oninput=seoSync; });
+
+  const cancel=()=>{ productEdit=null; tabProducts(); };
+  document.getElementById("peCancel").onclick=cancel;
+  document.getElementById("peCancel2").onclick=cancel;
+  const saveProduct=async()=>{
+    collectProductEditor();
+    const name=e.name.trim(), price=Number(e.price)||0;
+    if(!name||!price){ msg.textContent="العنوان والسعر الحالي لازمين"; return; }
+    if(Number(e.old_price)>0 && Number(e.old_price)<=price){
+      msg.textContent="السعر القديم لازم يكون أكبر من الحالي (ولا خليه فارغ) — بلا تخفيض وهمي"; return; }
+    const vars=e.variants.map(v=>{
+      const size=v.size==="__custom"?(v.customSize||"").trim():v.size;
+      return {id:v.id,color:(v.color||"").trim(),size:size||"قياس موحد",
+        stock:Math.max(0,Number(v.stock)||0),
+        price:Number(v.price)>0?Number(v.price):null,
+        image_url:v.image_url||e.mainImage||"assets/logo.png"}; })
+      .filter(v=>v.color||v.size!=="قياس موحد"||v.stock>0||v.image_url!=="assets/logo.png");
+    if(!vars.length) vars.push({id:"",color:"",size:"قياس موحد",stock:0,price:null,
+      image_url:e.mainImage||"assets/logo.png"});
+    const btn=document.getElementById("peSave"); btn.disabled=true; btn.textContent="يتحفظ…";
+    const id=e.id||("p-"+Date.now().toString(36));
+    const row={id,name,price,active:e.status==="active",description:e.description||""};
+    const full={...row,category:e.category.trim()||null,video_url:e.video_url||null};
+    const dims={l:Number(e.dimL)||null,w:Number(e.dimW)||null,h:Number(e.dimH)||null};
+    const full11={...full,
+      old_price:Number(e.old_price)>price?Number(e.old_price):null,
+      sku:e.sku.trim()||null, weight:Number(e.weight)>0?Number(e.weight):null,
+      dimensions:(dims.l||dims.w||dims.h)?dims:null,
+      brand:e.brand.trim()||null, tags:e.tags.trim()||null,
+      seo_title:e.seo_title.trim()||null, seo_description:e.seo_description.trim()||null,
+      features:e.features.map(x=>x.trim()).filter(Boolean),
+      custom_fields:e.custom_fields.filter(f=>f.label.trim()&&f.value.trim())
+        .map(f=>({label:f.label.trim(),value:f.value.trim()})),
+      gallery:e.gallery.filter(Boolean), status:e.status};
+    let error;
+    const attempt=async payload=> e.id
+      ? (await sb.from("products").update(payload).eq("id",id)).error
+      : (await sb.from("products").insert(payload)).error;
+    error=await attempt(full11);          // schema v11
+    if(error) error=await attempt(full);  // قبل v11
+    if(error) error=await attempt(row);   // الأساسي برك
+    if(error){ msg.textContent="ما تحفظش المنتج: "+(error.message||""); btn.disabled=false; return; }
+    if(e.cost!=="") await sb.from("product_costs").upsert({product_id:id,cost:Number(e.cost)||0});
+    for(const rid of e.removed) await sb.from("variants").delete().eq("id",rid);
+    for(const v of vars){
+      const vrow={id:v.id||(id+"-"+Date.now().toString(36)+Math.random().toString(36).slice(2,5)),
+        product_id:id,name:variantName(v.color,v.size),stock:v.stock,image_url:v.image_url};
+      const vfull={...vrow,color:v.color||null,size:v.size,price:v.price};
+      let r=await sb.from("variants").upsert(vfull);
+      if(r.error) r=await sb.from("variants").upsert(vrow); // قبل schema v10
+      if(r.error){ msg.textContent="المنتج تحفظ بصح قطعة ما تحفظتش: "+(r.error.message||"");
+        btn.disabled=false; return; }
+    }
+    productEdit=null; await loadAdmin(); await loadData(); tabProducts();
+    alert("تحفظ المنتج ✓"); };
+  document.getElementById("peSave").onclick=saveProduct;
+  document.getElementById("peSave2").onclick=saveProduct;
+}
+function tabProducts(){
+  if(productEdit){ adminShell("products", productEditorHTML()); bindProductEditor(); return; }
+  adminShell("products", `<h1 class="adminH">المنتجات</h1>
+    <button class="btn" id="newProductBtn">+ إضافة منتج جديد</button>
+    ${A.prods.map(p=>{ const vs=A.vars.filter(v=>v.product_id===p.id);
+      const totalStock=vs.reduce((a,v)=>a+(v.stock||0),0);
+      return `<div class="summary"><div>
+        <span><img class="vThumb" style="width:56px;height:56px;display:inline-block;vertical-align:middle"
+          src="${esc((vs[0]||{}).image_url||"assets/logo.png")}" alt="">
+          <b>${esc(p.name)}</b> — ${fmt(p.price)}
+          <span class="badge">${esc(p.category||"أخرى")}</span>
+          ${p.active?"":'<span class="badge riskMed">مسودة/مخفي</span>'}
+          ${Number(p.old_price)>p.price?`<span class="badge riskLow">عرض: بدل ${fmt(p.old_price)}</span>`:""}
+          ${p.sku?`<span class="badge">SKU: ${esc(p.sku)}</span>`:""}
+          <span class="badge">${vs.length} قطعة/لون — المخزون ${totalStock}</span></span>
+        <span><button class="btn small" data-editp="${p.id}">تعديل (صورة/فيديو/ألوان/مقاسات)</button>
+        <button class="btn small danger" data-delp="${p.id}">حذف</button></span></div>
+        ${vs.map(v=>{const pv=parseVariant(v);return `<div>
+          <span>${esc(pv.color)} — ${esc(pv.size)}${Number(v.price)>0?" — "+fmt(v.price):""}</span>
+          <b>${v.stock} قطعة</b></div>`;}).join("")}
+      </div>`; }).join("")||"<p>ما كاش منتجات بعد — زيد أول منتج.</p>"}`);
+  document.getElementById("newProductBtn").onclick=()=>openProductEditor(null);
+  app.querySelectorAll("[data-editp]").forEach(b=>b.onclick=()=>
+    openProductEditor(A.prods.find(p=>p.id===b.dataset.editp)));
   app.querySelectorAll("[data-delp]").forEach(b=>b.onclick=async()=>{
-    if(confirm("تحذف هذا المنتج وألوانه نهائياً؟")){
-      await sb.from("products").delete().eq("id",b.dataset.delp); refresh(); } });
-  app.querySelectorAll("[data-savev]").forEach(b=>b.onclick=async()=>{
-    const id=b.dataset.savev;
-    const {error}=await sb.from("variants").update({
-      name:app.querySelector(`[data-vname="${id}"]`).value.trim(),
-      stock:Math.max(0,Number(app.querySelector(`[data-stock="${id}"]`).value)||0),
-      image_url:app.querySelector(`[data-vimg="${id}"]`).value.trim()||null}).eq("id",id);
-    if(error) alert("ما تحفظش"); else { alert("تحفظ"); refresh(); } });
-  app.querySelectorAll("[data-delv]").forEach(b=>b.onclick=async()=>{
-    if(confirm("تحذف هذا اللون؟")){
-      await sb.from("variants").delete().eq("id",b.dataset.delv); refresh(); } });
-  app.querySelectorAll("[data-addv]").forEach(b=>b.onclick=async()=>{
-    const pid=b.dataset.addv;
-    const name=app.querySelector(`[data-newv="${pid}"]`).value.trim();
-    if(!name){alert("اكتب اسم اللون");return;}
-    const id=pid+"-"+Date.now().toString(36);
-    const {error}=await sb.from("variants").insert({id,product_id:pid,name,
-      stock:Math.max(0,Number(app.querySelector(`[data-newvstock="${pid}"]`).value)||0),
-      image_url:"assets/logo.png"});
-    if(error) alert("ما تزادش"); else refresh(); });
-  document.getElementById("addProduct").onclick=async()=>{
-    const name=document.getElementById("npName").value.trim();
-    const price=Number(document.getElementById("npPrice").value)||0;
-    if(!name||!price){alert("الاسم والسعر لازمين");return;}
-    const id="p-"+Date.now().toString(36);
-    const row={id,name,price,active:true,description:""};
-    const cat=document.getElementById("npCat").value.trim();
-    let {error}=await sb.from("products").insert(cat?{...row,category:cat}:row);
-    if(error && cat) ({error}=await sb.from("products").insert(row));
-    if(error){alert("ما تزادش المنتج");return;}
-    const vname=document.getElementById("npVariant").value.trim()||"قياس موحد";
-    await sb.from("variants").insert({id:id+"-v1",product_id:id,name:vname,
-      stock:Math.max(0,Number(document.getElementById("npStock").value)||0),
-      image_url:"assets/logo.png"});
-    refresh(); };
+    if(confirm("تحذف هذا المنتج وقطعه نهائياً؟")){
+      await sb.from("products").delete().eq("id",b.dataset.delp);
+      await loadAdmin(); await loadData(); tabProducts(); } });
 }
 
 /* آراء الزبائن: الموافقة بيد صاحب المتجر — غير الموافق عليها ما تبانش */

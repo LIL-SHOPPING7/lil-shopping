@@ -218,3 +218,34 @@ html[data-theme="purple"]{--pink:#7c3aed;--pink-d:#5b21b6;--gold:#ec4899;--brown
 .colorPickRow{display:flex;gap:14px;flex-wrap:wrap;align-items:end}
 .colorPickRow .row{flex:1;min-width:150px}
 .colorPickRow input[type=color]{height:48px;padding:4px;cursor:pointer}
+/* رفع صورة/فيديو + قطع المنتج (لون/مقاس/كمية) */
+.uploadBtn{display:inline-flex;align-items:center;gap:6px;background:var(--pink);color:#fff;border:2px dashed var(--pink-d);border-radius:var(--btn-radius);padding:12px 18px;font-size:16px;font-weight:800;cursor:pointer;text-align:center}
+.uploadBtn:hover{background:var(--pink-d)}
+.uploadBtn.small{padding:8px 12px;font-size:14px}
+.mediaRow{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0}
+.vImgBox{display:flex;flex-direction:column;gap:8px;align-items:flex-start;max-width:300px}
+.vThumb{width:90px;height:90px;object-fit:cover;border-radius:12px;border:1px solid var(--line);background:var(--blush)}
+.vThumb.big{width:180px;height:180px}
+.vThumbEmpty{display:flex;align-items:center;justify-content:center;color:var(--pink-d);font-weight:700}
+.variantRow{display:grid;grid-template-columns:130px 1fr auto;gap:14px;align-items:start;border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0;background:var(--surface)}
+.vFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.vFields .row{margin:0}
+@media(max-width:700px){.variantRow{grid-template-columns:1fr}}
+/* ===== v11: نموذج إضافة/تعديل منتج بأقسام ===== */
+.peHead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.peHead .adminH{margin:0}
+.peSection{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0;box-shadow:var(--card-shadow)}
+.peSection h2{margin:0 0 14px;font-size:19px;color:var(--brown)}
+.peSection .row{margin:12px 0}
+.peSection small{color:#8a6d5c}
+.richBar{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.richDesc p{margin:6px 0}.richDesc h3{margin:12px 0 6px;color:var(--pink-d)}
+.richList{margin:6px 0;padding-inline-start:20px;line-height:1.9}
+.galleryEdit{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin:10px 0}
+.galThumb{display:flex;flex-direction:column;gap:6px;align-items:center}
+.galThumb img{width:100px;height:100px;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
+.seoPreview{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px;background:var(--cream)}
+.seoPreview .seoTitle{color:#1a0dab;font-size:19px;font-weight:600;margin:4px 0}
+.seoPreview p{margin:4px 0;color:#4d5156}
+.brandLine{margin:2px 0;color:#8a6d5c;font-size:14px}
+.thumbs{flex-wrap:wrap}
