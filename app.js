@@ -313,12 +313,41 @@ const NAV_ICONS = {
   shipping:'<path d="M12 3l8 4v6c0 4-3.5 7-8 8-4.5-1-8-4-8-8V7z"/><path d="M8 12l3 3 5-6"/>',
   landings:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M8 15h8M8 18h5"/>',
   apps:'<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>',
-  settings:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.5 4.5l2 2M17.5 17.5l2 2M19.5 4.5l-2 2M6.5 17.5l-2 2"/>'};
+  settings:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.5 4.5l2 2M17.5 17.5l2 2M19.5 4.5l-2 2M6.5 17.5l-2 2"/>',
+  spam:'<path d="M12 3l8 4v6c0 4-3.5 7-8 8-4.5-1-8-4-8-8V7z"/><path d="M9 9l6 6M15 9l-6 6"/>',
+  categories:'<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
+  offers:'<path d="M3 12V4h8l9 9-8 8z"/><circle cx="8" cy="9" r="1.6"/>',
+  abtest:'<path d="M8 3v18M8 8h8M16 3v18"/><circle cx="8" cy="8" r="2.4"/><circle cx="16" cy="16" r="2.4"/><path d="M8 16h8"/>',
+  marketing:'<path d="M3 11v3l4 1 11 5V5L7 10zM7 15v5a2 2 0 0 0 4 0v-4"/>',
+  import:'<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
+  pixels:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  domains:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  plan:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h5"/>',
+  statuses:'<path d="M5 5h14M5 12h14M5 19h14"/><circle cx="3" cy="5" r="1"/><circle cx="3" cy="12" r="1"/><circle cx="3" cy="19" r="1"/>',
+  "spam-protection":'<path d="M12 3l8 4v6c0 4-3.5 7-8 8-4.5-1-8-4-8-8V7z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  "team-performance":'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+  "settings-inventory":'<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8h18M12 3v18"/>'};
 const navIcon = k => `<svg class="navIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICONS[k]||""}</svg>`;
-const ADMIN_TABS = [["","الرئيسية"],["orders","الطلبات"],["tracking","التتبع"],["products","المنتجات"],
-  ["landings","صفحات الهبوط"],["customers","الزبائن"],["appearance","المظهر"],["stats","التحليلات"],["inventory","المخزون"],
-  ["finance","المالية"],["team","الفريق"],["shipping","التوصيل والشحن"],
-  ["apps","التطبيقات والاستيراد"],["settings","الإعدادات"]];
+/* شجرة الشريط الجانبي: أقسام رئيسية + قوائم فرعية قابلة للطي (تصميم أصلي) */
+const NAV_TREE = [
+  {key:"", label:"الرئيسية"},
+  {key:"orders", label:"الطلبات", children:[["customers","الزبائن"],["spam","سبام"]]},
+  {key:"tracking", label:"التتبع"},
+  {key:"products", label:"المنتجات", children:[["categories","التصنيفات"],["offers","العروض"]]},
+  {key:"landings", label:"صفحات الهبوط"},
+  {key:"appearance", label:"السمات", children:[["abtest","اختيار A/B"]]},
+  {key:"stats", label:"التحليلات", children:[["team-performance","أداء الفريق"],["marketing","التسويق"]]},
+  {key:"inventory", label:"المخزون"},
+  {key:"finance", label:"المالية"},
+  {key:"team", label:"الفريق"},
+  {key:"shipping", label:"التوصيل والشحن"},
+  {key:"apps", label:"التطبيقات"},
+  {key:"import", label:"الاستيراد"},
+  {key:"settings", label:"الإعدادات", children:[["pixels","البكسلات والتتبع"],["domains","النطاقات"],
+    ["plan","الخطة والفوترة"],["statuses","تخصيص الحالات"],["settings-inventory","المخزون"],
+    ["spam-protection","الحماية من السبام"]]}];
+const navHref = k => "#/admin" + (k ? "/"+k : "");
+let navOpen = null; // مجموعات مفتوحة في الشريط (null = الكل مفتوح افتراضياً)
 let A = null; // بيانات اللوحة المحملة
 let orderFilter = {q:"", status:"", wilaya:""};
 
@@ -432,12 +461,32 @@ async function shipOrderDhd(order, btn){
 
 function adminShell(tab, body){
   const newCount = A.orders.filter(x=>x.status==="new").length;
+  const spamCount = A.orders.filter(x=>riskOf(x).score>=60).length;
+  const badge = k => k==="orders"&&newCount ? `<b class="navBadge">${newCount}</b>`
+    : k==="spam"&&spamCount ? `<b class="navBadge">${spamCount}</b>` : "";
+  const isOpen = g => navOpen===null || navOpen.has(g.key) ||
+    g.key===tab || (g.children||[]).some(([k])=>k===tab);
+  const link = (k,label,sub) => `<a class="sideLink ${sub?"subLink":""} ${tab===k?"on":""}"
+      href="${navHref(k)}" ${tab===k?'aria-current="page"':""}>
+      ${sub?"":navIcon(k)}<span>${label}</span>${badge(k)}</a>`;
+  const navHtml = NAV_TREE.map(g=>{
+    if (!g.children) return link(g.key, g.label);
+    const open = isOpen(g);
+    return `<div class="navGroup ${open?"open":""}">
+      <div class="navGroupHead">${link(g.key, g.label)}
+        <button class="navChevron" data-navtoggle="${g.key}" aria-expanded="${open}"
+          aria-label="طي/فتح قائمة ${g.label}"><svg viewBox="0 0 24 24" width="16" height="16"
+          fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button></div>
+      <div class="navChildren">${g.children.map(([k,v])=>link(k,v,true)).join("")}</div>
+    </div>`;
+  }).join("");
   app.innerHTML = `<div class="adminLayout">
-    <aside class="sideNav">
+    <button class="btn small ghost navBurger" id="navBurger" aria-expanded="false"
+      aria-controls="sideNav">☰ القائمة</button>
+    <aside class="sideNav" id="sideNav">
       <div class="sideBrand"><img src="assets/logo.png" alt=""><div><b>${esc(A.settings.store_name||"Lil Shopping")}</b>
         <small>لوحة التحكم</small></div></div>
-      <nav>${ADMIN_TABS.map(([k,v])=>`<a class="sideLink ${tab===k?"on":""}" href="#/admin${k?"/"+k:""}">
-        ${navIcon(k)}<span>${v}</span>${k==="orders"&&newCount?`<b class="navBadge">${newCount}</b>`:""}</a>`).join("")}</nav>
+      <nav aria-label="أقسام لوحة التحكم">${navHtml}</nav>
       <div class="sideFoot">
         <a class="sideLink" href="#/">${navIcon("products")}<span>شوف المتجر</span></a>
         <button class="sideLink" id="reload">${navIcon("stats")}<span>تحديث البيانات</span></button>
@@ -450,6 +499,17 @@ function adminShell(tab, body){
     </section></div>`;
   document.getElementById("logout").onclick = async ()=>{ await sb.auth.signOut(); A=null; viewAdmin(""); };
   document.getElementById("reload").onclick = async ()=>{ await loadAdmin(); viewAdmin(tab); };
+  document.getElementById("navBurger").onclick = e=>{
+    const nav=document.getElementById("sideNav");
+    const open=nav.classList.toggle("open");
+    e.currentTarget.setAttribute("aria-expanded", open); };
+  app.querySelectorAll("[data-navtoggle]").forEach(b=>b.onclick=()=>{
+    const key=b.dataset.navtoggle;
+    if (navOpen===null) navOpen=new Set(NAV_TREE.filter(g=>g.children).map(g=>g.key));
+    navOpen.has(key) ? navOpen.delete(key) : navOpen.add(key);
+    const grp=b.closest(".navGroup"), open=navOpen.has(key);
+    grp.classList.toggle("open", open);
+    b.setAttribute("aria-expanded", open); });
 }
 
 function tabToday(){
@@ -460,11 +520,16 @@ function tabToday(){
   const late=shipped.filter(x=>(Date.now()-new Date(x.created_at))>5*864e5);
   const low=A.vars.filter(v=>v.stock<=1);
   const callbacks=o.filter(x=>x.callback_at && !["delivered","cancelled","returned"].includes(x.status));
+  const confirmedAny=o.some(x=>["confirmed","shipped","delivered"].includes(x.status));
   const checks=[
-    [A.prods.length>0,"زيد منتج في المتجر","products"],
-    [A.dhdTokenSaved,"اربط شركة التوصيل DHD بالمفتاح","shipping"],
-    [o.length>0,"دير طلبية تجريبية وشوفها توصل للوحة","orders"],
-    [!!(A.settings.meta_pixel_id||PIXEL_ID),"حط Facebook Pixel ID للإعلانات","settings"]];
+    [A.prods.length>0,"أضف منتجك الأول","products","زيد منتج",
+     A.prods.length?A.prods.length+" منتج في المتجر":"ما كاش منتجات بعد"],
+    [A.dhdTokenSaved,"اربط شركة التوصيل","shipping","ربط التوصيل",
+     A.dhdTokenSaved?"DHD مربوطة بالمفتاح ✓":"حط مفتاح DHD باش الطلبية المؤكدة توصلها مباشرة"],
+    [o.length>0,"جرّب طلباً من متجرك","","شوف المتجر",
+     o.length?o.length+" طلبية وصلت للوحة ✓":"اطلب كزبونة وشوف الطلبية توصل هنا"],
+    [confirmedAny,"أكّد طلبك التجريبي","orders","روح للطلبات",
+     confirmedAny?"تأكدت طلبية على الأقل ✓":"اتصل بالزبونة وأكّد، ومن بعد ابعثها لـDHD"]];
   const doneCount=checks.filter(c=>c[0]).length;
   const days=[]; for(let i=13;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i);
     const list=o.filter(x=>new Date(x.created_at).toDateString()===d.toDateString());
@@ -495,8 +560,11 @@ function tabToday(){
       <div class="opCard"><h2>جهّز متجرك لأول طلب</h2>
         <p>${doneCount} من ${checks.length} كملت</p>
         <div class="bar"><i style="width:${Math.round(doneCount/checks.length*100)}%"></i></div>
-        ${checks.map(([ok,label,tab])=>`<a class="checkRow ${ok?"done":""}" href="#/admin/${tab}">
-          <span class="checkMark">${ok?"✓":"○"}</span><span>${label}</span><span class="checkGo">›</span></a>`).join("")}
+        ${checks.map(([ok,label,tab,btn,note])=>`<div class="checkRow ${ok?"done":""}">
+          <span class="checkMark">${ok?"✓":"○"}</span>
+          <span class="checkText"><b>${label}</b><small>${note}</small></span>
+          <a class="btn small ${ok?"ghost":""}" href="${tab?"#/admin/"+tab:"#/"}">${btn}</a></div>`).join("")}
+        <p><a href="#/admin/pixels">${(A.settings.meta_pixel_id||PIXEL_ID)?"Facebook Pixel محطوط ✓ — عدّلو":"حط Facebook Pixel ID للإعلانات ›"}</a></p>
       </div>
       <div class="opCard"><h2>ينتظرك</h2>
         ${queue.every(q=>!q[0])?`<p class="ok">كلش مكمل، ما كاش حاجة تستنى ✓</p>`:
@@ -851,7 +919,7 @@ function tabTracking(){
 }
 
 function tabAppearance(){
-  adminShell("appearance", `<h1 class="adminH">المظهر</h1>
+  adminShell("appearance", `<h1 class="adminH">السمات والمظهر</h1>
     <div class="opCard"><h2>هوية المتجر</h2>
       <div class="row"><label>اسم المتجر (يبان في الأعلى وفي عنوان الصفحة)</label>
         <input id="setStoreName" value="${esc(A.settings.store_name||"Lil Shopping")}"></div>
@@ -861,7 +929,10 @@ function tabAppearance(){
     <div class="opCard"><h2>صورة الروب</h2>
       <p class="err">صورة الروب الحالية placeholder (صورة الباك). ابعث صورة الروب الحقيقية
       باش تتحط في assets وتتبدل في المنتج.</p>
-      <p><a class="btn small" href="#/admin/products">روح للمنتجات ›</a></p></div>`);
+      <p><a class="btn small" href="#/admin/products">روح للمنتجات ›</a></p></div>
+    <div class="opCard"><h2>اختيار A/B</h2>
+      <p>جرّب نسختين من صفحة هبوط وقارن شكون تجيب طلبيات أكثر.</p>
+      <p><a class="btn small" href="#/admin/abtest">روح لاختيار A/B ›</a></p></div>`);
   document.getElementById("saveStoreName").onclick=async()=>{
     const value=document.getElementById("setStoreName").value.trim();
     if(!value){alert("اكتب اسم المتجر");return;}
@@ -870,8 +941,8 @@ function tabAppearance(){
     A.settings.store_name=value; alert("تحفظ اسم المتجر ✓"); tabAppearance(); };
 }
 
-function tabInventory(){
-  adminShell("inventory", `<h1 class="adminH">المخزون</h1>
+function tabInventory(tab){
+  adminShell(tab||"inventory", `<h1 class="adminH">المخزون</h1>
     <div class="opCard">
     ${A.vars.length?`<div style="overflow-x:auto"><table><tr><th>المنتج</th><th>اللون/القياس</th><th>المخزون</th><th>الحالة</th><th></th></tr>
       ${A.vars.map(v=>{const p=A.prods.find(x=>x.id===v.product_id);
@@ -887,7 +958,7 @@ function tabInventory(){
     const {error}=await sb.from("variants").update({stock}).eq("id",id);
     if(error){alert("ما تحفظش المخزون");return;}
     const v=A.vars.find(x=>x.id===id); if(v)v.stock=stock;
-    alert("تحفظ المخزون ✓"); tabInventory(); });
+    alert("تحفظ المخزون ✓"); tabInventory(tab); });
 }
 
 function tabTeam(){
@@ -931,7 +1002,27 @@ function ordersCsv(){
   return "\ufeff"+head.join(",")+"\n"+rows.join("\n");
 }
 function tabApps(){
-  adminShell("apps", `<h1 class="adminH">التطبيقات والاستيراد</h1>
+  const pixelOn=!!(A.settings.meta_pixel_id||PIXEL_ID);
+  adminShell("apps", `<h1 class="adminH">التطبيقات</h1>
+    <div class="opCard"><h2>الربط الحالي</h2>
+      <div class="checkRow"><span class="checkMark">${A.dhdTokenSaved?"✓":"○"}</span>
+        <span class="checkText"><b>شركة التوصيل DHD</b><small>${A.dhdTokenSaved?"مربوطة — الإرسال المباشر خدام":"غير مربوطة بعد"}</small></span>
+        <a class="btn small ghost" href="#/admin/shipping">التوصيل والشحن</a></div>
+      <div class="checkRow"><span class="checkMark">${pixelOn?"✓":"○"}</span>
+        <span class="checkText"><b>Facebook Pixel</b><small>${pixelOn?"محطوط ويتبع الزيارات والطلبيات":"غير محطوط — الإعلانات ما تقيسش التحويل"}</small></span>
+        <a class="btn small ghost" href="#/admin/pixels">البكسلات والتتبع</a></div>
+      <div class="checkRow"><span class="checkMark">✓</span>
+        <span class="checkText"><b>واتساب المتجر</b><small>+${esc(A.settings.whatsapp||WA)}</small></span>
+        <a class="btn small ghost" href="#/admin/settings">الإعدادات</a></div>
+      <div class="checkRow"><span class="checkMark">✓</span>
+        <span class="checkText"><b>قاعدة البيانات Supabase</b><small>الطلبيات والمنتجات والإعدادات محفوظة عندك</small></span></div>
+    </div>
+    <div class="opCard"><h2>تطبيقات أخرى</h2>
+      <p class="emptyState">قريباً — غير مفعّل بعد (ربط منصات إعلانات/محاسبة أخرى).</p>
+      <p>تصدير واستيراد الطلبات CSV تلقاه في <a href="#/admin/import">الاستيراد</a>.</p></div>`);
+}
+function tabImport(){
+  adminShell("import", `<h1 class="adminH">الاستيراد والتصدير</h1>
     <div class="opCard"><h2>تصدير الطلبات (CSV)</h2>
       <p>نزّل كل الطلبات في ملف يفتح في Excel.</p>
       <button class="btn" id="exportCsv">تنزيل CSV (${A.orders.length} طلبية)</button></div>
@@ -940,8 +1031,8 @@ function tabApps(){
       اختيارية: wilaya_name, address, subtotal, delivery_fee, items. الطلبات المستوردة تدخل بحالة «جديد».</p>
       <input type="file" id="importFile" accept=".csv,text/csv">
       <p id="importMsg"></p></div>
-    <div class="opCard"><h2>تطبيقات أخرى</h2>
-      <p class="emptyState">قريباً — غير مفعّل بعد (ربط منصات أخرى).</p></div>`);
+    <div class="opCard"><h2>ملاحظة</h2>
+      <p>الاستيراد يزيد طلبيات جديدة برك، ما يبدلش الطلبيات الموجودة وما يحذف والو.</p></div>`);
   document.getElementById("exportCsv").onclick=()=>{
     const a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob([ordersCsv()],{type:"text/csv;charset=utf-8"}));
@@ -1316,6 +1407,255 @@ function landingEditor(){
     tabLandings(); };
 }
 
+/* ===== أقسام فرعية: سبام / تصنيفات / عروض / A-B / تسويق / إعدادات ===== */
+function tabSpam(){
+  const list=A.orders.map(o=>({o,r:riskOf(o)}))
+    .filter(x=>x.r.score>=60 || A.blacklist.some(b=>normPhone(b.phone)===normPhone(x.o.phone)))
+    .sort((a,b)=>b.r.score-a.r.score);
+  adminShell("spam", `<h1 class="adminH">سبام — طلبيات مشبوهة (${list.length})</h1>
+    <p>هنا الطلبيات بخطر عالي (60+) ولا أرقام في القائمة السوداء. راجعها قبل ما تبعث أي طرد.</p>
+    ${list.length?`<div style="overflow-x:auto"><table><tr><th>التاريخ</th><th>الزبونة</th><th>الهاتف</th><th>الخطر والأسباب</th><th>المجموع</th><th>الحالة</th><th></th></tr>
+      ${list.map(({o,r})=>`<tr><td>${new Date(o.created_at).toLocaleString("fr-DZ")}</td>
+        <td>${esc(o.customer_name)}</td>
+        <td><a href="https://wa.me/${esc(normPhone(o.phone).replace(/^0/,"213"))}" target="_blank">${esc(o.phone)}</a></td>
+        <td>${riskBadge(o)}<br><small>${esc(r.reasons.join("، "))}</small></td>
+        <td>${fmt(o.total)}</td><td>${STATUS[o.status]||o.status}</td>
+        <td>${A.blacklist.some(b=>normPhone(b.phone)===normPhone(o.phone))
+          ?`<button class="btn small ghost" data-unblack="${esc(normPhone(o.phone))}">نحّي من القائمة السوداء</button>`
+          :`<button class="btn small" data-blacklist="${esc(normPhone(o.phone))}">قائمة سوداء</button>`}
+        ${o.status!=="cancelled"?`<button class="btn small danger" data-cancelspam="${o.id}">إلغاء الطلبية</button>`:""}</td></tr>`).join("")}
+      </table></div>`
+      :`<div class="opCard"><p class="ok">ما كاش طلبيات مشبوهة درك ✓</p>
+        <p>الطلبية تولي هنا إذا الرقم غير صالح، ولا في القائمة السوداء، ولا تكررت مع إلغاءات/إرجاعات سابقة.</p></div>`}
+    <p><a href="#/admin/spam-protection">الحماية من السبام والقائمة السوداء ›</a></p>`);
+  app.querySelectorAll("[data-blacklist]").forEach(b=>b.onclick=async()=>{
+    const phone=b.dataset.blacklist;
+    if(!confirm("تحط الرقم "+phone+" في القائمة السوداء؟"))return;
+    const {error}=await sb.from("blacklist").upsert({phone,reason:"طلبية وهمية/مشبوهة"});
+    if(error) alert("ما تدارتش — شغّل schema v2 أولاً");
+    else { A.blacklist.push({phone}); tabSpam(); } });
+  app.querySelectorAll("[data-unblack]").forEach(b=>b.onclick=async()=>{
+    await sb.from("blacklist").delete().eq("phone",b.dataset.unblack);
+    A.blacklist=A.blacklist.filter(x=>normPhone(x.phone)!==b.dataset.unblack); tabSpam(); });
+  app.querySelectorAll("[data-cancelspam]").forEach(b=>b.onclick=async()=>{
+    const o=A.orders.find(x=>String(x.id)===b.dataset.cancelspam);
+    if(o && confirm("تلغي هذه الطلبية المشبوهة؟")){ await setOrderStatus(o,"cancelled"); tabSpam(); } });
+}
+
+function tabCategories(){
+  const cats={};
+  A.prods.forEach(p=>{ const c=(p.category||"أخرى").trim()||"أخرى";
+    (cats[c]=cats[c]||{name:c,prods:[],stock:0});
+    cats[c].prods.push(p);
+    cats[c].stock+=A.vars.filter(v=>v.product_id===p.id).reduce((a,v)=>a+(v.stock||0),0); });
+  const list=Object.values(cats).sort((a,b)=>b.prods.length-a.prods.length);
+  adminShell("categories", `<h1 class="adminH">التصنيفات (${list.length})</h1>
+    ${list.length?list.map(c=>`<div class="opCard">
+      <h2>${esc(c.name)}</h2>
+      <p>${c.prods.length} منتج · ${c.prods.filter(p=>p.active).length} يبان في المتجر · المخزون الكلي ${c.stock}</p>
+      <p>${c.prods.map(p=>esc(p.name)+" ("+fmt(p.price)+")").join("، ")}</p>
+      <div class="toolbar"><input data-catrename="${esc(c.name)}" value="${esc(c.name)}" style="max-width:220px">
+        <button class="btn small" data-savecat="${esc(c.name)}">بدّل اسم التصنيف</button></div>
+    </div>`).join("")
+    :`<div class="opCard"><p class="emptyState">ما كاش منتجات بعد — زيد منتج أولاً.</p></div>`}
+    <div class="opCard"><h2>تصنيف جديد</h2>
+      <p>التصنيف يتخلق كي تحطو في خانة «التصنيف» عند منتج جديد ولا تعديل منتج موجود في
+      <a href="#/admin/products">المنتجات</a>، ويبان وحدو هنا وفي فلاتر المتجر.</p></div>`);
+  app.querySelectorAll("[data-savecat]").forEach(b=>b.onclick=async()=>{
+    const old=b.dataset.savecat;
+    const name=app.querySelector(`[data-catrename="${CSS.escape(old)}"]`).value.trim();
+    if(!name||name===old){alert("اكتب اسم جديد مختلف");return;}
+    const targets=A.prods.filter(p=>((p.category||"أخرى").trim()||"أخرى")===old);
+    for(const p of targets){
+      const {error}=await sb.from("products").update({category:name}).eq("id",p.id);
+      if(error){alert("ما تبدلش — شغّل schema v2 أولاً");return;}
+      p.category=name; }
+    alert("تبدل اسم التصنيف ✓"); await loadData(); tabCategories(); });
+}
+
+function tabOffers(){
+  const lpOffers=(A.landings||[]).filter(l=>l.old_price && l.old_price>l.price);
+  const prodOffers=A.prods.filter(p=>p.old_price && p.old_price>p.price);
+  adminShell("offers", `<h1 class="adminH">العروض</h1>
+    <p>العرض يبان هنا غير إذا السعر القديم حقيقي وأعلى من سعر البيع — بلا تخفيضات وهمية.</p>
+    ${prodOffers.length?`<div class="opCard"><h2>منتجات بعرض</h2>
+      ${prodOffers.map(p=>`<div class="checkRow"><span class="checkText"><b>${esc(p.name)}</b>
+        <small>${fmt(p.price)} بدل ${fmt(p.old_price)}</small></span>
+        <a class="btn small ghost" href="#/admin/products">عدّل في المنتجات</a></div>`).join("")}</div>`:""}
+    ${lpOffers.length?`<div class="opCard"><h2>صفحات هبوط بعرض</h2>
+      ${lpOffers.map(l=>`<div class="checkRow"><span class="checkText"><b>${esc(l.title)}</b>
+        <small>${fmt(l.price)} بدل ${fmt(l.old_price)} · ${l.published?"منشورة":"غير منشورة"}</small></span>
+        <a class="btn small ghost" href="#/admin/landings">عدّل الصفحة</a></div>`).join("")}</div>`:""}
+    ${!prodOffers.length&&!lpOffers.length?`<div class="opCard">
+      <p class="emptyState">ما كاش عروض حالياً.</p>
+      <p>باش دير عرض: في <a href="#/admin/landings">صفحة هبوط</a> حط «السعر القديم» الحقيقي
+      (السعر اللي كنت تبيع بيه قبل) أعلى من سعر البيع، ويبان العرض للزبونات وهنا.</p></div>`:""}`);
+}
+
+function tabAbTest(){
+  const byLanding={};
+  A.orders.forEach(o=>{ const slug=o.utm&&o.utm.landing;
+    if(slug){ (byLanding[slug]=byLanding[slug]||{slug,orders:0,delivered:0,revenue:0});
+      byLanding[slug].orders++;
+      if(o.status==="delivered"){byLanding[slug].delivered++;byLanding[slug].revenue+=o.total;} } });
+  const rows=Object.values(byLanding).sort((a,b)=>b.orders-a.orders);
+  adminShell("abtest", `<h1 class="adminH">اختيار A/B</h1>
+    <div class="opCard"><h2>كيفاش تجرّب</h2>
+      <p>اختبار A/B التلقائي (تقسيم الزوار) <b>قريباً — غير مفعّل بعد</b>. اللي يخدم درك:
+      دير زوج صفحات هبوط لنفس المنتج (عنوان/صورة/سعر مختلف) في
+      <a href="#/admin/landings">صفحات الهبوط</a>، ابعث إعلان لكل وحدة، وقارن الطلبيات هنا —
+      كل طلبية تتسجل باسم الصفحة اللي جات منها.</p></div>
+    <div class="opCard"><h2>طلبيات كل صفحة هبوط</h2>
+    ${rows.length?`<div style="overflow-x:auto"><table><tr><th>الصفحة</th><th>طلبيات</th><th>مسلّمة</th><th>مداخيل المسلّمة</th></tr>
+      ${rows.map(r=>`<tr><td>${esc(r.slug)}</td><td>${r.orders}</td><td>${r.delivered}</td><td>${fmt(r.revenue)}</td></tr>`).join("")}
+      </table></div>`
+      :`<p class="emptyState">ما وصلت حتى طلبية من صفحة هبوط بعد — كي توصل، المقارنة تبان هنا.</p>`}</div>`);
+}
+
+function tabTeamPerformance(){
+  const outcomes={};
+  A.orders.forEach(o=>{ if(o.call_outcome) outcomes[o.call_outcome]=(outcomes[o.call_outcome]||0)+1; });
+  const rows=Object.entries(outcomes).map(([k,v])=>[CALL_OUTCOMES[k]||k,v]).sort((a,b)=>b[1]-a[1]);
+  adminShell("team-performance", `<h1 class="adminH">أداء الفريق</h1>
+    <div class="opCard"><h2>نتائج مكالمات التأكيد</h2>
+      <p>درك تخدم وحدك في اللوحة، فهذه أرقام مكالماتك نتا. كي يتفعل
+      <a href="#/admin/team">الفريق</a>، الأداء يتبدل لكل عضو وحدو.</p>
+      ${rows.length?barRows(rows)
+        :`<p class="emptyState">ما تسجلت حتى نتيجة مكالمة بعد — سجلها من الطلبات عند كل تأكيد.</p>`}
+    </div>
+    <div class="stats">
+      <div class="stat"><b>${A.orders.filter(x=>x.status==="confirmed").length}</b>مؤكدة تستنى الشحن</div>
+      <div class="stat"><b>${A.orders.filter(x=>x.status==="delivered").length}</b>مسلّمة</div>
+      <div class="stat"><b>${A.orders.filter(x=>x.callback_at&&!["delivered","cancelled","returned"].includes(x.status)).length}</b>معاودة اتصال مبرمجة</div>
+    </div>`);
+}
+
+function tabMarketing(){
+  const ev=t=>A.events.filter(x=>x.type===t).length;
+  const funnel=[["زيارات",ev("visit")],["مشاهدة منتج",ev("product_view")],
+    ["بدء الطلب",ev("checkout_start")],["طلبية مكتملة",ev("order")],["ضغط واتساب",ev("whatsapp_click")]];
+  const src={};
+  A.orders.forEach(o=>{ const u=o.utm||{};
+    const k=[u.utm_source,u.utm_medium,u.utm_campaign].filter(Boolean).join(" / ") ||
+      (u.landing?"صفحة هبوط: "+u.landing:"بلا مصدر (مباشر/واتساب)");
+    (src[k]=src[k]||{orders:0,delivered:0}); src[k].orders++;
+    if(o.status==="delivered")src[k].delivered++; });
+  const rows=Object.entries(src).sort((a,b)=>b[1].orders-a[1].orders);
+  const pixelOn=!!(A.settings.meta_pixel_id||PIXEL_ID);
+  adminShell("marketing", `<h1 class="adminH">التسويق</h1>
+    <div class="opCard"><h2>قمع التحويل</h2>
+      ${A.events.length?barRows(funnel)
+        :`<p class="emptyState">ما كاش أحداث بعد — تبدا تتسجل كي الزبونات يزورو المتجر.</p>`}
+      <p>Facebook Pixel: ${pixelOn?'<span class="ok">محطوط ✓</span>':'<span class="err">غير محطوط</span> — <a href="#/admin/pixels">حطو من البكسلات والتتبع</a>'}</p></div>
+    <div class="opCard"><h2>الطلبيات حسب مصدر الإعلان (UTM)</h2>
+      ${rows.length?`<div style="overflow-x:auto"><table><tr><th>المصدر</th><th>طلبيات</th><th>مسلّمة</th></tr>
+        ${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.orders}</td><td>${v.delivered}</td></tr>`).join("")}</table></div>`
+        :`<p class="emptyState">ما كاش طلبيات بعد.</p>`}
+      <p>زيد في رابط الإعلان: <code>?utm_source=facebook&amp;utm_medium=cpc&amp;utm_campaign=pack</code>
+      باش تعرف كل إعلان شحال جاب طلبية مسلّمة، ماشي غير رسائل.</p></div>`);
+}
+
+function tabPixels(){
+  const ev=t=>A.events.filter(x=>x.type===t).length;
+  adminShell("pixels", `<h1 class="adminH">البكسلات والتتبع</h1>
+    <div class="summary">
+      <div class="row"><label>Facebook Pixel ID (خليه فارغ إذا ما عندكش)</label>
+        <input id="setPixel" value="${esc(A.settings.meta_pixel_id||PIXEL_ID)}"></div>
+      <button class="btn" id="savePixel">حفظ الـPixel</button>
+      <p>الـPixel يبدا يخدم من الزيارة الجاية للمتجر بعد الحفظ، ويتبع الزيارة ومشاهدة المنتج والطلبية.</p></div>
+    <div class="opCard"><h2>أحداث مسجلة في منصتك</h2>
+      ${barRows([["زيارات",ev("visit")],["مشاهدة منتج",ev("product_view")],
+        ["بدء الطلب",ev("checkout_start")],["طلبية مكتملة",ev("order")],["ضغط واتساب",ev("whatsapp_click")]])}
+      <p><a href="#/admin/marketing">شوف التسويق وقمع التحويل ›</a></p></div>`);
+  document.getElementById("savePixel").onclick=async()=>{
+    const value=document.getElementById("setPixel").value.trim();
+    const {error}=await sb.from("settings").upsert({key:"meta_pixel_id",value});
+    if(error){alert("ما تحفظش — شغّل schema v2 أولاً");return;}
+    A.settings.meta_pixel_id=value; PIXEL_ID=value;
+    alert(value?"تحفظ الـPixel ✓":"تمسح الـPixel"); tabPixels(); };
+}
+
+function tabDomains(){
+  const storeUrl=location.origin+location.pathname;
+  adminShell("domains", `<h1 class="adminH">النطاقات</h1>
+    <div class="opCard"><h2>رابط متجرك الحالي</h2>
+      <p><b>${esc(storeUrl)}</b></p>
+      <p>هذا نطاق Vercel المجاني اللي منشور عليه متجرك درك، ويخدم للإعلانات عادي.</p>
+      <button class="btn small" id="copyStoreUrl">انسخ رابط المتجر</button>
+      <p id="copyMsg"></p></div>
+    <div class="opCard"><h2>نطاق خاص بيك (مثلاً lil-shopping.dz)</h2>
+      <p>النطاق الخاص <b>غير مربوط بعد</b>. كي تشري نطاق من مسجّل نطاقات، يتربط من
+      إعدادات مشروعك في Vercel (Domains) بلا ما يتبدل المتجر ولا الطلبيات.
+      ما تحتاجوش باش تبدا تبيع — خليه حتى تكبر المبيعات.</p></div>`);
+  document.getElementById("copyStoreUrl").onclick=async()=>{
+    try{ await navigator.clipboard.writeText(storeUrl);
+      document.getElementById("copyMsg").textContent="تنسخ الرابط ✓"; }
+    catch(e){ document.getElementById("copyMsg").textContent="انسخو يدوياً: "+storeUrl; } };
+}
+
+function tabPlan(){
+  adminShell("plan", `<h1 class="adminH">الخطة والفوترة</h1>
+    <div class="opCard"><h2>خطتك الحالية: منصتك الخاصة — مجاناً</h2>
+      <p>ما كاش اشتراك شهري ولا فوترة: المتجر منشور على Vercel (خطة مجانية)،
+      وقاعدة البيانات عندك في Supabase (خطة مجانية)، والكود عندك في GitHub.</p>
+      <div class="checkRow"><span class="checkMark">✓</span><span class="checkText">
+        <b>طلبيات ومنتجات وصفحات هبوط</b><small>بلا حد شهري من عندنا</small></span></div>
+      <div class="checkRow"><span class="checkMark">✓</span><span class="checkText">
+        <b>إرسال مباشر لـDHD</b><small>بمفتاحك نتا، بلا وسيط</small></span></div>
+      <div class="checkRow"><span class="checkMark">○</span><span class="checkText">
+        <b>حدود الخطط المجانية</b><small>إذا كبرت الزيارات بزاف، Vercel/Supabase يطلبو ترقية مدفوعة عندهم هوما — ماشي عندنا</small></span></div>
+    </div>`);
+}
+
+function tabStatuses(){
+  adminShell("statuses", `<h1 class="adminH">تخصيص الحالات</h1>
+    <p>حالات الطلبية الحالية وعدد الطلبيات في كل وحدة. اضغط على حالة باش تشوف طلبياتها.</p>
+    ${Object.entries(STATUS).map(([k,v])=>{
+      const n=A.orders.filter(x=>x.status===k).length;
+      return `<div class="checkRow"><span class="checkText"><b>${v}</b>
+        <small>${n} طلبية</small></span>
+        <button class="btn small ghost" data-gostatus="${k}">شوف الطلبيات</button></div>`;}).join("")}
+    <div class="opCard"><h2>تبديل أسماء الحالات</h2>
+      <p class="emptyState">قريباً — غير مفعّل بعد. الأسماء ثابتة درك باش المخزون والإرسال لـDHD
+      يخدمو بلا أخطاء (التأكيد ينقّص المخزون، الإلغاء/الإرجاع يرجعو).</p></div>`);
+  app.querySelectorAll("[data-gostatus]").forEach(b=>b.onclick=()=>{
+    orderFilter={q:"",status:b.dataset.gostatus,wilaya:""};
+    location.hash="#/admin/orders"; });
+}
+
+function tabSpamProtection(){
+  const high=A.orders.filter(o=>riskOf(o).score>=60).length;
+  adminShell("spam-protection", `<h1 class="adminH">الحماية من السبام</h1>
+    <div class="stats">
+      <div class="stat"><b>${high}</b>طلبية بخطر عالي</div>
+      <div class="stat"><b>${A.blacklist.length}</b>رقم في القائمة السوداء</div></div>
+    <div class="opCard"><h2>كيفاش تتحسب درجة الخطر</h2>
+      <p>رقم في القائمة السوداء +100 · رقم هاتف غير صالح +40 · إلغاء/إرجاع سابق بنفس الرقم +25 لكل وحدة ·
+      طلبيات مكررة بنفس الرقم حتى +30 · اسم قصير بزاف +10.
+      من 60 وطلع تولي «خطر عالي» وتبان في <a href="#/admin/spam">سبام</a> قبل ما تبعث الطرد.</p></div>
+    <div class="opCard"><h2>القائمة السوداء</h2>
+      <div class="toolbar"><input id="blPhone" placeholder="رقم الهاتف (05/06/07…)" style="max-width:240px">
+        <input id="blReason" placeholder="السبب" style="max-width:240px">
+        <button class="btn small" id="addBlacklist">+ زيد رقم</button></div>
+      ${A.blacklist.length?A.blacklist.map(b=>`<div class="checkRow">
+        <span class="checkText"><b>${esc(b.phone)}</b><small>${esc(b.reason||"")}</small></span>
+        <button class="btn small danger" data-unblack="${esc(b.phone)}">نحّي</button></div>`).join("")
+        :`<p class="emptyState">القائمة فارغة — زيد أرقام الطلبيات الوهمية باش تتعرف وحدها المرة الجاية.</p>`}
+    </div>`);
+  document.getElementById("addBlacklist").onclick=async()=>{
+    const phone=normPhone(document.getElementById("blPhone").value);
+    if(!phoneOk(phone)){alert("اكتب رقم هاتف جزائري صحيح");return;}
+    const reason=document.getElementById("blReason").value.trim()||"طلبية وهمية/مشبوهة";
+    const {error}=await sb.from("blacklist").upsert({phone,reason});
+    if(error){alert("ما تزادش — شغّل schema v2 أولاً");return;}
+    A.blacklist.push({phone,reason}); tabSpamProtection(); };
+  app.querySelectorAll("[data-unblack]").forEach(b=>b.onclick=async()=>{
+    await sb.from("blacklist").delete().eq("phone",b.dataset.unblack);
+    A.blacklist=A.blacklist.filter(x=>normPhone(x.phone)!==normPhone(b.dataset.unblack));
+    tabSpamProtection(); });
+}
+
+
 function tabSettings(){
   adminShell("settings", `<h1 class="adminH">الإعدادات</h1>
     <div class="summary">
@@ -1379,9 +1719,14 @@ async function viewAdmin(tab){
   }
   if (!A) await loadAdmin();
   ({"":tabToday, orders:tabOrders, tracking:tabTracking, customers:tabCustomers,
-    products:tabProducts, appearance:tabAppearance, inventory:tabInventory,
-    finance:tabFinance, stats:tabStats, team:tabTeam, shipping:tabShipping,
-    apps:tabApps, landings:tabLandings, settings:tabSettings}[tab] || tabToday)();
+    spam:tabSpam, products:tabProducts, categories:tabCategories, offers:tabOffers,
+    appearance:tabAppearance, abtest:tabAbTest, inventory:()=>tabInventory("inventory"),
+    "settings-inventory":()=>tabInventory("settings-inventory"),
+    finance:tabFinance, stats:tabStats, "team-performance":tabTeamPerformance,
+    marketing:tabMarketing, team:tabTeam, shipping:tabShipping,
+    apps:tabApps, import:tabImport, landings:tabLandings, settings:tabSettings,
+    pixels:tabPixels, domains:tabDomains, plan:tabPlan, statuses:tabStatuses,
+    "spam-protection":tabSpamProtection}[tab] || tabToday)();
 }
 
 async function route(){
