@@ -174,3 +174,20 @@ td select,td input{padding:6px;font-size:14px;margin:2px 0}
 .humanCheck b{font-size:17px}
 .humanCheck small{display:block;color:var(--muted,#777);font-weight:400;margin-top:2px}
 .btn.btnLocked{opacity:.45;cursor:not-allowed}
+
+/* v8: فيديو/آراء/ملصق/ربح يومي */
+.videoBox{max-width:720px;margin:14px auto;aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden}
+.videoBox iframe,.videoBox video{width:100%;height:100%;border:0;display:block}
+.stars{color:var(--gold);letter-spacing:2px}
+.reviewRow{border-bottom:1px solid var(--line);padding:10px 0}
+.dailyBar{min-width:60px}.dailyBar i.neg{background:#c0392b}
+#printLabel{display:none}
+.parcelLabel{border:2px solid #333;border-radius:10px;padding:16px;max-width:420px;margin:0 auto;font-size:16px;background:#fff;color:#111}
+.labelHead{display:flex;align-items:center;gap:10px;border-bottom:2px solid var(--gold);padding-bottom:8px}
+.labelHead img{height:38px}.labelHead span{margin-inline-start:auto;font-weight:700;color:var(--pink-d)}
+.labelRow{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px dashed #ccc}
+.labelTotal{text-align:center;font-size:20px;font-weight:800;padding:10px;background:var(--blush);border-radius:8px;margin:10px 0}
+.barcode{display:flex;align-items:stretch;gap:1px;height:52px;justify-content:center}
+.barcode i{background:#111;display:block}
+.trackingText{text-align:center;font-family:monospace;font-size:17px;letter-spacing:2px;padding:6px}
+@media print{body>*{display:none!important}#printLabel{display:block!important}}
