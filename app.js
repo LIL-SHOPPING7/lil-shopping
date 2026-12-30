@@ -11,7 +11,8 @@ let PIXEL_ID = CFG.META_PIXEL_ID || "";
    كل منصة تتحمّل غير إذا الـID تاعها محطوط. */
 const TRACK = {meta:PIXEL_ID, tiktok:"", google:"", snap:""};
 const PUBLIC_SETTING_KEYS = ["whatsapp","store_name","meta_pixel_id","tiktok_pixel_id",
-  "google_measurement_id","snapchat_pixel_id"];
+  "google_measurement_id","snapchat_pixel_id","turnstile_site_key"];
+let TURNSTILE_SITE_KEY = ""; // عام بطبيعتو — الـsecret يبقى في Edge Function برك
 function applyWa(){ const u="https://wa.me/"+WA;
   document.getElementById("waFloat").href=u; document.getElementById("waFooter").href=u; }
 applyWa();
@@ -108,6 +109,131 @@ const fmt = n => Number(n||0).toLocaleString("fr-DZ") + " دج";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const normPhone = p => String(p||"").replace(/[\s-]/g,"").replace(/^\+213/,"0");
 const phoneOk = p => /^0(5|6|7)\d{8}$/.test(normPhone(p));
+/* ===== حماية ضد البوتات في استمارات الطلب (متجر + صفحات هبوط) =====
+   افتراضياً مجاني: حقل مخفي (honeypot) + وقت أدنى للتعمير + سؤال حسابي
+   بسيط + حد محاولات محلي + منع الإرسال المكرر/روابط السبام.
+   اختياري: Cloudflare Turnstile إذا حط صاحب المتجر site key في
+   الحماية من السبام — الـsecret يتحط في Edge Function verify-captcha
+   (متغير TURNSTILE_SECRET_KEY) وما يبانش للزبونات أبداً. */
+const AB_MIN_FILL_MS = 3000;          // أقل وقت تعمير لإنسان
+const AB_MAX_ATTEMPTS = 5;            // أقصى محاولات إرسال
+const AB_WINDOW_MS = 10*60*1000;      // في 10 دقائق (محلياً في المتصفح)
+const AB_DUP_MS = 60*1000;            // منع نفس الطلبية مرتين في دقيقة
+const abDigits = v => String(v||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d))
+  .replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).trim();
+function abAttempts(){ try{ const now=Date.now();
+  return (JSON.parse(localStorage.getItem("lil_order_attempts")||"[]"))
+    .filter(t=>now-t<AB_WINDOW_MS); }catch(e){ return []; } }
+function abRecordAttempt(){ try{ const list=abAttempts(); list.push(Date.now());
+  localStorage.setItem("lil_order_attempts",JSON.stringify(list)); }catch(e){} }
+function antiBotHTML(){
+  return `<div class="hpField" aria-hidden="true"><label>خلي هذا الحقل فارغ
+      <input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <div class="humanBox"><label class="humanCheck">
+      <input type="checkbox" name="humanCheck">
+      <span class="humanIcon" aria-hidden="true">✓</span>
+      <span><b>أنا إنسان، ماشي بوت</b>
+      <small>علّمي هنا وجاوبي على السؤال تحت باش يتفعّل زر الطلب</small></span>
+    </label></div>
+    <div class="row captchaRow"><label>تحقق بسيط ضد البوتات: شحال
+      <b class="captchaQ" dir="ltr">…</b> ؟</label>
+      <input name="captchaAnswer" inputmode="numeric" autocomplete="off"
+        placeholder="اكتبي الجواب بالأرقام">
+      <small>باش نتأكدو بلي نتي إنسانة ماشي بوت يبعث طلبيات وهمية.</small></div>
+    <div class="turnstileBox"></div>`;
+}
+function abNewChallenge(ab){ ab.a=2+Math.floor(Math.random()*8);
+  ab.b=2+Math.floor(Math.random()*8); ab.answer=ab.a+ab.b; return ab; }
+function abVerified(form){
+  const ab=form._ab||{};
+  const box=form.querySelector('[name="humanCheck"]');
+  const ans=parseInt(abDigits((form.querySelector('[name="captchaAnswer"]')||{}).value),10);
+  return !!(box&&box.checked&&ans===ab.answer&&(!TURNSTILE_SITE_KEY||ab.token));
+}
+function abSyncButton(form){
+  const btn=form.querySelector('button[type="submit"]');
+  if(!btn||btn.dataset.submitting) return;
+  const ok=abVerified(form);
+  btn.disabled=!ok;
+  btn.classList.toggle("btnLocked",!ok);
+  btn.title=ok?"":"علّمي «أنا إنسان، ماشي بوت» وجاوبي على السؤال أولاً";
+}
+function initAntiBot(form, prev){
+  const ab = prev && prev.a ? prev : abNewChallenge({startedAt:Date.now(), token:""});
+  if(!ab.startedAt) ab.startedAt=Date.now();
+  form._ab = ab;
+  const humanBox=form.querySelector('[name="humanCheck"]');
+  if(humanBox){ humanBox.checked=!!ab.human;
+    humanBox.addEventListener("change",()=>{ ab.human=humanBox.checked; abSyncButton(form); }); }
+  const ansEl=form.querySelector('[name="captchaAnswer"]');
+  if(ansEl) ansEl.addEventListener("input",()=>abSyncButton(form));
+  const q=form.querySelector(".captchaQ");
+  if(q) q.textContent = ab.a+" + "+ab.b;
+  // منع اللصق في حقل التحقق والحقل المخفي (البوتات تلصق، الإنسان يكتب)
+  ["website","captchaAnswer"].forEach(n=>{ const el=form.querySelector(`[name="${n}"]`);
+    if(el) el.addEventListener("paste",e=>e.preventDefault()); });
+  if(TURNSTILE_SITE_KEY) renderTurnstile(form);
+  abSyncButton(form);
+  return ab;
+}
+function renderTurnstile(form){
+  const box=form.querySelector(".turnstileBox"); if(!box||box.dataset.done) return;
+  box.dataset.done="1";
+  const draw=()=>{ try{ window.turnstile.render(box,{sitekey:TURNSTILE_SITE_KEY,
+    callback:t=>{ form._ab.token=t; abSyncButton(form); },
+    "expired-callback":()=>{ form._ab.token=""; abSyncButton(form); },
+    "error-callback":()=>{ form._ab.token=""; abSyncButton(form); }}); }catch(e){} };
+  if(window.turnstile) draw();
+  else { window.__lilTurnstileReady=window.__lilTurnstileReady||[];
+    window.__lilTurnstileReady.push(draw);
+    if(!document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]')){
+      const sc=document.createElement("script"); sc.async=true; sc.defer=true;
+      sc.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      sc.onload=()=>{ (window.__lilTurnstileReady||[]).forEach(f=>f());
+        window.__lilTurnstileReady=[]; };
+      document.head.appendChild(sc); } }
+}
+/* يرجع true إذا الزبونة عدّات التحقق؛ وإلا يكتب السبب في err ويرجع false.
+   fingerprint: بصمة الطلبية لمنع التكرار (هاتف+مجموع مثلاً). */
+async function verifyAntiBot(form, err, fingerprint){
+  const ab=form._ab||initAntiBot(form);
+  const fail=msg=>{ err.textContent=msg; return false; };
+  if(form.querySelector('[name="website"]').value.trim())
+    return fail("تعذر إرسال الطلبية — عاودي المحاولة");
+  const humanBox=form.querySelector('[name="humanCheck"]');
+  if(!humanBox||!humanBox.checked)
+    return fail("علّمي على «أنا إنسان، ماشي بوت» أولاً");
+  if(Date.now()-ab.startedAt<AB_MIN_FILL_MS)
+    return fail("استناي شوية وعمّري الاستمارة على راحتك، من بعد أكّدي الطلب");
+  if(abAttempts().length>=AB_MAX_ATTEMPTS)
+    return fail("بزاف محاولات في وقت قصير — استناي 10 دقائق ولا تواصلي معانا في واتساب");
+  const given=parseInt(abDigits(form.querySelector('[name="captchaAnswer"]').value),10);
+  if(given!==ab.answer){ abNewChallenge(ab); initAntiBot(form,ab);
+    form.querySelector('[name="captchaAnswer"]').value=""; abSyncButton(form);
+    return fail("جواب التحقق غلط — جاوبي على السؤال الجديد وعاودي"); }
+  // روابط/سبام في الاسم ولا العنوان
+  const spammy=["name","address"].some(n=>{ const el=form.querySelector(`[name="${n}"]`);
+    return el && /(https?:\/\/|www\.|\.com|\.net|\.org)/i.test(el.value); });
+  if(spammy) return fail("نحّي الروابط من الاسم والعنوان وعاودي");
+  if(fingerprint){ try{ const last=JSON.parse(localStorage.getItem("lil_last_order")||"null");
+    if(last && last.fp===fingerprint && Date.now()-last.at<AB_DUP_MS)
+      return fail("طلبك هذا تسجل قبل شوية — نتصلو بيك للتأكيد، ما تعاوديش تبعثيه");
+  }catch(e){} }
+  if(TURNSTILE_SITE_KEY){
+    if(!ab.token) return fail("كمّلي تحقق Cloudflare تحت وعاودي التأكيد");
+    if(sb){ try{ const {data}=await sb.functions.invoke("verify-captcha",{body:{token:ab.token}});
+      // configured=false: الـsecret مازال ما تحطش في الدالة — التوكن وحدو يكفي مؤقتاً
+      if(data && data.configured && !data.ok)
+        return fail("تحقق Cloudflare ما عدّاش — عاودي المحاولة");
+    }catch(e){ /* الدالة غير منشورة بعد: التوكن مطلوب في الواجهة، والتحقق الخادمي يزيد كي تنشر */ } }
+  }
+  abRecordAttempt();
+  return true;
+}
+function abMarkOrdered(fingerprint){ try{
+  localStorage.setItem("lil_last_order",JSON.stringify({fp:fingerprint,at:Date.now()}));
+}catch(e){} }
+
 function saveCart(){ localStorage.setItem("lil_cart", JSON.stringify(cart));
   document.getElementById("cartCount").textContent = cart.reduce((a,i)=>a+i.qty,0); }
 function saveFavs(){ localStorage.setItem("lil_favs", JSON.stringify(favs)); }
@@ -131,6 +257,7 @@ async function loadData(){
                            if(r.key==="tiktok_pixel_id" && r.value) TRACK.tiktok=r.value.trim();
                            if(r.key==="google_measurement_id" && r.value) TRACK.google=r.value.trim();
                            if(r.key==="snapchat_pixel_id" && r.value) TRACK.snap=r.value.trim();
+                           if(r.key==="turnstile_site_key" && r.value) TURNSTILE_SITE_KEY=r.value.trim();
                            if(r.key==="store_name" && r.value){ const b=document.querySelector(".brand span");
                              if(b) b.textContent=r.value; document.title=r.value+" — الدفع عند الاستلام"; } });
       applyWa();
@@ -289,10 +416,12 @@ function viewCheckout(){
       <button class="btn small ghost" type="button" id="applyDisc">طبّقي الكود</button></div>
       <small id="discMsg"></small></div>
     <div class="summary" id="sum"></div>
+    ${antiBotHTML()}
     <p class="err" id="coErr"></p>
     <button class="btn" type="submit" style="width:100%">أكّدي الطلب — الدفع عند الاستلام</button>
   </form>`;
   const f = document.getElementById("co"), err = document.getElementById("coErr");
+  initAntiBot(f);
   let appliedDiscount=null;
   document.getElementById("applyDisc").onclick=async()=>{
     const code=document.getElementById("discCode").value.trim().toUpperCase();
@@ -347,7 +476,13 @@ function viewCheckout(){
     if (!wid || !dtype){ err.textContent="اختاري الولاية وطريقة التوصيل"; return; }
     if (!commune){ err.textContent="اختاري البلدية"; return; }
     if (communeNames.length && !communeNames.includes(commune)){ err.textContent="اختاري بلدية من القائمة"; return; }
-    const discAmt = discountAmount(sub);
+    const discAmt0 = discountAmount(sub);
+    if (!await verifyAntiBot(f, err, phone+"|"+(sub-discAmt0+(fee||0)))) return;
+    const submitBtn=f.querySelector('button[type="submit"]');
+    if(submitBtn){ if(submitBtn.dataset.submitting) return;
+      submitBtn.dataset.submitting="1"; submitBtn.disabled=true;
+      submitBtn.textContent="جاري إرسال الطلب…"; }
+    const discAmt = discAmt0;
     const total = sub - discAmt + (fee || 0);
     const order = { customer_name:name, phone, wilaya_id:wid, wilaya_name:WILAYAS[wid-1], commune,
       delivery_type:dtype, address:el("address").value.trim()||null,
@@ -359,6 +494,7 @@ function viewCheckout(){
       if (error && order.discount_code){ const o2={...order}; delete o2.discount_code; delete o2.discount_amount;
         ({error} = await sb.from("orders").insert(o2)); }
       saved = !error; if (error) console.error(error); }
+    abMarkOrdered(phone+"|"+total);
     pixel("Purchase", {value:total, currency:"DZD"});
     trackEvent("order");
     const msg = ["طلب جديد — Lil Shopping",
@@ -372,12 +508,78 @@ function viewCheckout(){
     app.innerHTML = `<h1>وصلنا طلبك، شكراً ${esc(name)} 🌸</h1>
       <p>${saved?"تسجل طلبك في منصتنا.":""} نتصلو بيك للتأكيد قبل الإرسال، والدفع عند الاستلام.</p>
       <p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/${WA}?text=${encodeURIComponent(msg)}">أكّدي أيضاً في واتساب</a></p>
-      <p><a href="#/">ارجعي للمتجر</a></p>`;
+      <p><a href="#/track">تبعي طلبيتك من هنا</a> · <a href="#/">ارجعي للمتجر</a></p>`;
+  };
+}
+
+/* ===== تتبع الزبونة لطلبيتها (#/track) ===== */
+function viewTrack(){
+  app.innerHTML = `<h1>تبعي طلبيتك</h1>
+  <p>اكتبي رقم هاتفك اللي طلبتي بيه ورقم التتبع اللي بعثناهولك،
+  وتشوفي طلبيتك وين راهي بلا ما تتصلي بينا.</p>
+  <form id="trackForm">
+    <div class="row"><label>رقم الهاتف</label>
+      <input name="phone" required inputmode="tel" placeholder="05 / 06 / 07 ........"></div>
+    <div class="row"><label>رقم التتبع (ولا رقم الطلبية)</label>
+      <input name="code" required placeholder="مثال: DHD........"></div>
+    <p class="err" id="trackErr"></p>
+    <button class="btn" type="submit" style="width:100%">شوفي وين راهي طلبيتي</button>
+  </form>
+  <div id="trackResult"></div>
+  <p><a href="#/track">تبعي طلبيتك من هنا</a> · <a href="#/">ارجعي للمتجر</a></p>`;
+  const form=document.getElementById("trackForm");
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const err=document.getElementById("trackErr"), box=document.getElementById("trackResult");
+    err.textContent=""; box.innerHTML="<p>جاري البحث…</p>";
+    const phone=form.querySelector('[name="phone"]').value.trim(), code=form.querySelector('[name="code"]').value.trim();
+    if(!sb){ err.textContent="التتبع غير متوفر درك، تواصلي معانا في واتساب"; box.innerHTML=""; return; }
+    let data,error;
+    try{ ({data,error}=await sb.functions.invoke("track-order",{body:{phone,tracking:code}})); }
+    catch(ex){ error=ex; }
+    if(error||!data||data.ok===false){
+      box.innerHTML="";
+      err.textContent=(data&&data.error)||"ما لقينا حتى طلبية بهذا الهاتف ورقم التتبع — تحققي منهم وعاودي";
+      return;
+    }
+    const o=data.order;
+    box.innerHTML=`<section class="infoBox"><h2>طلبيتك: ${esc(o.stage||"في التحضير")}</h2>
+      ${stageProgress(o.stage)}
+      <div class="summary">
+        <div><span>المنتجات</span><b>${o.products.map(esc).join("<br>")}</b></div>
+        <div><span>الوجهة</span><b>${o.wilaya_id} ${esc(o.wilaya_name||"")} — ${esc(o.commune||"")}</b></div>
+        <div><span>طريقة التوصيل</span><b>${esc(o.delivery_label||"")}</b></div>
+        <div><span>المجموع عند الاستلام</span><b>${fmt(o.total)}</b></div>
+        ${o.tracking?`<div><span>رقم التتبع</span><b>${esc(o.tracking)}</b></div>`:""}
+        <div><span>آخر تحديث</span><b>${o.updated_at?new Date(o.updated_at).toLocaleString("fr-DZ"):"—"}</b></div>
+      </div>
+      <p>${o.delivery_type==="desk"
+        ? "كي توصل للمكتب نبعثولك واتساب، وتروحي تستلميها من مكتب التوصيل وتخلصي عند الاستلام."
+        : "كي توصل لولايتك نبعثولك واتساب، وخلي هاتفك قريب — الموصّل يتصل بيك وتخلصي عند الاستلام."}</p>
+    </section>`;
   };
 }
 
 /* ===== لوحة التحكم (صاحب المتجر برك) ===== */
 const STATUS = {new:"جديد",confirmed:"مؤكد",shipped:"تم الشحن",delivered:"تم التوصيل",returned:"مرتجع",cancelled:"ملغي"};
+/* مراحل DHD بنفس ترتيب منصة التوصيل (+ ملغية) — schema v6 */
+const DHD_STAGES = ["جاهزة للإرسال","في انتظار الالتقاط","إلى المركز","في مركز الطرود",
+  "إلى الولاية","قيد التحضير","التوصيلات الجارية","المعلقة","التوصيلات التامة",
+  "الطرود المرجعة","ملغية من DHD"];
+const ARRIVAL_STAGES = ["إلى الولاية","قيد التحضير","التوصيلات الجارية"];
+const stageOf = x => x.dhd_stage ||
+  ({confirmed:"جاهزة للإرسال",shipped:"إلى المركز",delivered:"التوصيلات التامة",
+    returned:"الطرود المرجعة",cancelled:"ملغية من DHD"}[x.status] || null);
+const arrivalPending = x => !!x.tracking && ARRIVAL_STAGES.includes(stageOf(x)) && !x.notified_at;
+function stageProgress(stage){
+  const main=DHD_STAGES.slice(0,7).concat(["التوصيلات التامة"]);
+  if(stage==="المعلقة") return `<p><span class="badge riskMed">المعلقة عند DHD — تستنى</span></p>`;
+  if(stage==="الطرود المرجعة"||stage==="ملغية من DHD")
+    return `<p><span class="badge riskHigh">${esc(stage)}</span></p>`;
+  const idx=main.indexOf(stage);
+  return `<ol class="stageSteps">${main.map((st,i)=>
+    `<li class="${i<idx?"done":i===idx?"now":""}"><span>${i<idx?"✓":i+1}</span>${esc(st)}</li>`).join("")}</ol>`;
+}
 const CALL_OUTCOMES = {"":"— نتيجة المكالمة —",answered:"ردّت",confirmed:"أكّدت الطلب",
   no_answer:"ما ردّتش",busy:"مشغول",wrong_number:"رقم غلط",callback:"عاود الاتصال لاحقاً",refused:"رفضت"};
 const NAV_ICONS = {
@@ -456,7 +658,9 @@ async function loadAdmin(){
   const autoValidateDhd = ["true","1","on","yes"].includes((settingsMap.auto_validate_dhd||"").trim().toLowerCase());
   const aiKeySaved = !!(settingsMap.ai_api_key||"").trim();
   delete settingsMap.ai_api_key;
-  A = {orders, prods, vars, expenses, blacklist, notes, events, landings, discounts:discounts||[], pages:pages||[], dhdTokenSaved, aiKeySaved, autoValidateDhd,
+  const waApiTokenSaved = !!(settingsMap.wa_api_token||"").trim();
+  delete settingsMap.wa_api_token;
+  A = {orders, prods, vars, expenses, blacklist, notes, events, landings, discounts:discounts||[], pages:pages||[], dhdTokenSaved, aiKeySaved, waApiTokenSaved, autoValidateDhd,
     costs:Object.fromEntries(costs.map(c=>[c.product_id,c.cost])),
     settings:settingsMap,
     v2: settings.length>0 || costs.length>0};
@@ -581,17 +785,14 @@ async function shipOrderDhd(order, btn){
    مقبولة — إلى المركز / ملغية من DHD (تبقى في السجل باش تحذفها بنفسك) */
 function dhdBadge(x){
   if (!x.tracking) return "";
-  if (x.status==="confirmed")
-    return `<span class="badge riskMed">جاهزة للإرسال — يستنى موافقتك</span>`;
-  if (x.status==="shipped")
-    return `<span class="badge riskLow">مقبولة في DHD — إلى المركز</span>`;
-  if (x.status==="cancelled" && /ملغية من DHD/.test(x.notes||""))
-    return `<span class="badge riskHigh">ملغية من DHD</span>`;
-  if (x.status==="returned")
-    return `<span class="badge riskHigh">مرتجع من DHD</span>`;
-  if (x.status==="delivered")
-    return `<span class="badge riskLow">تم التوصيل</span>`;
-  return "";
+  const stage=stageOf(x);
+  if (!stage) return "";
+  const cls = stage==="ملغية من DHD"||stage==="الطرود المرجعة" ? "riskHigh"
+    : stage==="جاهزة للإرسال"||stage==="المعلقة" ? "riskMed" : "riskLow";
+  const extra = stage==="جاهزة للإرسال" ? " — يستنى موافقتك" : "";
+  return `<span class="badge ${cls}">${esc(stage)}${extra}</span>` +
+    (arrivalPending(x) ? ` <span class="badge riskMed">إشعار الوصول يستنى</span>` : "") +
+    (x.notified_at ? ` <span class="badge">تبلّغت بالوصول ✓</span>` : "");
 }
 
 /* مزامنة حالة DHD: الدالة تقرا حالة كل طرد من DHD وتبدل المنصة —
@@ -617,9 +818,10 @@ async function syncDhdStatuses(silent){
   if (!silent){
     const c = data.counts || {};
     alert("تزامنت حالة DHD ✓\nتفحصت " + (data.checked||0) + " طلبية، تبدلت " + (data.updated||0) +
-      "\nجاهزة للإرسال: " + (c.confirmed||0) + " · مقبولة — إلى المركز: " + (c.shipped||0) +
-      " · ملغية من DHD: " + (c.cancelled||0) + " · مسلّمة: " + (c.delivered||0) +
-      " · مرتجعة: " + (c.returned||0) +
+      "\n" + DHD_STAGES.filter(st=>(data.stage_counts||{})[st])
+        .map(st=>st+": "+data.stage_counts[st]).join(" · ") +
+      ((c.pending_notify) ? "\nإشعار وصول يستنى الإرسال: " + c.pending_notify : "") +
+      ((c.notified) ? "\nواتساب وصول تبعث وحدو: " + c.notified : "") +
       ((c.unknown||c.errors) ? "\nما تعرفتش/غلطت: " + ((c.unknown||0)+(c.errors||0)) : ""));
   }
   return data;
@@ -631,6 +833,48 @@ function bindDhdSync(rerender){
     if (data){ await loadAdmin(); await loadData(); }
     rerender(); });
 }
+
+/* إشعار الوصول بواتساب: يدوي مجاني (رابط واجد من رقم المتجر) هو
+   الافتراضي، ولا تلقائي بـWhatsApp Business API إذا مهيأ — مرة وحدة */
+async function notifyArrival(order, channel){
+  let data, error;
+  try {
+    ({data, error} = await sb.functions.invoke("notify-arrival",
+      {body:{order_id:order.id, channel, origin:location.origin+location.pathname}}));
+  } catch(e){ error=e; }
+  if (error || !data || data.ok===false){
+    const msg=String((data&&data.error)||(error&&error.message)||error||"");
+    const notDeployed=/404|not found|failed to fetch|functionsfetcherror|relay/i.test(msg);
+    alert(notDeployed
+      ? "دالة إشعار الوصول (notify-arrival) مازال ما تنشرتش في Supabase — انشرها كيما في README."
+      : "ما تبعثش الإشعار: "+(msg||"خطأ غير معروف"));
+    return false;
+  }
+  if (channel==="whatsapp" && data.wa_url){
+    window.open(data.wa_url,"_blank");
+    if (confirm("فتحنا واتساب برسالة الوصول واجدة لرقم الزبونة.\nابعثها من واتساب المتجر، واضغط OK باش نسجلو بلي تبلّغت وما يتعاودش الإشعار.")){
+      await sb.functions.invoke("notify-arrival",
+        {body:{order_id:order.id, channel:"whatsapp", confirm:true,
+               origin:location.origin+location.pathname}});
+      order.notified_at=new Date().toISOString();
+    }
+    return true;
+  }
+  order.notified_at=new Date().toISOString();
+  alert("تبعث واتساب الوصول للزبونة ✓");
+  return true;
+}
+function bindNotifyArrival(rerender){
+  app.querySelectorAll("[data-notify-wa]").forEach(b=>b.onclick=async()=>{
+    const o=A.orders.find(x=>String(x.id)===b.dataset.notifyWa); if(!o) return;
+    await notifyArrival(o,"whatsapp"); await loadAdmin(); rerender(); });
+  app.querySelectorAll("[data-notify-api]").forEach(b=>b.onclick=async()=>{
+    const o=A.orders.find(x=>String(x.id)===b.dataset.notifyApi); if(!o) return;
+    await notifyArrival(o,"whatsapp_api"); await loadAdmin(); rerender(); });
+}
+const notifyBtns = x => arrivalPending(x)
+  ? `<button class="btn small" data-notify-wa="${x.id}">إرسال إشعار وصول (واتساب)</button>
+     <button class="btn small ghost" data-notify-api="${x.id}">واتساب تلقائي</button>` : "";
 
 function adminShell(tab, body){
   const newCount = A.orders.filter(x=>x.status==="new").length;
@@ -773,6 +1017,7 @@ function orderRow(x){
         ? `${dhdBadge(x)}${dhdBadge(x)?"<br>":""}<span class="badge">تتبع DHD: ${esc(x.tracking)}</span><br>`
         : (["new","confirmed"].includes(x.status)
             ? `<button class="btn small" data-shipdhd="${x.id}">إرسال لـDHD للموافقة</button><br>` : "")}
+      ${notifyBtns(x)}
       ${x.status!=="cancelled"?`<button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلبية</button><br>`:""}
       <button class="btn small danger" data-delorder="${x.id}">حذف</button></td></tr>`;
 }
@@ -1085,51 +1330,96 @@ function bindDhdTokenForm(rerender){
     A.dhdTokenSaved=false; alert("تمسح المفتاح"); rerender(); };
 }
 
+function whatsappCard(){
+  const st=A.settings;
+  return `<div class="summary"><h3>إشعار الوصول للزبونة بواتساب</h3>
+    <p>كي توصل الطلبية لولاية الزبونة (إلى الولاية/قيد التحضير/التوصيلات الجارية)
+    يبان زر <b>«إرسال إشعار وصول (واتساب)»</b> في التتبع: يفتح واتساب برسالة عربية
+    واجدة لرقم الزبونة، وتبعثها بنفسك من رقم متجرك — <b>مجاني، وهذا هو الافتراضي</b>.</p>
+    <p>الإرسال التلقائي اختياري عبر <b>WhatsApp Business API</b> (Meta): يحتاج
+    token وphone_number_id وقالب رسالة <b>معتمد من Meta</b> (لازم خارج نافذة
+    24 ساعة)، بمعاملات القالب: {{1}} الوجهة، {{2}} المجموع، {{3}} رقم التتبع،
+    {{4}} رابط التتبع. بلا هذو، ما يتبعث والو وحدو واليدوي يخدم عادي.</p>
+    <div class="row"><label>WhatsApp API Token (اختياري)</label>
+      <input id="waApiToken" type="password" autocomplete="off"
+        placeholder="${A.waApiTokenSaved?"•••••••• (محفوظ — اكتب جديد للتبديل)":"الصق التوكن هنا (اختياري)"}"></div>
+    <div class="row"><label>Phone Number ID</label>
+      <input id="waPhoneNumberId" value="${esc(st.wa_phone_number_id||"")}" autocomplete="off"></div>
+    <div class="row"><label>اسم القالب المعتمد</label>
+      <input id="waTemplateName" value="${esc(st.wa_template_name||"")}" placeholder="مثال: order_arrival"></div>
+    <div class="row"><label>لغة القالب</label>
+      <input id="waTemplateLang" value="${esc(st.wa_template_lang||"ar")}"></div>
+    <div class="row"><label>رابط المتجر (لرابط التتبع في الميساج)</label>
+      <input id="storeUrl" value="${esc(st.store_url||"")}" placeholder="https://lil-shopping-two.vercel.app"></div>
+    <p class="${A.waApiTokenSaved?"ok":""}">${A.waApiTokenSaved?"واتساب التلقائي مهيأ ✓":"واتساب التلقائي غير مهيأ — الإشعار يدوي مجاني"}</p>
+    <button class="btn" id="saveWhatsapp">حفظ إعدادات واتساب</button>
+    <p>التوكن يتحفظ في قاعدة بياناتك وما يبانش للزبونات. ما تبعثوش في المحادثة.</p></div>`;
+}
+function bindWhatsappForm(rerender){
+  const save=document.getElementById("saveWhatsapp"); if(!save) return;
+  save.onclick=async()=>{
+    const rows=[
+      {key:"wa_phone_number_id",value:document.getElementById("waPhoneNumberId").value.trim()},
+      {key:"wa_template_name",value:document.getElementById("waTemplateName").value.trim()},
+      {key:"wa_template_lang",value:document.getElementById("waTemplateLang").value.trim()||"ar"},
+      {key:"store_url",value:document.getElementById("storeUrl").value.trim()}];
+    const tok=document.getElementById("waApiToken").value.trim();
+    if(tok) rows.push({key:"wa_api_token",value:tok});
+    const {error}=await sb.from("settings").upsert(rows);
+    document.getElementById("waApiToken").value="";
+    if(error){alert("ما تحفظتش — شغّل schema v6 أولاً");return;}
+    rows.forEach(r=>{ if(r.key!=="wa_api_token") A.settings[r.key]=r.value; });
+    if(tok) A.waApiTokenSaved=true;
+    alert("تحفظت إعدادات واتساب ✓"); rerender(); };
+}
+
 function tabTracking(){
-  const shipped=A.orders.filter(x=>["shipped","delivered","returned"].includes(x.status));
-  const awaitingApproval=A.orders.filter(x=>x.status==="confirmed"&&x.tracking);
-  const cancelledDhd=A.orders.filter(x=>x.status==="cancelled"&&x.tracking&&/ملغية من DHD/.test(x.notes||""));
+  const withTracking=A.orders.filter(x=>x.tracking);
+  const stageCount=st=>withTracking.filter(x=>stageOf(x)===st).length;
+  const awaitingApproval=withTracking.filter(x=>stageOf(x)==="جاهزة للإرسال");
+  const cancelledDhd=withTracking.filter(x=>stageOf(x)==="ملغية من DHD");
+  const pendingNotify=withTracking.filter(arrivalPending);
   const waiting=A.orders.filter(x=>x.status==="confirmed"&&!x.tracking);
-  adminShell("tracking", `<h1 class="adminH">التتبع</h1>
+  const inTransit=withTracking.filter(x=>!["جاهزة للإرسال","ملغية من DHD"].includes(stageOf(x)));
+  const orderCard=x=>`<div class="checkRow"><span><b>${esc(x.customer_name)}</b> — تتبع ${esc(x.tracking)}
+      — ${x.wilaya_id} ${esc(x.wilaya_name||"")} ${esc(x.commune)} (${x.delivery_type==="desk"?"مكتب":"دار"})
+      — ${fmt(x.total)}${x.dhd_stage_at?`<br><small>آخر تحديث مرحلة: ${new Date(x.dhd_stage_at).toLocaleString("fr-DZ")}</small>`:""}</span>
+    ${dhdBadge(x)}${notifyBtns(x)}
+    ${x.status!=="cancelled"?`<button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلبية</button>`:""}
+    <button class="btn small danger" data-delorder="${x.id}">حذف</button></div>
+    ${stageProgress(stageOf(x))}`;
+  adminShell("tracking", `<h1 class="adminH">التتبع — مراحل DHD</h1>
     <div class="toolbar"><button class="btn small" data-dhdsync>مزامنة حالة DHD</button>
-      <span>تجيب حالة الطرود من DHD: مقبولة — إلى المركز، ملغية، مسلّمة، مرتجعة.</span></div>
+      <span>تجيب مرحلة كل طرد من DHD بنفس خطوات منصتهم، بلا ما تدخل ليها كل مرة.
+      المزامنة تخدم وحدها مرة عند دخول اللوحة.</span></div>
     <div class="stats">
-      <div class="stat"><b>${awaitingApproval.length}</b>جاهزة للإرسال تستنى موافقتك</div>
-      <div class="stat"><b>${A.orders.filter(x=>x.status==="shipped").length}</b>مقبولة — إلى المركز</div>
-      <div class="stat"><b>${cancelledDhd.length}</b>ملغية من DHD</div>
-      <div class="stat"><b>${waiting.length}</b>مؤكدة تستنى الإرسال</div>
-      <div class="stat"><b>${A.orders.filter(x=>x.status==="delivered").length}</b>تم توصيلها</div>
-      <div class="stat"><b>${A.orders.filter(x=>x.status==="returned").length}</b>مرتجعة</div></div>
+      ${DHD_STAGES.map(st=>`<div class="stat"><b>${stageCount(st)}</b>${esc(st)}</div>`).join("")}
+      <div class="stat"><b>${pendingNotify.length}</b>إشعار وصول يستنى</div>
+      <div class="stat"><b>${waiting.length}</b>مؤكدة تستنى الإرسال</div></div>
+    ${pendingNotify.length?`<div class="opCard"><h2>إشعار الوصول يستنى الإرسال</h2>
+      <p>هذو الطرود وصلو لولاية الزبونة (إلى الولاية/قيد التحضير/التوصيلات الجارية).
+      ابعث إشعار الوصول بواتساب مجاناً من رقم متجرك، ولا تلقائياً إذا هيأت WhatsApp Business API في التوصيل والشحن.</p>
+      ${pendingNotify.map(orderCard).join("")}</div>`:""}
     ${awaitingApproval.length?`<div class="opCard"><h2>جاهزة للإرسال — يستنى موافقتك</h2>
-      <p>هذو الطلبيات تخلقو في DHD بلا تأكيد ومازال ما تشحنوش. ادخل لمنصة DHD
-      ووافق عليهم بنفسك، ومن بعد اضغط «مزامنة حالة DHD» ويوليو «مقبولة — إلى المركز» هنا.
-      إذا لغيتهم في DHD، المزامنة توليهم «ملغية من DHD» والمخزون يرجع.</p>
-      ${awaitingApproval.map(x=>`<div class="checkRow"><span>${esc(x.customer_name)} — تتبع ${esc(x.tracking)} — ${x.wilaya_id} ${esc(x.wilaya_name||"")} ${esc(x.commune)}</span>
-        ${dhdBadge(x)}
-        <button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلبية</button>
-        <button class="btn small danger" data-delorder="${x.id}">حذف</button></div>`).join("")}</div>`:""}
+      <p>هذو تخلقو في DHD بلا تأكيد. وافق عليهم بنفسك في DHD، ومن بعد زامن
+      ويتحركو في المراحل هنا. إذا لغيتهم في DHD يوليو «ملغية من DHD» والمخزون يرجع.</p>
+      ${awaitingApproval.map(orderCard).join("")}</div>`:""}
     ${cancelledDhd.length?`<div class="opCard"><h2>ملغية من DHD</h2>
-      <p>هذو تلغاو/تحذفو في DHD والمخزون رجع. السجل بقى هنا — احذفو بنفسك كي تكمل.</p>
-      ${cancelledDhd.map(x=>`<div class="checkRow"><span>${esc(x.customer_name)} — تتبع ${esc(x.tracking)} — ${x.wilaya_id} ${esc(x.wilaya_name||"")} ${esc(x.commune)}</span>
-        ${dhdBadge(x)}
-        <button class="btn small danger" data-delorder="${x.id}">حذف</button></div>`).join("")}</div>`:""}
+      <p>تلغاو/تحذفو في DHD والمخزون رجع. السجل بقى — احذفو بنفسك كي تكمل.</p>
+      ${cancelledDhd.map(orderCard).join("")}</div>`:""}
     ${waiting.length?`<div class="opCard"><h2>مؤكدة مازال ما تبعثتش لـDHD</h2>
       ${waiting.map(x=>`<div class="checkRow"><span>${esc(x.customer_name)} — ${x.wilaya_id} ${esc(x.wilaya_name||"")} ${esc(x.commune)}</span>
         <button class="btn small" data-shipdhd="${x.id}">إرسال لـDHD للموافقة</button></div>`).join("")}</div>`:""}
-    <div class="opCard"><h2>الطرود المقبولة والمشحونة</h2>
-    ${shipped.length?`<div style="overflow-x:auto"><table><tr><th>رقم التتبع</th><th>الزبونة</th><th>الوجهة</th><th>المجموع</th><th>الحالة</th><th>التاريخ</th><th></th></tr>
-      ${shipped.map(x=>`<tr><td><b>${esc(x.tracking||"—")}</b></td><td>${esc(x.customer_name)}<br>${esc(x.phone)}</td>
-        <td>${x.wilaya_id} ${esc(x.wilaya_name||"")} — ${esc(x.commune)} (${x.delivery_type==="desk"?"مكتب":"دار"})</td>
-        <td>${fmt(x.total)}</td><td>${dhdBadge(x)||STATUS[x.status]||x.status}</td>
-        <td>${new Date(x.created_at).toLocaleDateString("fr-DZ")}</td>
-        <td>${x.status!=="cancelled"?`<button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلبية</button> `:""}<button class="btn small danger" data-delorder="${x.id}">حذف</button></td></tr>`).join("")}</table></div>`
-      :`<p class="emptyState">ما كاش طرود مقبولة بعد — الطلبية المبعوثة لـDHD تبقى «جاهزة للإرسال» حتى توافق عليها في DHD وتتزامن حالتها.</p>`}
-    <p>المزامنة تخدم وحدها مرة عند دخول اللوحة، وتقدر تعاودها بالزر في أي وقت.</p></div>`);
+    <div class="opCard"><h2>الطرود في الطريق والمنتهية</h2>
+    ${inTransit.length?inTransit.map(orderCard).join("")
+      :`<p class="emptyState">ما كاش طرود تحركت بعد — الطلبية تبقى «جاهزة للإرسال» حتى توافق عليها في DHD وتتزامن.</p>`}
+    <p>الزبونة تقدر تتبع طلبيتها بنفسها من <b>#/track</b> برقم هاتفها ورقم التتبع.</p></div>`);
   app.querySelectorAll("[data-shipdhd]").forEach(b=>b.onclick=async()=>{
     const o=A.orders.find(x=>String(x.id)===b.dataset.shipdhd);
     if(o && await shipOrderDhd(o,b)){ await loadAdmin(); await loadData(); }
     tabTracking(); });
   bindOrderDeleteCancel(tabTracking);
+  bindNotifyArrival(tabTracking);
   bindDhdSync(tabTracking);
 }
 
@@ -1192,6 +1482,7 @@ function tabShipping(){
       <div class="stat"><b>55</b>ولاية بأسعار حية</div>
       <div class="stat"><b>${fmt(RETURN_FEE)}</b>رسم الإرجاع للطرد</div></div>
     ${dhdTokenCard()}
+    ${whatsappCard()}
     <div class="summary"><h3>مفتاح الذكاء الاصطناعي (اختياري)</h3>
       <p>إذا حطيت مفتاح OpenAI، توليد صفحات الهبوط يكون بنموذج لغوي من صورة المنتج.
       بلا مفتاح، التوليد ذكي بقالب من بيانات المنتج — يخدم عادي وبلا تكلفة.</p>
@@ -1209,6 +1500,7 @@ function tabShipping(){
       التأكيد التلقائي مطفي افتراضياً وما يخدم غير إذا فعّلتو بنفسك في الأعلى.
       الولايات 50/54/56 توصيلها يدوي، والمكتب غير متوفر في بني عباس والمغير.</p></div>`);
   bindDhdTokenForm(tabShipping);
+  bindWhatsappForm(tabShipping);
 }
 
 function ordersCsv(){
@@ -1306,7 +1598,7 @@ async function viewLanding(slug){
   const waNum = (lp.whatsapp||WA).replace(/\D/g,"");
   const images = (Array.isArray(lp.images)&&lp.images.length) ? lp.images
     : variants.map(v=>v.image_url).filter(Boolean);
-  let sel = (variants.find(v=>v.stock>0)||variants[0]||{}).id, qty = 1;
+  let sel = (variants.find(v=>v.stock>0)||variants[0]||{}).id, qty = 1, lpAB = null;
   pixel("ViewContent", {content_name:lp.title, value:price, currency:"DZD"});
   trackEvent("product_view", lp.product_id);
   const render = () => {
@@ -1344,6 +1636,7 @@ async function viewLanding(slug){
           <small id="lpHint"></small></div>
         <div class="row"><label>العنوان (اختياري، مهم للتوصيل للدار)</label><input name="address"></div>
         <div class="summary" id="lpSum"></div>
+        ${antiBotHTML()}
         <p class="err" id="lpErr"></p>
         <button class="btn" type="submit" style="width:100%">أكّدي الطلب — الدفع عند الاستلام</button>
         <p style="text-align:center"><a target="_blank" rel="noopener"
@@ -1363,6 +1656,7 @@ async function viewLanding(slug){
     document.getElementById("lpStickyBtn").onclick=e=>{e.preventDefault();
       document.getElementById("lpForm").scrollIntoView({behavior:"smooth"});};
     const f=document.getElementById("lpForm"), err=document.getElementById("lpErr");
+    lpAB=initAntiBot(f, lpAB);
     let lpCheckoutFired=false;
     f.addEventListener("focusin",()=>{ if(lpCheckoutFired) return; lpCheckoutFired=true;
       pixel("InitiateCheckout",{content_name:lp.title, value:price*qty, currency:"DZD"});
@@ -1412,6 +1706,10 @@ async function viewLanding(slug){
       if(!commune||(communeNames.length&&!communeNames.includes(commune))){
         err.textContent="اختاري بلدية من القائمة";return;}
       if(variants.length&&v.stock<=0){err.textContent="هذا اللون نفد";return;}
+      if(!await verifyAntiBot(f,err,phone+"|"+(sub+(fee||0))))return;
+      const lpBtn=f.querySelector('button[type="submit"]');
+      if(lpBtn){if(lpBtn.dataset.submitting)return;lpBtn.dataset.submitting="1";
+        lpBtn.disabled=true;lpBtn.textContent="جاري إرسال الطلب…";}
       const total=sub+(fee||0);
       const order={customer_name:name,phone,wilaya_id:wid,wilaya_name:WILAYAS[wid-1],commune,
         delivery_type:dtype,address:el("address").value.trim()||null,
@@ -1421,6 +1719,7 @@ async function viewLanding(slug){
       let saved=false;
       if(sb){const {error}=await sb.from("orders").insert(order);saved=!error;
         if(error)console.error(error);}
+      abMarkOrdered(phone+"|"+total);
       pixel("Purchase",{value:total,currency:"DZD"}); trackEvent("order",lp.product_id);
       const msg=["طلب جديد — Lil Shopping (صفحة هبوط)",
         `• ${lp.title}${v.name?" ("+v.name+")":""} × ${qty} — ${fmt(sub)}`,
@@ -1433,7 +1732,7 @@ async function viewLanding(slug){
         <p>${saved?"تسجل طلبك في منصتنا.":""} نتصلو بيك للتأكيد قبل الإرسال، والدفع عند الاستلام.</p>
         <p><a class="btn" target="_blank" rel="noopener"
           href="https://wa.me/${esc(waNum)}?text=${encodeURIComponent(msg)}">أكّدي أيضاً في واتساب</a></p>
-        <p><a href="#/">ارجعي للمتجر</a></p>`;
+        <p><a href="#/track">تبعي طلبيتك من هنا</a> · <a href="#/">ارجعي للمتجر</a></p>`;
       window.scrollTo(0,0);
     };
   };
@@ -1883,6 +2182,19 @@ function tabSpamProtection(){
       <p>رقم في القائمة السوداء +100 · رقم هاتف غير صالح +40 · إلغاء/إرجاع سابق بنفس الرقم +25 لكل وحدة ·
       طلبيات مكررة بنفس الرقم حتى +30 · اسم قصير بزاف +10.
       من 60 وطلع تولي «خطر عالي» وتبان في <a href="#/admin/spam">سبام</a> قبل ما تبعث الطرد.</p></div>
+    <div class="opCard"><h2>تحقق ضد البوتات في الطلب</h2>
+      <p>خدام درك بلا ما تدير والو: حقل مخفي يصيد البوتات، وقت أدنى للتعمير،
+      سؤال حسابي بسيط (مثال 3 + 4) في استمارة الطلب وصفحات الهبوط،
+      وحدّ محاولات محلي. هذا يوقف أغلب الطلبيات الوهمية الآلية.</p>
+      <p><b>Cloudflare Turnstile (اختياري، أقوى):</b> إذا حبيت تحقق إضافي،
+      اخلق widget في حسابك في Cloudflare (Turnstile) وحط الـ<b>site key</b> هنا.
+      الـ<b>secret key</b> ما يتحطش هنا أبداً — يتحط في Supabase ← Edge Functions ←
+      <b>verify-captcha</b> كمتغير <b>TURNSTILE_SECRET_KEY</b>، وهو اللي يتحقق في الخادم.
+      بلا site key، السؤال الحسابي يبقى هو التحقق.</p>
+      <div class="row"><label>Turnstile site key ${A.settings.turnstile_site_key?'<span class="ok">— محطوط ✓</span>':"— غير محطوط (السؤال الحسابي برك)"}</label>
+        <input id="setTurnstile" value="${esc(A.settings.turnstile_site_key||"")}"
+          autocomplete="off" placeholder="خليه فارغ إذا ما عندكش"></div>
+      <button class="btn small" id="saveTurnstile">حفظ مفتاح Turnstile</button></div>
     <div class="opCard"><h2>القائمة السوداء</h2>
       <div class="toolbar"><input id="blPhone" placeholder="رقم الهاتف (05/06/07…)" style="max-width:240px">
         <input id="blReason" placeholder="السبب" style="max-width:240px">
@@ -1892,6 +2204,15 @@ function tabSpamProtection(){
         <button class="btn small danger" data-unblack="${esc(b.phone)}">نحّي</button></div>`).join("")
         :`<p class="emptyState">القائمة فارغة — زيد أرقام الطلبيات الوهمية باش تتعرف وحدها المرة الجاية.</p>`}
     </div>`);
+  document.getElementById("saveTurnstile").onclick=async()=>{
+    const value=document.getElementById("setTurnstile").value.trim();
+    if(value && /[<>"'\s]/.test(value)){alert("المفتاح فيه رموز غير صالحة — انسخو كيما هو من Cloudflare");return;}
+    const {error}=await sb.from("settings").upsert({key:"turnstile_site_key",value});
+    if(error){alert("ما تحفظش — شغّل schema v7 أولاً");return;}
+    A.settings.turnstile_site_key=value; TURNSTILE_SITE_KEY=value;
+    alert(value?"تحفظ Turnstile ✓ — يبدا يبان في استمارات الطلب من الزيارة الجاية، وما تنساش الـsecret في دالة verify-captcha"
+               :"تنحّى Turnstile — بقى السؤال الحسابي برك");
+    tabSpamProtection(); };
   document.getElementById("addBlacklist").onclick=async()=>{
     const phone=normPhone(document.getElementById("blPhone").value);
     if(!phoneOk(phone)){alert("اكتب رقم هاتف جزائري صحيح");return;}
@@ -2260,6 +2581,7 @@ async function route(){
   else if (h.startsWith("#/product/")) viewProduct(h.split("/")[2]);
   else if (h === "#/cart") viewCart();
   else if (h === "#/checkout") viewCheckout();
+  else if (h === "#/track") viewTrack();
   else if (h === "#/favorites"){ shopState.favOnly=true; viewHome(); }
   else if (h.startsWith("#/admin")) viewAdmin(h.split("/")[2] || "");
   else { if(h==="#/") shopState.favOnly=false; viewHome(); }

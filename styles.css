@@ -150,3 +150,27 @@ td select,td input{padding:6px;font-size:14px;margin:2px 0}
   .sideLink{width:100%}
   .sideFoot{flex-direction:column;overflow:visible}
 }
+
+/* مراحل DHD: خطوات التقدم في اللوحة وصفحة تتبع الزبونة */
+.stageSteps{list-style:none;display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:10px 0}
+.stageSteps li{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);
+  border-radius:999px;padding:4px 10px 4px 6px;font-size:13px;color:#8a6d5c}
+.stageSteps li span{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;
+  border-radius:50%;background:var(--cream);border:1px solid var(--line);font-size:12px;font-weight:700}
+.stageSteps li.done{color:#1e7d32;border-color:#bfe3c6}
+.stageSteps li.done span{background:#1e7d32;color:#fff;border-color:#1e7d32}
+.stageSteps li.now{color:var(--brown);font-weight:800;border-color:var(--gold);background:var(--blush)}
+.stageSteps li.now span{background:var(--gold);color:#fff;border-color:var(--gold)}
+/* حماية ضد البوتات: الحقل المخفي ما يبانش للإنسان، البوت يعمّرو ويتصيد */
+.hpField{position:absolute;inset-inline-start:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden;opacity:0}
+.captchaRow input{max-width:220px}
+.captchaRow small{display:block;color:var(--muted,#777);margin-top:4px}
+.turnstileBox{margin:10px 0}
+.turnstileBox:empty{display:none}
+.humanBox{background:#fff;border:2px solid var(--gold);border-radius:14px;padding:14px;margin:14px 0}
+.humanCheck{display:flex;align-items:center;gap:12px;cursor:pointer;margin:0}
+.humanCheck input[type=checkbox]{width:26px;height:26px;flex:none;accent-color:var(--pink-d);cursor:pointer}
+.humanCheck .humanIcon{flex:none;width:38px;height:38px;border-radius:50%;background:var(--blush);border:2px solid var(--pink);color:var(--pink-d);font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center}
+.humanCheck b{font-size:17px}
+.humanCheck small{display:block;color:var(--muted,#777);font-weight:400;margin-top:2px}
+.btn.btnLocked{opacity:.45;cursor:not-allowed}
