@@ -249,3 +249,28 @@ html[data-theme="purple"]{--pink:#7c3aed;--pink-d:#5b21b6;--gold:#ec4899;--brown
 .seoPreview p{margin:4px 0;color:#4d5156}
 .brandLine{margin:2px 0;color:#8a6d5c;font-size:14px}
 .thumbs{flex-wrap:wrap}
+/* ===== تتبع الطلبات: تبويبات + بحث + فلاتر + بطاقات طرود ===== */
+.trackTabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid var(--line);margin:6px 0 14px}
+.trackTab{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:10px 14px;font-family:inherit;font-size:16px;font-weight:700;color:#8a6d5c;cursor:pointer;display:flex;gap:8px;align-items:center}
+.trackTab:hover{color:var(--pink-d)}
+.trackTab.on{color:var(--pink-d);border-bottom-color:var(--pink)}
+.trackCount{background:var(--blush);border:1px solid var(--line);color:var(--brown);border-radius:999px;min-width:26px;text-align:center;padding:0 7px;font-size:13px;font-weight:800}
+.trackTab.on .trackCount{background:var(--pink);border-color:var(--pink);color:#fff}
+.trackSearch{position:relative;margin:12px 0}
+.trackSearch svg{position:absolute;inset-inline-start:14px;top:50%;transform:translateY(-50%);width:20px;height:20px;color:#8a6d5c;pointer-events:none}
+.trackSearch input{padding-inline-start:44px;border-radius:12px}
+.filterChips{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 14px}
+.filterChip{display:flex;align-items:center;gap:4px;border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 14px;font-weight:700;font-size:14px;margin:0;cursor:pointer}
+.filterChip:hover{border-color:var(--pink)}
+.filterChip select,.filterChip input{width:auto;border:0;padding:7px 2px;background:transparent;font-size:14px;font-weight:600;cursor:pointer}
+.filterChip input[type=date]{cursor:text}
+.parcelCard{border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0;background:var(--surface)}
+.parcelHead{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+.parcelTotal{color:var(--pink-d);font-size:18px}
+.parcelMeta{color:#6d4c3d;margin:8px 0;line-height:1.9;font-size:14px}
+.parcelActions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.parcelActions br{display:none}
+.trackEmpty{text-align:center;padding:44px 16px;color:#8a6d5c}
+.trackEmpty svg{width:56px;height:56px;color:var(--gold)}
+.trackEmpty b{display:block;font-size:18px;color:var(--brown);margin:12px 0 4px}
+@media(max-width:700px){.trackTab{padding:9px 10px;font-size:15px}.filterChip{padding:2px 10px}}

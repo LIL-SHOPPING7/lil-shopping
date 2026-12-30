@@ -2106,7 +2106,37 @@ function bindWhatsappForm(rerender){
     alert("تحفظت إعدادات واتساب ✓"); rerender(); };
 }
 
+/* ===== تتبع الطلبات: تبويبات + بحث + فلاتر كيما منصات التوصيل =====
+   النشطة = بانتظار التأكيد + في الطريق، والكل = كل الطرود (بما فيها
+   المسلّمة والمرجعة والملغية) + المؤكدة اللي تستنى الإرسال لـDHD. */
+let trackFilter = {tab:"active", q:"", stage:"", company:"", payment:"", wilaya:"", shipDate:""};
+const TRACK_TABS = [["active","النشطة"],["awaiting","بانتظار التأكيد"],
+  ["onway","في الطريق"],["delivered","تم التسليم"],["all","الكل"]];
+const ONWAY_STAGES = ["في انتظار الالتقاط","إلى المركز","في مركز الطرود",
+  "إلى الولاية","قيد التحضير","التوصيلات الجارية","المعلقة"];
+const trackDelivered = x => stageOf(x)==="التوصيلات التامة" || x.status==="delivered";
+const trackAwaiting = x => stageOf(x)==="جاهزة للإرسال" ||
+  (x.status==="confirmed" && !x.tracking);
+const trackOnway = x => !!x.tracking && ONWAY_STAGES.includes(stageOf(x));
+const trackInBase = x => !!x.tracking || x.status==="confirmed";
+const trackTabMatch = (tab,x) => tab==="active" ? (trackAwaiting(x)||trackOnway(x))
+  : tab==="awaiting" ? trackAwaiting(x)
+  : tab==="onway" ? trackOnway(x)
+  : tab==="delivered" ? trackDelivered(x)
+  : trackInBase(x);
+/* ما كاش عمود shipped_at: تاريخ الشحن = آخر تحديث مرحلة، ولا تاريخ الطلبية */
+const shipDateOf = x => String(x.dhd_stage_at || x.created_at || "").slice(0,10);
+function trackingCsv(list){
+  const head=["id","customer_name","phone","tracking","stage","status","wilaya_id",
+    "wilaya_name","commune","delivery_type","total","ship_date"];
+  const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+  const rows=list.map(x=>head.map(k=>q(k==="stage" ? (stageOf(x)||"مؤكدة تستنى الإرسال")
+    : k==="ship_date" ? shipDateOf(x) : x[k])).join(","));
+  return "\ufeff"+head.join(",")+"\n"+rows.join("\n");
+}
+
 function tabTracking(){
+  const base=A.orders.filter(trackInBase);
   const withTracking=A.orders.filter(x=>x.tracking);
   const stageCount=st=>withTracking.filter(x=>stageOf(x)===st).length;
   const awaitingApproval=withTracking.filter(x=>stageOf(x)==="جاهزة للإرسال");
@@ -2114,6 +2144,18 @@ function tabTracking(){
   const pendingNotify=withTracking.filter(arrivalPending);
   const waiting=A.orders.filter(x=>x.status==="confirmed"&&!x.tracking);
   const inTransit=withTracking.filter(x=>!["جاهزة للإرسال","ملغية من DHD"].includes(stageOf(x)));
+  const wilayas=[...new Set(base.map(x=>x.wilaya_id))].filter(Boolean).sort((a,b)=>a-b);
+  const tabCount=tab=>base.filter(x=>trackTabMatch(tab,x)).length;
+  const f=trackFilter;
+  const list=base.filter(x=>trackTabMatch(f.tab,x) &&
+    (!f.stage || (f.stage==="waiting" ? !x.tracking : stageOf(x)===f.stage)) &&
+    (!f.company || (f.company==="dhd" ? !!x.tracking : !x.tracking)) &&
+    (!f.payment || f.payment==="cod") &&
+    (!f.wilaya || String(x.wilaya_id)===f.wilaya) &&
+    (!f.shipDate || shipDateOf(x)===f.shipDate) &&
+    (!f.q || [x.id,x.customer_name,x.phone,x.tracking,x.commune]
+      .join(" ").toLowerCase().includes(f.q.toLowerCase())));
+  const hasFilters = f.q||f.stage||f.company||f.payment||f.wilaya||f.shipDate;
   const orderCard=x=>`<div class="checkRow"><span><b>${esc(x.customer_name)}</b> — تتبع ${esc(x.tracking)}
       — ${x.wilaya_id} ${esc(x.wilaya_name||"")} ${esc(x.commune)} (${x.delivery_type==="desk"?"مكتب":"دار"})
       — ${fmt(x.total)}${x.dhd_stage_at?`<br><small>آخر تحديث مرحلة: ${new Date(x.dhd_stage_at).toLocaleString("fr-DZ")}</small>`:""}</span>
@@ -2121,10 +2163,78 @@ function tabTracking(){
     ${x.status!=="cancelled"?`<button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلبية</button>`:""}
     <button class="btn small danger" data-delorder="${x.id}">حذف</button></div>
     ${stageProgress(stageOf(x))}`;
-  adminShell("tracking", `<h1 class="adminH">التتبع — مراحل DHD</h1>
-    <div class="toolbar"><button class="btn small" data-dhdsync>مزامنة حالة DHD</button>
-      <span>تجيب مرحلة كل طرد من DHD بنفس خطوات منصتهم، بلا ما تدخل ليها كل مرة.
-      المزامنة تخدم وحدها مرة عند دخول اللوحة.</span></div>
+  const parcelCard=x=>`<article class="parcelCard">
+    <div class="parcelHead"><div><b>${esc(x.customer_name)}</b>
+      <span class="badge">طلبية #${esc(x.id)}</span> ${dhdBadge(x)}
+      ${!x.tracking?`<span class="badge riskMed">مؤكدة — تستنى الإرسال لـDHD</span>`:""}</div>
+      <b class="parcelTotal">${fmt(x.total)}</b></div>
+    <div class="parcelMeta">
+      ${x.tracking?`رقم التتبع: <b dir="ltr">${esc(x.tracking)}</b> · شركة التوصيل: DHD`
+        :`شركة التوصيل: مازال ما تبعثتش`} ·
+      الهاتف: <b dir="ltr">${esc(x.phone)}</b> ·
+      ${x.wilaya_id} ${esc(x.wilaya_name||WILAYAS[x.wilaya_id-1]||"")} — ${esc(x.commune)}
+      (${x.delivery_type==="desk"?"الاستلام من المكتب":"التوصيل للدار"}) ·
+      الدفع عند الاستلام (COD) ·
+      تاريخ الشحن: ${esc(shipDateOf(x)||"—")}
+      ${x.dhd_stage_at?`<br><small>آخر تحديث مرحلة: ${new Date(x.dhd_stage_at).toLocaleString("fr-DZ")}</small>`:""}</div>
+    ${x.tracking?stageProgress(stageOf(x))
+      :`<p class="emptyState">ابعثها لـDHD للموافقة باش تبدا مراحل التتبع.</p>`}
+    <div class="parcelActions">
+      ${!x.tracking?`<button class="btn small" data-shipdhd="${x.id}">إرسال لـDHD للموافقة</button>`:""}
+      ${notifyBtns(x)}${labelBtn(x)}
+      ${x.status!=="cancelled"?`<button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلبية</button>`:""}
+      <button class="btn small danger" data-delorder="${x.id}">حذف</button></div>
+  </article>`;
+  const tabLabel=(TRACK_TABS.find(([k])=>k===f.tab)||[])[1]||"الكل";
+  adminShell("tracking", `<h1 class="adminH">تتبع الطلبات</h1>
+    <div class="trackTabs" role="tablist" aria-label="حالة الطرود">
+      ${TRACK_TABS.map(([k,label])=>`<button class="trackTab ${f.tab===k?"on":""}"
+        data-tracktab="${k}" role="tab" aria-selected="${f.tab===k}">${label}
+        <span class="trackCount">${tabCount(k)}</span></button>`).join("")}</div>
+    <div class="trackSearch">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/>
+        <path d="M20 20l-3.5-3.5"/></svg>
+      <input id="tq" type="search" value="${esc(f.q)}"
+        placeholder="ابحث برقم الطلب أو الهاتف أو الاسم أو رقم التتبع"></div>
+    <div class="filterChips">
+      <label class="filterChip">الحالة +
+        <select id="tstage" aria-label="فلتر الحالة"><option value="">الكل</option>
+          <option value="waiting" ${f.stage==="waiting"?"selected":""}>مؤكدة تستنى الإرسال</option>
+          ${DHD_STAGES.map(st=>`<option value="${esc(st)}" ${f.stage===st?"selected":""}>${esc(st)}</option>`).join("")}
+        </select></label>
+      <label class="filterChip">الشركة +
+        <select id="tcompany" aria-label="فلتر شركة التوصيل"><option value="">الكل</option>
+          <option value="dhd" ${f.company==="dhd"?"selected":""}>DHD</option>
+          <option value="none" ${f.company==="none"?"selected":""}>مازال ما تبعثتش</option>
+        </select></label>
+      <label class="filterChip">الدفع +
+        <select id="tpayment" aria-label="فلتر الدفع"><option value="">الكل</option>
+          <option value="cod" ${f.payment==="cod"?"selected":""}>الدفع عند الاستلام (COD)</option>
+        </select></label>
+      <label class="filterChip">الولاية +
+        <select id="twilaya" aria-label="فلتر الولاية"><option value="">الكل</option>
+          ${wilayas.map(w=>`<option value="${w}" ${f.wilaya===String(w)?"selected":""}>${w} ${WILAYAS[w-1]||""}</option>`).join("")}
+        </select></label>
+      <label class="filterChip">تاريخ الشحن +
+        <input id="tshipdate" type="date" value="${esc(f.shipDate)}" aria-label="فلتر تاريخ الشحن"></label>
+      <button class="btn small ghost" data-dhdsync>حدّث الآن</button>
+      <button class="btn small ghost" id="trackExport">تصدير CSV</button>
+      ${hasFilters?`<button class="btn small ghost" id="trackClear">مسح الفلاتر</button>`:""}
+    </div>
+    <p>«حدّث الآن» يزامن مرحلة كل طرد من DHD بنفس خطوات منصتهم، بلا ما تدخل ليها كل مرة.
+      المزامنة تخدم وحدها مرة عند دخول اللوحة.</p>
+    <div class="opCard"><h2>${tabLabel} (${list.length})</h2>
+    ${list.length?list.map(parcelCard).join("")
+      :`<div class="trackEmpty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="5" cy="19" r="2.4"/><circle cx="19" cy="5" r="2.4"/>
+          <path d="M7.4 19H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h1.6" stroke-dasharray="3 3"/></svg>
+        <b>لا توجد طرود قيد التوصيل</b>
+        <span>${hasFilters?"ما كاش طرد يطابق البحث/الفلاتر — جرّب تمسح الفلاتر."
+          :"كي تبعث طلبية لـDHD وتوافق عليها، تبان هنا بمراحلها."}</span></div>`}
+    <p>الزبونة تقدر تتبع طلبيتها بنفسها من <b>#/track</b> برقم هاتفها ورقم التتبع.</p></div>
     <div class="stats">
       ${DHD_STAGES.map(st=>`<div class="stat"><b>${stageCount(st)}</b>${esc(st)}</div>`).join("")}
       <div class="stat"><b>${pendingNotify.length}</b>إشعار وصول يستنى</div>
@@ -2147,6 +2257,23 @@ function tabTracking(){
     ${inTransit.length?inTransit.map(orderCard).join("")
       :`<p class="emptyState">ما كاش طرود تحركت بعد — الطلبية تبقى «جاهزة للإرسال» حتى توافق عليها في DHD وتتزامن.</p>`}
     <p>الزبونة تقدر تتبع طلبيتها بنفسها من <b>#/track</b> برقم هاتفها ورقم التتبع.</p></div>`);
+  const rerender=()=>tabTracking();
+  app.querySelectorAll("[data-tracktab]").forEach(b=>b.onclick=()=>{
+    trackFilter.tab=b.dataset.tracktab; rerender(); });
+  document.getElementById("tq").oninput=e=>{trackFilter.q=e.target.value.trim();
+    const pos=e.target.selectionStart; rerender();
+    const q=document.getElementById("tq"); q.focus(); q.setSelectionRange(pos,pos);};
+  document.getElementById("tstage").onchange=e=>{trackFilter.stage=e.target.value;rerender();};
+  document.getElementById("tcompany").onchange=e=>{trackFilter.company=e.target.value;rerender();};
+  document.getElementById("tpayment").onchange=e=>{trackFilter.payment=e.target.value;rerender();};
+  document.getElementById("twilaya").onchange=e=>{trackFilter.wilaya=e.target.value;rerender();};
+  document.getElementById("tshipdate").onchange=e=>{trackFilter.shipDate=e.target.value;rerender();};
+  document.getElementById("trackExport").onclick=()=>
+    downloadFile("lil-shopping-tracking.csv", trackingCsv(list), "text/csv;charset=utf-8");
+  const clear=document.getElementById("trackClear");
+  if (clear) clear.onclick=()=>{
+    trackFilter={tab:trackFilter.tab,q:"",stage:"",company:"",payment:"",wilaya:"",shipDate:""};
+    rerender(); };
   app.querySelectorAll("[data-shipdhd]").forEach(b=>b.onclick=async()=>{
     const o=A.orders.find(x=>String(x.id)===b.dataset.shipdhd);
     if(o && await shipOrderDhd(o,b)){ await loadAdmin(); await loadData(); }
