@@ -11,8 +11,48 @@ let PIXEL_ID = CFG.META_PIXEL_ID || "";
    كل منصة تتحمّل غير إذا الـID تاعها محطوط. */
 const TRACK = {meta:PIXEL_ID, tiktok:"", google:"", snap:""};
 const PUBLIC_SETTING_KEYS = ["whatsapp","store_name","meta_pixel_id","tiktok_pixel_id",
-  "google_measurement_id","snapchat_pixel_id","turnstile_site_key"];
+  "google_measurement_id","snapchat_pixel_id","turnstile_site_key",
+  "store_theme","theme_primary","theme_accent","theme_bg"];
 let TURNSTILE_SITE_KEY = ""; // عام بطبيعتو — الـsecret يبقى في Edge Function برك
+/* ===== قوالب المتجر (سمات أصلية لملابس نسائية — COD الجزائر) =====
+   القالب يتحفظ في settings.store_theme ويقراوه الزبونات (مفتاح عام، schema v9).
+   ألوان مخصصة اختيارية: theme_primary/theme_accent/theme_bg فوق القالب. */
+const THEMES = [
+ {id:"rose", name:"وردي أنيق", desc:"الهوية الحالية: وردي وذهبي وكريمي — دافئ وأنثوي.",
+  vars:{"--pink":"#c94f7c","--pink-d":"#a83a63","--gold":"#c9a227","--brown":"#4a3226","--cream":"#fdf6ee","--blush":"#fbeef2","--surface":"#fff","--radius":"16px","--btn-radius":"12px","--tp-font":"system-ui,Tahoma,sans-serif"}},
+ {id:"gold", name:"ذهبي فاخر", desc:"ذهبي وبني بخط كلاسيكي — للمناسبات والقطع الفاخرة.",
+  vars:{"--pink":"#b8860b","--pink-d":"#8a6508","--gold":"#d4af37","--brown":"#3d2c14","--cream":"#faf3e3","--blush":"#f5ead0","--surface":"#fffdf6","--radius":"10px","--btn-radius":"6px","--tp-font":"Georgia,serif"}},
+ {id:"clean", name:"أبيض نظيف", desc:"أبيض وأزرق هادئ — بسيط وواضح، يركز على المنتج والسعر.",
+  vars:{"--pink":"#2563eb","--pink-d":"#1d4ed8","--gold":"#94a3b8","--brown":"#1e293b","--cream":"#f8fafc","--blush":"#eff6ff","--surface":"#fff","--radius":"8px","--btn-radius":"8px","--tp-font":"system-ui,Tahoma,sans-serif"}},
+ {id:"black", name:"أسود فاخر", desc:"أسود وذهبي — فخامة ليلية للسهرات والعبايات.",
+  vars:{"--pink":"#d4af37","--pink-d":"#f0d060","--gold":"#d4af37","--brown":"#f3ead8","--cream":"#121212","--blush":"#1e1e24","--surface":"#1e1e24","--radius":"12px","--btn-radius":"999px","--tp-font":"Georgia,serif"}},
+ {id:"green", name:"أخضر طبيعي", desc:"أخضر طبيعي بأزرار دائرية — هادئ وموثوق.",
+  vars:{"--pink":"#2e7d52","--pink-d":"#1f5c3a","--gold":"#a3b86b","--brown":"#24382a","--cream":"#f2f7ee","--blush":"#e4f0dd","--surface":"#fff","--radius":"20px","--btn-radius":"999px","--tp-font":"'Segoe UI',Tahoma,sans-serif"}},
+ {id:"purple", name:"بنفسجي عصري", desc:"بنفسجي ووردي عصري — شبابي ويشد العين في الإعلانات.",
+  vars:{"--pink":"#7c3aed","--pink-d":"#5b21b6","--gold":"#ec4899","--brown":"#2e1065","--cream":"#f5f0ff","--blush":"#ede9fe","--surface":"#fff","--radius":"18px","--btn-radius":"14px","--tp-font":"'Segoe UI',Tahoma,sans-serif"}},
+];
+const THEME_IDS = THEMES.map(t=>t.id);
+let STORE_THEME = "rose";
+const hexOk = v => /^#[0-9a-fA-F]{6}$/.test(String(v||"").trim());
+function applyTheme(themeId, custom){
+  const id = THEME_IDS.includes(themeId) ? themeId : "rose";
+  STORE_THEME = id;
+  const rootEl = document.documentElement;
+  rootEl.dataset.theme = id;
+  const c = custom || {};
+  const set = (k,v)=>{ if(hexOk(v)) rootEl.style.setProperty(k,v.trim());
+                       else rootEl.style.removeProperty(k); };
+  set("--pink", c.primary); set("--gold", c.accent); set("--cream", c.bg);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const t = THEMES.find(x=>x.id===id);
+  if (meta && t) meta.setAttribute("content", hexOk(c.primary)?c.primary.trim():t.vars["--pink"]);
+  try{ localStorage.setItem("lil_theme", JSON.stringify(
+    {theme:id, primary:c.primary||"", accent:c.accent||"", bg:c.bg||""})); }catch(e){}
+  return id;
+}
+try{ const cached = JSON.parse(localStorage.getItem("lil_theme")||"null");
+  if (cached) applyTheme(cached.theme, cached); }catch(e){}
+
 function applyWa(){ const u="https://wa.me/"+WA;
   document.getElementById("waFloat").href=u; document.getElementById("waFooter").href=u; }
 applyWa();
@@ -252,15 +292,22 @@ async function loadData(){
     // إعدادات عامة من schema v2 (واتساب/Pixel) — إذا الجدول ما كانش، نبقاو على config.js
     try {
       const {data:s} = await sb.from("settings").select("*").in("key",PUBLIC_SETTING_KEYS);
+      const themeSettings = {};
       (s||[]).forEach(r=>{ if(r.key==="whatsapp" && r.value) WA=r.value.replace(/\D/g,"");
                            if(r.key==="meta_pixel_id" && r.value){ PIXEL_ID=r.value.trim(); TRACK.meta=PIXEL_ID; }
                            if(r.key==="tiktok_pixel_id" && r.value) TRACK.tiktok=r.value.trim();
                            if(r.key==="google_measurement_id" && r.value) TRACK.google=r.value.trim();
                            if(r.key==="snapchat_pixel_id" && r.value) TRACK.snap=r.value.trim();
                            if(r.key==="turnstile_site_key" && r.value) TURNSTILE_SITE_KEY=r.value.trim();
+                           if(["store_theme","theme_primary","theme_accent","theme_bg"].includes(r.key))
+                             themeSettings[r.key]=(r.value||"").trim();
                            if(r.key==="store_name" && r.value){ const b=document.querySelector(".brand span");
                              if(b) b.textContent=r.value; document.title=r.value+" — الدفع عند الاستلام"; } });
       applyWa();
+      if (themeSettings.store_theme || themeSettings.theme_primary)
+        applyTheme(themeSettings.store_theme||STORE_THEME,
+          {primary:themeSettings.theme_primary, accent:themeSettings.theme_accent,
+           bg:themeSettings.theme_bg});
     } catch(e){}
   }
   if (sb) { try { const {data:rv} = await sb.from("reviews").select("*")
@@ -1119,7 +1166,7 @@ function adminShell(tab, body){
       ${A.v2?"":`<p class="err">تنبيه: جداول schema v2 ما تبانش — شغّل supabase-schema-v2.sql في Supabase باش تخدم المصاريف/القائمة السوداء/الإحصائيات/الإعدادات.</p>`}
       ${body}
     </section></div>`;
-  document.getElementById("logout").onclick = async ()=>{ stopNewOrderPolling(); await sb.auth.signOut(); A=null; dhdAutoSyncDone=false; viewAdmin(""); };
+  document.getElementById("logout").onclick = async ()=>{ await adminSignOut(); viewAdmin(""); };
   document.getElementById("reload").onclick = async ()=>{ await loadAdmin(); viewAdmin(tab); };
   document.getElementById("navBurger").onclick = e=>{
     const nav=document.getElementById("sideNav");
@@ -1729,14 +1776,57 @@ function tabTracking(){
   bindDhdSync(tabTracking);
 }
 
+function themePreviewHTML(t){
+  const v=t.vars;
+  const style=Object.entries(v).map(([k,val])=>`${k}:${val}`).join(";");
+  return `<div class="themePreview" style="${style};background:var(--cream);color:var(--brown)">
+    <div class="tpHero" style="background:var(--blush)">
+      <b style="color:var(--pink-d)">Lil Shopping</b>
+      <small>ملابس نسائية — الدفع عند الاستلام</small></div>
+    <div class="tpCard" style="background:var(--surface);border-radius:var(--radius)">
+      <span>باك الشتاء<br><span class="tpPrice" style="color:var(--pink-d)">3 000 دج</span></span>
+      <button class="tpBtn" style="background:var(--pink);border-radius:var(--btn-radius)" tabindex="-1">اطلبي الآن</button>
+    </div></div>`;
+}
 function tabAppearance(){
+  const current = THEME_IDS.includes(A.settings.store_theme) ? A.settings.store_theme : STORE_THEME;
+  const custom = {primary:A.settings.theme_primary||"", accent:A.settings.theme_accent||"",
+                  bg:A.settings.theme_bg||""};
+  const base = THEMES.find(t=>t.id===current) || THEMES[0];
   adminShell("appearance", `<h1 class="adminH">السمات والمظهر</h1>
+    <div class="opCard"><h2>قوالب المتجر</h2>
+      <p>اختار قالب لمتجرك — يتبدل الشكل في المتجر وصفحات الهبوط عند الزبونات
+      (الألوان والخط والأزرار والبطاقات والواجهة). القالب الحالي:
+      <b>${esc(base.name)}</b>${custom.primary?" + ألوان مخصصة":""}.</p>
+      <div class="themeGrid">
+      ${THEMES.map(t=>`<div class="themeCard ${t.id===current?"on":""}" data-theme-card="${t.id}">
+        ${themePreviewHTML(t)}
+        <div class="themeMeta"><h3>${esc(t.name)} ${t.id===current?'<span class="badge">الحالي ✓</span>':""}</h3>
+          <p>${esc(t.desc)}</p>
+          <div class="swatches">${["--pink","--gold","--cream","--brown"].map(k=>
+            `<i style="background:${t.vars[k]}" title="${k}"></i>`).join("")}</div>
+          <button class="btn small ${t.id===current?"ghost":""}" data-apply-theme="${t.id}"
+            ${t.id===current?"disabled":""}>${t.id===current?"مطبّق":"تطبيق القالب"}</button>
+        </div></div>`).join("")}
+      </div></div>
+    <div class="opCard"><h2>ألوان مخصصة</h2>
+      <p>بدّل ألوان القالب الحالي بنفسك — تتحفظ وتتطبق في المتجر وصفحات الهبوط.</p>
+      <div class="colorPickRow">
+        <div class="row"><label>اللون الأساسي (الأزرار والأسعار)</label>
+          <input type="color" id="themePrimary" value="${hexOk(custom.primary)?custom.primary:base.vars["--pink"]}"></div>
+        <div class="row"><label>اللون المميز (الحدود والشارات)</label>
+          <input type="color" id="themeAccent" value="${hexOk(custom.accent)?custom.accent:base.vars["--gold"]}"></div>
+        <div class="row"><label>لون الخلفية</label>
+          <input type="color" id="themeBg" value="${hexOk(custom.bg)?custom.bg:base.vars["--cream"]}"></div>
+      </div>
+      <button class="btn" id="saveCustomColors">حفظ وتطبيق الألوان</button>
+      ${custom.primary?`<button class="btn ghost" id="resetCustomColors">رجوع لألوان القالب</button>`:""}
+    </div>
     <div class="opCard"><h2>هوية المتجر</h2>
       <div class="row"><label>اسم المتجر (يبان في الأعلى وفي عنوان الصفحة)</label>
         <input id="setStoreName" value="${esc(A.settings.store_name||"Lil Shopping")}"></div>
       <button class="btn" id="saveStoreName">حفظ الاسم</button>
-      <p>الشعار والألوان (وردي/ذهبي/بني/كريمي) ثابتين في هوية Lil Shopping درك —
-      تبديل الشعار يحتاج ملف صورة جديد في مجلد assets.</p></div>
+      <p>تبديل الشعار يحتاج ملف صورة جديد في مجلد assets.</p></div>
     <div class="opCard"><h2>صورة الروب</h2>
       <p class="err">صورة الروب الحالية placeholder (صورة الباك). ابعث صورة الروب الحقيقية
       باش تتحط في assets وتتبدل في المنتج.</p>
@@ -1744,6 +1834,38 @@ function tabAppearance(){
     <div class="opCard"><h2>اختيار A/B</h2>
       <p>جرّب نسختين من صفحة هبوط وقارن شكون تجيب طلبيات أكثر.</p>
       <p><a class="btn small" href="#/admin/abtest">روح لاختيار A/B ›</a></p></div>`);
+  app.querySelectorAll("[data-apply-theme]").forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.applyTheme;
+    if(!THEME_IDS.includes(id)) return;
+    b.disabled=true;
+    const {error}=await sb.from("settings").upsert([
+      {key:"store_theme",value:id},
+      {key:"theme_primary",value:""},{key:"theme_accent",value:""},{key:"theme_bg",value:""}]);
+    if(error){ b.disabled=false;
+      alert("ما تحفظش القالب — شغّل schema v9 أولاً"); return; }
+    A.settings.store_theme=id;
+    A.settings.theme_primary=A.settings.theme_accent=A.settings.theme_bg="";
+    applyTheme(id,{});
+    alert("تطبّق قالب «"+(THEMES.find(t=>t.id===id)||{}).name+"» ✓ — الزبونات يشوفوه في المتجر وصفحات الهبوط");
+    tabAppearance(); });
+  document.getElementById("saveCustomColors").onclick=async()=>{
+    const rows=[
+      {key:"theme_primary",value:document.getElementById("themePrimary").value},
+      {key:"theme_accent",value:document.getElementById("themeAccent").value},
+      {key:"theme_bg",value:document.getElementById("themeBg").value}];
+    const {error}=await sb.from("settings").upsert(rows);
+    if(error){alert("ما تحفظوش الألوان — شغّل schema v9 أولاً");return;}
+    rows.forEach(r=>{ A.settings[r.key]=r.value; });
+    applyTheme(current,{primary:rows[0].value,accent:rows[1].value,bg:rows[2].value});
+    alert("تحفظو الألوان المخصصة ✓"); tabAppearance(); };
+  const reset=document.getElementById("resetCustomColors");
+  if(reset) reset.onclick=async()=>{
+    const {error}=await sb.from("settings").upsert([
+      {key:"theme_primary",value:""},{key:"theme_accent",value:""},{key:"theme_bg",value:""}]);
+    if(error){alert("ما تحفظش — شغّل schema v9 أولاً");return;}
+    A.settings.theme_primary=A.settings.theme_accent=A.settings.theme_bg="";
+    applyTheme(current,{});
+    alert("رجعنا لألوان القالب ✓"); tabAppearance(); };
   document.getElementById("saveStoreName").onclick=async()=>{
     const value=document.getElementById("setStoreName").value.trim();
     if(!value){alert("اكتب اسم المتجر");return;}
@@ -2917,9 +3039,52 @@ function tabSettings(){
     A.aiKeySaved=false; tabSettings(); };
 }
 
+
+/* ===== خصوصية لوحة التحكم =====
+   ما كاش حتى رابط للوحة في واجهة الزبونات (متجر/هبوط/فوتر) — الدخول
+   بالرابط المباشر #/admin برك، وغير إيميل صاحب المتجر يقدر يدخل.
+   أي حساب آخر يتسجل خروجو مباشرة. الجلسة تتسكر وحدها بعد 30 دقيقة
+   بلا نشاط. زيادة: عطّل التسجيلات الجديدة وفعّل 2FA في Supabase Auth
+   (شوف README — خطوة في لوحة Supabase). */
+const OWNER_EMAIL = "khalilmailbi600@gmail.com";
+const ADMIN_IDLE_MS = 30*60*1000;
+let adminIdleTimer = null;
+const isOwnerSession = session =>
+  !!session && String((session.user||{}).email||"").trim().toLowerCase() === OWNER_EMAIL;
+async function adminSignOut(){
+  stopAdminIdleTimer(); stopNewOrderPolling();
+  try{ await sb.auth.signOut(); }catch(e){}
+  A=null; dhdAutoSyncDone=false;
+}
+function stopAdminIdleTimer(){
+  if (adminIdleTimer){ clearTimeout(adminIdleTimer); adminIdleTimer=null; }
+}
+function armAdminIdleTimer(){
+  stopAdminIdleTimer();
+  adminIdleTimer = setTimeout(async()=>{
+    await adminSignOut();
+    if (location.hash.startsWith("#/admin")){
+      viewAdmin("");
+      setTimeout(()=>{ const e=document.getElementById("lerr");
+        if(e) e.textContent="تسكرت الجلسة بعد 30 دقيقة بلا نشاط — عاود الدخول"; },50);
+    }
+  }, ADMIN_IDLE_MS);
+}
+["click","keydown","touchstart","scroll"].forEach(ev=>
+  document.addEventListener(ev, ()=>{
+    if (adminIdleTimer && location.hash.startsWith("#/admin")) armAdminIdleTimer();
+  }, {passive:true}));
+
 async function viewAdmin(tab){
   if (!sb){ app.innerHTML = `<h1>لوحة التحكم</h1><p class="err">Supabase ماشي مربوط بعد: عمّر SUPABASE_URL و SUPABASE_ANON_KEY في config.js (شوف README).</p>`; return; }
   const {data:{session}} = await sb.auth.getSession();
+  if (session && !isOwnerSession(session)){
+    await adminSignOut();
+    app.innerHTML = `<h1>دخول صاحب المتجر</h1>
+      <p class="err">هذا الحساب ماشي حساب صاحب المتجر — الدخول مرفوض وتسجل الخروج.</p>
+      <p><a class="btn" href="#/">رجوع للمتجر</a></p>`;
+    return;
+  }
   if (!session){
     app.innerHTML = `<h1>دخول صاحب المتجر</h1><form id="login">
       <div class="row"><label>الإيميل</label><input name="email" type="email" required></div>
@@ -2929,10 +3094,11 @@ async function viewAdmin(tab){
       const fd = new FormData(e.target);
       const {error} = await sb.auth.signInWithPassword({email:fd.get("email"), password:fd.get("password")});
       if (error) document.getElementById("lerr").textContent = "بيانات الدخول غير صحيحة";
-      else { A=null; viewAdmin(tab); } };
+      else { A=null; viewAdmin(tab); } }; // viewAdmin يتحقق من إيميل المالك ويخرّج أي حساب آخر
     return;
   }
   if (!A) await loadAdmin();
+  armAdminIdleTimer(); // خروج تلقائي بعد 30 دقيقة بلا نشاط
   startNewOrderPolling();
   // مزامنة حالة DHD وحدها مرة وحدة عند دخول اللوحة (إذا المفتاح محفوظ
   // وكاين طرود في الطريق) — بصمت، الفشل ما يوقفش اللوحة
