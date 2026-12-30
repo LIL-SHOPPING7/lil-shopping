@@ -577,6 +577,61 @@ async function shipOrderDhd(order, btn){
   return true;
 }
 
+/* شارة حالة DHD في المنصة: جاهزة للإرسال (تستنى موافقتك في DHD) /
+   مقبولة — إلى المركز / ملغية من DHD (تبقى في السجل باش تحذفها بنفسك) */
+function dhdBadge(x){
+  if (!x.tracking) return "";
+  if (x.status==="confirmed")
+    return `<span class="badge riskMed">جاهزة للإرسال — يستنى موافقتك</span>`;
+  if (x.status==="shipped")
+    return `<span class="badge riskLow">مقبولة في DHD — إلى المركز</span>`;
+  if (x.status==="cancelled" && /ملغية من DHD/.test(x.notes||""))
+    return `<span class="badge riskHigh">ملغية من DHD</span>`;
+  if (x.status==="returned")
+    return `<span class="badge riskHigh">مرتجع من DHD</span>`;
+  if (x.status==="delivered")
+    return `<span class="badge riskLow">تم التوصيل</span>`;
+  return "";
+}
+
+/* مزامنة حالة DHD: الدالة تقرا حالة كل طرد من DHD وتبدل المنصة —
+   وافقت في DHD تولي «مقبولة — إلى المركز»، لغيتها/حذفتها تولي «ملغية من DHD»
+   والمخزون يرجع مرة وحدة. silent=true للمزامنة التلقائية (بلا رسائل). */
+let dhdAutoSyncDone = false;
+async function syncDhdStatuses(silent){
+  let data, error;
+  try {
+    ({data, error} = await sb.functions.invoke("dhd-sync", {body:{}}));
+  } catch(e){ error = e; }
+  if (error || !data || data.ok === false){
+    if (!silent){
+      const msg = String((data && data.error) || (error && error.message) || error || "");
+      const notDeployed = /404|not found|failed to fetch|functionsfetcherror|relay/i.test(msg) ||
+        (error && error.name === "FunctionsFetchError");
+      alert(notDeployed
+        ? "دالة مزامنة DHD (dhd-sync) مازال ما تنشرتش في Supabase — انشرها من Edge Functions كيما في README، ومن بعد عاود."
+        : "ما تزامنتش حالة DHD: " + (msg || "خطأ غير معروف"));
+    }
+    return null;
+  }
+  if (!silent){
+    const c = data.counts || {};
+    alert("تزامنت حالة DHD ✓\nتفحصت " + (data.checked||0) + " طلبية، تبدلت " + (data.updated||0) +
+      "\nجاهزة للإرسال: " + (c.confirmed||0) + " · مقبولة — إلى المركز: " + (c.shipped||0) +
+      " · ملغية من DHD: " + (c.cancelled||0) + " · مسلّمة: " + (c.delivered||0) +
+      " · مرتجعة: " + (c.returned||0) +
+      ((c.unknown||c.errors) ? "\nما تعرفتش/غلطت: " + ((c.unknown||0)+(c.errors||0)) : ""));
+  }
+  return data;
+}
+function bindDhdSync(rerender){
+  app.querySelectorAll("[data-dhdsync]").forEach(b=>b.onclick=async()=>{
+    b.disabled=true; b.textContent="جاري مزامنة DHD…";
+    const data = await syncDhdStatuses(false);
+    if (data){ await loadAdmin(); await loadData(); }
+    rerender(); });
+}
+
 function adminShell(tab, body){
   const newCount = A.orders.filter(x=>x.status==="new").length;
   const spamCount = A.orders.filter(x=>riskOf(x).score>=60).length;
@@ -615,7 +670,7 @@ function adminShell(tab, body){
       ${A.v2?"":`<p class="err">تنبيه: جداول schema v2 ما تبانش — شغّل supabase-schema-v2.sql في Supabase باش تخدم المصاريف/القائمة السوداء/الإحصائيات/الإعدادات.</p>`}
       ${body}
     </section></div>`;
-  document.getElementById("logout").onclick = async ()=>{ await sb.auth.signOut(); A=null; viewAdmin(""); };
+  document.getElementById("logout").onclick = async ()=>{ await sb.auth.signOut(); A=null; dhdAutoSyncDone=false; viewAdmin(""); };
   document.getElementById("reload").onclick = async ()=>{ await loadAdmin(); viewAdmin(tab); };
   document.getElementById("navBurger").onclick = e=>{
     const nav=document.getElementById("sideNav");
@@ -715,9 +770,7 @@ function orderRow(x){
       <input data-note="${x.id}" placeholder="ملاحظة…" value="${esc(x.notes||"")}">
       <button class="btn small" data-savecall="${x.id}">حفظ المكالمة</button></td>
     <td>${x.tracking
-        ? (x.status==="confirmed"
-            ? `<span class="badge riskMed">في DHD — يستنى موافقتك</span><br><span class="badge">تتبع DHD: ${esc(x.tracking)}</span><br>`
-            : `<span class="badge">تتبع DHD: ${esc(x.tracking)}</span><br>`)
+        ? `${dhdBadge(x)}${dhdBadge(x)?"<br>":""}<span class="badge">تتبع DHD: ${esc(x.tracking)}</span><br>`
         : (["new","confirmed"].includes(x.status)
             ? `<button class="btn small" data-shipdhd="${x.id}">إرسال لـDHD للموافقة</button><br>` : "")}
       ${x.status!=="cancelled"?`<button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلبية</button><br>`:""}
@@ -730,6 +783,9 @@ function tabOrders(){
     (!orderFilter.wilaya||String(x.wilaya_id)===orderFilter.wilaya)&&
     (!orderFilter.q||(x.customer_name+" "+x.phone+" "+x.commune).includes(orderFilter.q)));
   adminShell("orders", `<h1 class="adminH">الطلبات (${list.length})</h1>
+    <div class="toolbar">
+      <button class="btn small" data-dhdsync>مزامنة حالة DHD</button>
+      <span>وافقت على طرد في DHD ولا لغيتو؟ المزامنة تجيب الحالة الجديدة هنا.</span></div>
     <div class="toolbar">
       <input id="oq" type="search" placeholder="ابحث بالاسم/الهاتف/البلدية…" value="${esc(orderFilter.q)}">
       <select id="ostatus"><option value="">كل الحالات</option>
@@ -763,6 +819,7 @@ function tabOrders(){
     if(await shipOrderDhd(o,b)){ await loadAdmin(); await loadData(); }
     rerender(); });
   bindOrderDeleteCancel(rerender);
+  bindDhdSync(rerender);
   app.querySelectorAll("[data-blacklist]").forEach(b=>b.onclick=async()=>{
     const phone=b.dataset.blacklist;
     if(!confirm("تحط الرقم "+phone+" في القائمة السوداء؟"))return;
@@ -1031,38 +1088,49 @@ function bindDhdTokenForm(rerender){
 function tabTracking(){
   const shipped=A.orders.filter(x=>["shipped","delivered","returned"].includes(x.status));
   const awaitingApproval=A.orders.filter(x=>x.status==="confirmed"&&x.tracking);
+  const cancelledDhd=A.orders.filter(x=>x.status==="cancelled"&&x.tracking&&/ملغية من DHD/.test(x.notes||""));
   const waiting=A.orders.filter(x=>x.status==="confirmed"&&!x.tracking);
   adminShell("tracking", `<h1 class="adminH">التتبع</h1>
+    <div class="toolbar"><button class="btn small" data-dhdsync>مزامنة حالة DHD</button>
+      <span>تجيب حالة الطرود من DHD: مقبولة — إلى المركز، ملغية، مسلّمة، مرتجعة.</span></div>
     <div class="stats">
-      <div class="stat"><b>${shipped.length}</b>طرد مشحون</div>
-      <div class="stat"><b>${awaitingApproval.length}</b>في DHD تستنى موافقتك</div>
+      <div class="stat"><b>${awaitingApproval.length}</b>جاهزة للإرسال تستنى موافقتك</div>
+      <div class="stat"><b>${A.orders.filter(x=>x.status==="shipped").length}</b>مقبولة — إلى المركز</div>
+      <div class="stat"><b>${cancelledDhd.length}</b>ملغية من DHD</div>
       <div class="stat"><b>${waiting.length}</b>مؤكدة تستنى الإرسال</div>
       <div class="stat"><b>${A.orders.filter(x=>x.status==="delivered").length}</b>تم توصيلها</div>
       <div class="stat"><b>${A.orders.filter(x=>x.status==="returned").length}</b>مرتجعة</div></div>
-    ${awaitingApproval.length?`<div class="opCard"><h2>في DHD — يستنى موافقتك</h2>
-      <p>هذو الطلبيات تخلقو في DHD بلا تأكيد ومازال ما تشحنوش. ادخل لمنصة DHD،
-      وافق عليهم بنفسك، ومن بعد بدّل حالتهم لـ«تم الشحن» في الطلبات.</p>
+    ${awaitingApproval.length?`<div class="opCard"><h2>جاهزة للإرسال — يستنى موافقتك</h2>
+      <p>هذو الطلبيات تخلقو في DHD بلا تأكيد ومازال ما تشحنوش. ادخل لمنصة DHD
+      ووافق عليهم بنفسك، ومن بعد اضغط «مزامنة حالة DHD» ويوليو «مقبولة — إلى المركز» هنا.
+      إذا لغيتهم في DHD، المزامنة توليهم «ملغية من DHD» والمخزون يرجع.</p>
       ${awaitingApproval.map(x=>`<div class="checkRow"><span>${esc(x.customer_name)} — تتبع ${esc(x.tracking)} — ${x.wilaya_id} ${esc(x.wilaya_name||"")} ${esc(x.commune)}</span>
-        <span class="badge riskMed">في DHD — يستنى موافقتك</span>
+        ${dhdBadge(x)}
         <button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلبية</button>
+        <button class="btn small danger" data-delorder="${x.id}">حذف</button></div>`).join("")}</div>`:""}
+    ${cancelledDhd.length?`<div class="opCard"><h2>ملغية من DHD</h2>
+      <p>هذو تلغاو/تحذفو في DHD والمخزون رجع. السجل بقى هنا — احذفو بنفسك كي تكمل.</p>
+      ${cancelledDhd.map(x=>`<div class="checkRow"><span>${esc(x.customer_name)} — تتبع ${esc(x.tracking)} — ${x.wilaya_id} ${esc(x.wilaya_name||"")} ${esc(x.commune)}</span>
+        ${dhdBadge(x)}
         <button class="btn small danger" data-delorder="${x.id}">حذف</button></div>`).join("")}</div>`:""}
     ${waiting.length?`<div class="opCard"><h2>مؤكدة مازال ما تبعثتش لـDHD</h2>
       ${waiting.map(x=>`<div class="checkRow"><span>${esc(x.customer_name)} — ${x.wilaya_id} ${esc(x.wilaya_name||"")} ${esc(x.commune)}</span>
         <button class="btn small" data-shipdhd="${x.id}">إرسال لـDHD للموافقة</button></div>`).join("")}</div>`:""}
-    <div class="opCard"><h2>الطرود المشحونة</h2>
+    <div class="opCard"><h2>الطرود المقبولة والمشحونة</h2>
     ${shipped.length?`<div style="overflow-x:auto"><table><tr><th>رقم التتبع</th><th>الزبونة</th><th>الوجهة</th><th>المجموع</th><th>الحالة</th><th>التاريخ</th><th></th></tr>
       ${shipped.map(x=>`<tr><td><b>${esc(x.tracking||"—")}</b></td><td>${esc(x.customer_name)}<br>${esc(x.phone)}</td>
         <td>${x.wilaya_id} ${esc(x.wilaya_name||"")} — ${esc(x.commune)} (${x.delivery_type==="desk"?"مكتب":"دار"})</td>
-        <td>${fmt(x.total)}</td><td>${STATUS[x.status]||x.status}</td>
+        <td>${fmt(x.total)}</td><td>${dhdBadge(x)||STATUS[x.status]||x.status}</td>
         <td>${new Date(x.created_at).toLocaleDateString("fr-DZ")}</td>
         <td>${x.status!=="cancelled"?`<button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلبية</button> `:""}<button class="btn small danger" data-delorder="${x.id}">حذف</button></td></tr>`).join("")}</table></div>`
-      :`<p class="emptyState">ما كاش طرود مشحونة بعد — الطلبية المبعوثة لـDHD تبقى «تستنى موافقتك» حتى توافق عليها في DHD وتبدّل حالتها لـ«تم الشحن».</p>`}
-    <p>حالة الطرد عند DHD تتبدل يدوياً في الطلبات درك (تم التوصيل/مرتجع) كي تعرف النتيجة.</p></div>`);
+      :`<p class="emptyState">ما كاش طرود مقبولة بعد — الطلبية المبعوثة لـDHD تبقى «جاهزة للإرسال» حتى توافق عليها في DHD وتتزامن حالتها.</p>`}
+    <p>المزامنة تخدم وحدها مرة عند دخول اللوحة، وتقدر تعاودها بالزر في أي وقت.</p></div>`);
   app.querySelectorAll("[data-shipdhd]").forEach(b=>b.onclick=async()=>{
     const o=A.orders.find(x=>String(x.id)===b.dataset.shipdhd);
     if(o && await shipOrderDhd(o,b)){ await loadAdmin(); await loadData(); }
     tabTracking(); });
   bindOrderDeleteCancel(tabTracking);
+  bindDhdSync(tabTracking);
 }
 
 function tabAppearance(){
@@ -2155,6 +2223,16 @@ async function viewAdmin(tab){
     return;
   }
   if (!A) await loadAdmin();
+  // مزامنة حالة DHD وحدها مرة وحدة عند دخول اللوحة (إذا المفتاح محفوظ
+  // وكاين طرود في الطريق) — بصمت، الفشل ما يوقفش اللوحة
+  if (!dhdAutoSyncDone){
+    dhdAutoSyncDone = true;
+    if (A.dhdTokenSaved &&
+        A.orders.some(x=>x.tracking&&["confirmed","shipped"].includes(x.status))){
+      const synced = await syncDhdStatuses(true);
+      if (synced && synced.updated) await loadAdmin();
+    }
+  }
   ({"":tabToday, orders:tabOrders, tracking:tabTracking, customers:tabCustomers,
     spam:tabSpam, products:tabProducts, categories:tabCategories, offers:tabOffers,
     appearance:tabAppearance, abtest:tabAbTest, inventory:()=>tabInventory("inventory"),
