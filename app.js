@@ -310,7 +310,9 @@ const inspectLineHTML=()=>STORE_CFG.inspectBeforePay
 const emailOk=v=>!v||/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 const emailFieldHTML=()=>`<div class="row"><label>${esc(EDITOR.checkoutLabels.email)}</label>
  <input name="email" type="email" inputmode="email" autocomplete="email" placeholder="مثال: name@example.com">
- <small class="fieldErr" data-error-for="email" role="alert"></small></div>`;
+ <small class="fieldErr" data-error-for="email" role="alert"></small>
+ <label class="checkLine"><input type="checkbox" name="newsletter_optin">
+ أرغب في تلقي إشعار بالبريد عند وصول منتجات جديدة</label></div>`;
 /* طلب غير مكتمل: يُحفظ فقط بعد كتابة اسم وهاتف صحيح (لاسترداده بواتساب) */
 let incompleteSavedKey="";
 async function saveIncomplete(name,phone,items,total,source){
@@ -2055,7 +2057,7 @@ function viewProduct(id){
  ({error}=await sb.from("orders").insert(o2));}
  saved=!error;if(error)console.error(error);}
  if(!saved&&giftAmt)await refundGift(appliedGift.code,giftAmt,orderRef);
- abMarkOrdered(phone+"|"+dueTotal); syncSheets(order);
+ abMarkOrdered(phone+"|"+dueTotal); syncSheets(order); notifyEmail(order);
  try{localStorage.setItem("lil_customer",JSON.stringify({name,phone,address:el("address").value.trim(),wilaya:wid,dtype,commune}));}catch(e){}
  pixel("Purchase",{value:total,currency:"DZD"});trackEvent("order",p.id);
  const msg=["طلب جديد — "+EDITOR.identity.name,
@@ -2477,7 +2479,7 @@ function viewCheckout(){
  ({error} = await sb.from("orders").insert(o2)); }
  saved = !error; if (error) console.error(error); }
  if(!saved&&giftAmt)await refundGift(appliedGift.code,giftAmt,orderRef);
- abMarkOrdered(phone+"|"+total); syncSheets(order);
+ abMarkOrdered(phone+"|"+total); syncSheets(order); notifyEmail(order);
  pixel("Purchase", {value:total, currency:"DZD"});
  trackEvent("order");
  const msg = ["طلب جديد — "+EDITOR.identity.name,
@@ -5814,6 +5816,13 @@ function tabApps(){
  (parseJsonSetting("delivery_companies",[])).length+" شركة مسجلة دون API","#/admin/delivery-companies","الشركات")}
  ${row((parseJsonSetting("seo_redirects",[])).length>0,"إعادة توجيه SEO","روابط قديمة إلى روابط جديدة","#/admin/redirects","الإعداد")}
  </div>
+ <div class="opCard"><h2>إشعارات البريد للزبائن</h2>
+ <p>عند كل طلب يصلك إشعار في بريدك، ويصل الزبون تأكيد إن ترك بريده.
+ المشتركون بموافقتهم يصلهم إعلان المنتجات الجديدة من هنا.</p>
+ <div class="row"><label>نص إعلان منتج جديد</label>
+ <textarea id="announceText" rows="3" placeholder="مثال: وصلت تشكيلة جديدة…"></textarea></div>
+ <button type="button" class="btn" id="announceSend">إرسال للمشتركين</button>
+ <p id="announceMsg" role="status"></p></div>
  <div class="opCard"><h2>Webhooks ومفاتيح API</h2>
  <p class="emptyState">قريباً — غير مفعّل بعد بصراحة. لا توجد مفاتيح API للمنصة
  ولا توجد Webhooks خارجية الآن، أي لا نعطيك مفتاحاً وهمياً لا يعمل.</p>
@@ -6260,7 +6269,7 @@ async function viewLanding(slug){
  ({error}=await sb.from("orders").insert(o2));}
  saved=!error; if(error)console.error(error);}
  if(!saved&&giftAmt)await refundGift(appliedGift.code,giftAmt,orderRef);
- abMarkOrdered(phone+"|"+total); syncSheets(order);
+ abMarkOrdered(phone+"|"+total); syncSheets(order); notifyEmail(order);
  pixel("Purchase",{value:total,currency:"DZD"}); trackEvent("order",lp.product_id);
  const msg=["طلب جديد — Lil Shopping (صفحة هبوط)",
  `• ${lp.title}${chosen?" ("+variantLabel(v)+")":lpOption?" ("+lpOption+")":""} × ${qty} — ${fmt(sub)}`,
@@ -9252,6 +9261,35 @@ async function syncSheets(order){
  }catch(e){}
 }
 
+document.addEventListener("click",async e=>{
+ if(e.target.id!=="announceSend")return;
+ const msg=document.getElementById("announceMsg");
+ const text=document.getElementById("announceText").value.trim();
+ if(!text){msg.textContent="اكتب نص الإعلان أولاً";return;}
+ msg.textContent="جارٍ الإرسال…";
+ try{
+  const {data}=await sb.from("newsletter_subscribers").select("email");
+  const emails=(data||[]).map(r=>r.email);
+  if(!emails.length){msg.textContent="لا مشتركين بعد";return;}
+  const {data:res,error}=await sb.functions.invoke("send-email",
+   {body:{action:"announce",emails,text}});
+  msg.textContent=error?"لم يُرسل — تأكد من إعداد Resend":
+   "أُرسل إلى "+(res&&res.sent||0)+" مشترك ✓";
+ }catch(err){msg.textContent="لم يُرسل — تأكد من إعداد Resend";}
+});
+/* v87: إشعارات البريد — مالك + تأكيد زبون + اشتراك بموافقة */
+async function notifyEmail(order){
+ try{
+  if(!sb)return;
+  const optin=document.querySelector('[name="newsletter_optin"]:checked');
+  if(optin&&order.customer_email){
+   await sb.from("newsletter_subscribers")
+    .insert({email:String(order.customer_email).toLowerCase()});
+  }
+  await sb.functions.invoke("send-email",
+   {body:{action:"order",order}});
+ }catch(e){}
+}
 /* v61 liquid nav bubble */
 (function(){
  function moveBubble(link){
