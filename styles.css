@@ -1061,3 +1061,9 @@ body.adminMode main{max-width:none;margin:0;padding:0;min-height:100dvh}
  body.adminNavOpen{overflow:hidden}
 }
 @media(prefers-reduced-motion:reduce){.adminLayout>.sideNav{transition:none}}
+
+/* v36 بطاقات الهدايا */
+.giftBox{border:1px dashed var(--accent,#c2185b);border-radius:12px;padding:10px 12px;margin:10px 0}
+.giftBox summary{cursor:pointer;font-weight:700}
+.giftBox .toolbar{flex-wrap:wrap;gap:8px;margin-top:8px}
+.giftBox input{flex:1;min-width:180px}

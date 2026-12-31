@@ -1802,8 +1802,9 @@ function viewProduct(id){
  <b>${ctx.noShip?"دون توصيل":fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>`+
  (STORE_CFG.freeThreshold>0&&!ctx.noShip&&!feeCalc.free&&sub<STORE_CFG.freeThreshold
  ?`<div><span>أضف ${fmt(STORE_CFG.freeThreshold-sub)} ويصبح التوصيل مجانياً</span><b>🚚</b></div>`:"")+
- `<div class="total"><span>${esc(EDITOR.checkoutLabels.total)}</span>
- <b>${fee===null&&!ctx.noShip?fmt(sub)+" + التوصيل":fmt(sub+(fee||0))}</b></div>`;
+ (giftAmountFor(sub+(fee||0))?`<div><span>بطاقة هدية ${esc(appliedGift.code)}</span><b>−${fmt(giftAmountFor(sub+(fee||0)))}</b></div>`:"")+
+ `<div class="total"><span>${esc(EDITOR.checkoutLabels.total)}${giftAmountFor(sub+(fee||0))?" بعد بطاقة الهدية":""}</span>
+ <b>${fee===null&&!ctx.noShip?fmt(Math.max(0,sub-giftAmountFor(sub)))+" + التوصيل":fmt(sub+(fee||0)-giftAmountFor(sub+(fee||0)))}</b></div>`;
  return {wid,dtype,fee,sub,fees};
  }
  function fieldError(name){
@@ -1880,6 +1881,11 @@ function viewProduct(id){
  if(btn){if(btn.dataset.submitting)return;btn.dataset.submitting="1";
  btn.disabled=true;btn.textContent="جاري إرسال الطلب…";}
  const orderRef=makeOrderRef();
+ const giftRes=await redeemGift(total,orderRef);
+ if(!giftRes.ok){err.textContent=giftRes.message;
+  if(btn){delete btn.dataset.submitting;btn.disabled=false;
+   btn.textContent=EDITOR.checkoutLabels.submit;}return;}
+ const giftAmt=giftRes.amount||0, dueTotal=total-giftAmt;
  const x=parseVariant(ctx.v);
  const item={product:p.name,product_type:productType(p),variant:optionsName(x.options),
  options:x.options,color:x.color,size:x.size,variant_id:ctx.v.id,qty,price:ctx.price};
@@ -1889,18 +1895,21 @@ function viewProduct(id){
  commune:ctx.noShip?null:commune,
  delivery_type:ctx.noShip?productType(p):dtype,address:address||null,
  custom_fields:custom.fields, payment_method:(f.querySelector('input[name="paymethod"]:checked')||{}).value||"cod",items:[item],subtotal:sub,delivery_fee:fee||0,
- total,status:"new",utm:{...utmParams(),source:"product_quick",product_id:p.id,ref:orderRef},
+ total:dueTotal,gift_code:giftAmt?appliedGift.code:null,gift_amount:giftAmt,
+ status:"new",utm:{...utmParams(),source:"product_quick",product_id:p.id,ref:orderRef,...(giftAmt?{gift_code:appliedGift.code,gift_amount:giftAmt}:{})},
  risk_score:Math.max(risk.score,Number(guard.risk)||0),
  risk_reasons:[...risk.reasons,...(guard.reasons||[])].join("، ")||null};
  let saved=false;
  if(sb){let {error}=await sb.from("orders").insert(order);
  if(error){const o2={...order};delete o2.custom_fields;delete o2.risk_score;
  delete o2.risk_reasons;delete o2.customer_email; delete o2.payment_method;
+ delete o2.gift_code;delete o2.gift_amount;
  if(ctx.noShip){o2.wilaya_id=o2.wilaya_id||28;o2.wilaya_name=o2.wilaya_name||WILAYAS[27];
  o2.commune=o2.commune||"رقمي/خدمة";o2.delivery_type="desk";}
  ({error}=await sb.from("orders").insert(o2));}
  saved=!error;if(error)console.error(error);}
- abMarkOrdered(phone+"|"+total);
+ if(!saved&&giftAmt)await refundGift(appliedGift.code,giftAmt,orderRef);
+ abMarkOrdered(phone+"|"+dueTotal);
  try{localStorage.setItem("lil_customer",JSON.stringify({name,phone,address:el("address").value.trim(),wilaya:wid,dtype,commune}));}catch(e){}
  pixel("Purchase",{value:total,currency:"DZD"});trackEvent("order",p.id);
  const msg=["طلب جديد — "+EDITOR.identity.name,
@@ -1912,12 +1921,14 @@ function viewProduct(id){
  ...custom.fields.map(c=>`${c.label}: ${c.value}`),
  address?`العنوان: ${address}`:"",
  STORE_CFG.preparationTime?`مدة التحضير: ${STORE_CFG.preparationTime}`:"",
- `المجموع عند الاستلام: ${fee===null&&!ctx.noShip?fmt(sub)+" + التوصيل":fmt(total)}`,
+ giftAmt?`بطاقة هدية: −${fmt(giftAmt)} (المتبقي في البطاقة ${fmt(appliedGift.balance)})`:"",
+ `المجموع عند الاستلام: ${fee===null&&!ctx.noShip?fmt(Math.max(0,sub-giftAmt))+" + التوصيل":fmt(dueTotal)}`,
  `رمز تتبع الطلب: ${orderRef}`]
  .filter(Boolean).join("\n");
  app.innerHTML=`<h1>وصلنا طلبك، شكراً لك ${esc(name)} 🌸</h1>
  <div class="summary"><div><span>${esc(p.name)} — ${esc(itemVariantText(item))} × ${qty}</span><b>${fmt(sub)}</b></div>
- <div class="total"><span>${esc(EDITOR.checkoutLabels.total)}</span><b>${fee===null&&!ctx.noShip?fmt(sub)+" + التوصيل":fmt(total)}</b></div></div>
+ ${giftAmt?`<div><span>بطاقة هدية</span><b>−${fmt(giftAmt)}</b></div>`:""}
+ <div class="total"><span>${esc(EDITOR.checkoutLabels.total)}</span><b>${fee===null&&!ctx.noShip?fmt(Math.max(0,sub-giftAmt))+" + التوصيل":fmt(dueTotal)}</b></div></div>
  <p>${saved?"تم تسجيل طلبك في منصتنا.":""} سنتصل بك للتأكيد قبل الإرسال، والدفع عند الاستلام.
  ${STORE_CFG.preparationTime?`مدة التحضير قبل الإرسال: <b>${esc(STORE_CFG.preparationTime)}</b>.`:""}</p>
  ${saved?trackQrHTML(orderRef):""}
@@ -2025,6 +2036,7 @@ function viewProduct(id){
  <small class="fieldErr" data-error-for="address" role="alert"></small></div>
  ${checkoutFieldsHTML()}
  ${qtyStepperHTML(qty,chosen?v.stock:0,{minus:"qfMinus",plus:"qfPlus",input:"qfQty"})}
+ ${giftFieldHTML("qf")}
  <div class="summary liveSummary" id="qfSum" aria-live="polite"></div>
  ${paymentMethodsHTML()}
  ${antiBotHTML()}
@@ -2089,6 +2101,7 @@ function viewProduct(id){
  if(addToCart(v.id,qty,"stay")){
  const m=document.getElementById("addedMsg"); if(m)m.hidden=false;
  b.textContent="تمت الإضافة ✓"; setTimeout(()=>{b.textContent=EDITOR.productLabels.addCart;},2000); } });
+ bindGiftField("qf",rerender=>{captureQuickForm();render();});
  bindProductTabs(app);
  bindReviewForm(p);
  bindQuickOrder({v,chosen,price,noShip});
@@ -2178,6 +2191,7 @@ function viewCheckout(){
  <div class="toolbar"><input id="discCode" placeholder="مثال: LIL10" style="text-transform:uppercase">
  <button class="btn small ghost" type="button" id="applyDisc">تطبيق الكود</button></div>
  <small id="discMsg"></small></details>
+ ${giftFieldHTML("co")}
  <h2 class="sumTitle">${esc(EDITOR.checkoutLabels.summary)}</h2>
  <div class="summary liveSummary" id="sum" aria-live="polite"></div>
  ${inspectLineHTML()}
@@ -2196,6 +2210,7 @@ function viewCheckout(){
  if(error||!data){appliedDiscount=null;msg.textContent="الكود غير صالح أو منتهي الصلاحية";refresh();return;}
  if(data.min_subtotal&&sub<data.min_subtotal){msg.textContent="الكود صالح للطلبات ابتداءً من "+fmt(data.min_subtotal);return;}
  appliedDiscount=data;msg.textContent="تم تطبيق التخفيض ✓";refresh();};
+ bindGiftField("co",rerender=>{ if(rerender){viewCheckout();return;} refresh(); });
  const el = n => f.querySelector(`[name="${n}"]`);
  let communeNames = [];
  const discountAmount=s=>{ if(!appliedDiscount)return 0;
@@ -2237,7 +2252,8 @@ function viewCheckout(){
  `<div><span>${esc(EDITOR.checkoutLabels.delivery)}${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span><b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>` +
  (STORE_CFG.freeThreshold>0&&!noShip&&!feeCalc.free&&sub-discountAmount(sub)<STORE_CFG.freeThreshold
  ?`<div><span>أضف ${fmt(STORE_CFG.freeThreshold-(sub-discountAmount(sub)))} ويصبح التوصيل مجانياً</span><b>🚚</b></div>`:"") +
- `<div class="total"><span>${esc(EDITOR.checkoutLabels.total)}</span><b>${fee===null?fmt(sub-discountAmount(sub))+" + التوصيل":fmt(sub-discountAmount(sub)+fee)}</b></div>`;
+ (giftAmountFor(sub-discountAmount(sub)+(fee||0))?`<div><span>بطاقة هدية ${esc(appliedGift.code)}</span><b>−${fmt(giftAmountFor(sub-discountAmount(sub)+(fee||0)))}</b></div>`:"") +
+ `<div class="total"><span>${esc(EDITOR.checkoutLabels.total)}${giftAmountFor(sub-discountAmount(sub)+(fee||0))?" بعد بطاقة الهدية":""}</span><b>${fee===null?fmt(Math.max(0,sub-discountAmount(sub)-giftAmountFor(sub-discountAmount(sub))))+" + التوصيل":fmt(sub-discountAmount(sub)+fee-giftAmountFor(sub-discountAmount(sub)+fee))}</b></div>`;
  return {wid, fees, dtype, fee, feeCalc};
  }
  const captureIncomplete=()=>saveIncomplete(el("name").value, el("phone").value,
@@ -2284,14 +2300,22 @@ function viewCheckout(){
  submitBtn.textContent="جاري إرسال الطلب…"; }
  const orderRef=makeOrderRef();
  const discAmt = discAmt0;
- const total = sub - discAmt + (fee || 0);
+ const grossTotal = sub - discAmt + (fee || 0);
+ const giftRes = await redeemGift(grossTotal, orderRef);
+ if(!giftRes.ok){ err.textContent=giftRes.message;
+  if(submitBtn){delete submitBtn.dataset.submitting;submitBtn.disabled=false;
+   submitBtn.textContent=EDITOR.checkoutLabels.submit;} return; }
+ const giftAmt = giftRes.amount||0;
+ const total = grossTotal - giftAmt;
  const order = { customer_name:name, phone, customer_email:email||null,
  wilaya_id:noShip?null:wid, wilaya_name:noShip?null:WILAYAS[wid-1],
  commune:noShip?null:commune,
  delivery_type:noShip?noShipType:dtype, address:el("address").value.trim()||null,
  custom_fields:custom.fields, payment_method:(f.querySelector('input[name="paymethod"]:checked')||{}).value||"cod",
  items:lines.map(l=>{ const x=parseVariant(l.v); return {product:l.p.name, product_type:productType(l.p), variant:optionsName(x.options), options:x.options, color:x.color, size:x.size, variant_id:l.variant_id, qty:l.qty, price:linePrice(l), ...(l.bundle_id?{bundle_id:l.bundle_id,bundle_name:l.bundle_name}:{})}; }),
- subtotal:sub, delivery_fee:fee||0, total, status:"new", utm:{...utmParams(),ref:orderRef},
+ subtotal:sub, delivery_fee:fee||0, total, status:"new",
+ gift_code:giftAmt?appliedGift.code:null, gift_amount:giftAmt,
+ utm:{...utmParams(),ref:orderRef,...(giftAmt?{gift_code:appliedGift.code,gift_amount:giftAmt}:{})},
  risk_score:Math.max(clientRisk(name,phone,el("address").value,dtype).score,Number(guard.risk)||0),
  risk_reasons:[...clientRisk(name,phone,el("address").value,dtype).reasons,...(guard.reasons||[])].join("، ")||null,
  ...(appliedDiscount?{discount_code:appliedDiscount.code,discount_amount:discAmt}:{}) };
@@ -2299,11 +2323,13 @@ function viewCheckout(){
  if (sb){ let {error} = await sb.from("orders").insert(order);
  if (error){ const o2={...order}; delete o2.custom_fields; delete o2.risk_score; delete o2.risk_reasons; delete o2.customer_email; delete o2.payment_method;
  if (o2.discount_code){ delete o2.discount_code; delete o2.discount_amount; }
+ delete o2.gift_code; delete o2.gift_amount;
  // قبل schema v13: رقمي/خدمة يُحفظ كتوصيل مكتب دون رسم حتى لا يضيع الطلب
  if (noShip){ o2.wilaya_id=o2.wilaya_id||28; o2.wilaya_name=o2.wilaya_name||WILAYAS[27];
  o2.commune=o2.commune||"رقمي/خدمة"; o2.delivery_type="desk"; }
  ({error} = await sb.from("orders").insert(o2)); }
  saved = !error; if (error) console.error(error); }
+ if(!saved&&giftAmt)await refundGift(appliedGift.code,giftAmt,orderRef);
  abMarkOrdered(phone+"|"+total);
  pixel("Purchase", {value:total, currency:"DZD"});
  trackEvent("order");
@@ -2315,7 +2341,8 @@ function viewCheckout(){
  noShip?"":`التوصيل: ${dtype==="desk"?"إلى المكتب":"إلى المنزل"}${fee===null?" (سيُؤكد السعر)":" — "+fmt(fee)}`,
  ...custom.fields.map(c=>`${c.label}: ${c.value}`),
  order.address?`العنوان: ${order.address}`:"",
- `المجموع عند الاستلام: ${fee===null?fmt(sub)+" + التوصيل":fmt(total)}`,
+ giftAmt?`بطاقة هدية: −${fmt(giftAmt)} (المتبقي في البطاقة ${fmt(appliedGift.balance)})`:"",
+ `المجموع عند الاستلام: ${fee===null?fmt(sub-discAmt-giftAmt)+" + التوصيل":fmt(total)}`,
  `رمز تتبع الطلب: ${orderRef}`].filter(Boolean).join("\n");
  cart = []; saveCart();
  app.innerHTML = `<h1>وصلنا طلبك، شكراً لك ${esc(name)} 🌸</h1>
@@ -2485,6 +2512,65 @@ function makeOrderRef(){
  else for(let i=0;i<8;i++)buf[i]=Math.floor(Math.random()*256);
  for(const b of buf)s+=abc[b%abc.length];
  return "LIL-"+s;
+}
+/* ===== v36: بطاقات الهدايا للعملاء ===== */
+let appliedGift=null; // {code,balance}
+const giftNorm=c=>String(c||"").trim().toUpperCase().replace(/\s+/g,"");
+function makeGiftCode(){
+ const abc="ABCDEFGHJKMNPQRSTUVWXYZ23456789";let out="";
+ const buf=new Uint8Array(8);
+ if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(buf);
+ else for(let i=0;i<8;i++)buf[i]=Math.floor(Math.random()*256);
+ for(const b of buf)out+=abc[b%abc.length];
+ return "LIL-GIFT-"+out.slice(0,4)+"-"+out.slice(4);
+}
+const giftAmountFor=total=>appliedGift?Math.max(0,Math.min(Number(appliedGift.balance)||0,Math.round(total)||0)):0;
+function giftFieldHTML(prefix){
+ const code=appliedGift?appliedGift.code:"";
+ return `<details class="couponBox giftBox" ${appliedGift?"open":""}><summary>هل لديك بطاقة هدية؟ اضغط هنا لاستعمال رصيدها</summary>
+ <div class="toolbar"><input id="${prefix}GiftCode" placeholder="مثال: LIL-GIFT-XXXX-XXXX" dir="ltr" style="text-transform:uppercase;text-align:left" value="${esc(code)}">
+ <button class="btn small ghost" type="button" id="${prefix}GiftApply">تحقق واستعمل</button>
+ ${appliedGift?`<button class="btn small ghost" type="button" id="${prefix}GiftClear">إزالة</button>`:""}</div>
+ <small id="${prefix}GiftMsg" aria-live="polite">${appliedGift?"بطاقة صالحة — الرصيد المتاح "+fmt(appliedGift.balance)+"، وسيُخصم من مجموع الطلب عند التأكيد.":""}</small></details>`;
+}
+function bindGiftField(prefix,onChange){
+ const btn=document.getElementById(prefix+"GiftApply"); if(!btn)return;
+ btn.onclick=async()=>{
+  const code=giftNorm(document.getElementById(prefix+"GiftCode").value);
+  const msg=document.getElementById(prefix+"GiftMsg");
+  if(!code){msg.textContent="اكتب رمز بطاقة الهدية أولاً";return;}
+  if(!sb){msg.textContent="تعذر التحقق الآن — أكمل الطلب دون البطاقة أو تواصل مع المتجر";return;}
+  btn.disabled=true;msg.textContent="جاري التحقق من الرصيد…";
+  const {data,error}=await sb.rpc("check_gift_card",{p_code:code});
+  btn.disabled=false;
+  const row=Array.isArray(data)?data[0]:data;
+  if(error||!row||!row.ok){appliedGift=null;
+   msg.textContent=error?"تعذر التحقق من البطاقة الآن — حاول مرة أخرى":(row&&row.message)||"رمز بطاقة الهدية غير صحيح";
+   if(onChange)onChange();return;}
+  appliedGift={code,balance:Number(row.balance)||0};
+  msg.textContent="بطاقة صالحة ✓ الرصيد المتاح "+fmt(appliedGift.balance)+" — سيُخصم من مجموع الطلب.";
+  if(onChange)onChange();
+ };
+ const clr=document.getElementById(prefix+"GiftClear");
+ if(clr)clr.onclick=()=>{appliedGift=null;if(onChange)onChange(true);};
+}
+/* خصم فعلي قبل حفظ الطلب؛ يعيد {ok,amount,balance,message} */
+async function redeemGift(total,orderRef){
+ if(!appliedGift)return {ok:true,amount:0};
+ const amount=giftAmountFor(total);
+ if(amount<=0)return {ok:true,amount:0};
+ if(!sb)return {ok:false,amount:0,message:"تعذر استعمال بطاقة الهدية الآن"};
+ const {data,error}=await sb.rpc("redeem_gift_card",
+  {p_code:appliedGift.code,p_amount:amount,p_order_ref:orderRef});
+ const row=Array.isArray(data)?data[0]:data;
+ if(error||!row||!row.ok)return {ok:false,amount:0,
+  message:(row&&row.message)||"تعذر خصم بطاقة الهدية — تحقق من الرمز أو أكمل دونها"};
+ appliedGift={code:appliedGift.code,balance:Number(row.balance)||0};
+ return {ok:true,amount:Number(row.redeemed)||amount,balance:appliedGift.balance};
+}
+async function refundGift(code,amount,orderRef){
+ if(!sb||!code||!(amount>0))return;
+ try{await sb.rpc("refund_gift_card",{p_code:code,p_amount:amount,p_order_ref:orderRef});}catch(e){}
 }
 /* كتلة رمز التتبع: QR + الرقم مكتوباً (لمن لا يمسح) */
 function trackQrHTML(code){
@@ -3642,7 +3728,7 @@ function orderRow(x){
  <br><button class="btn small ghost" data-blacklist="${esc(normPhone(x.phone))}">قائمة سوداء</button></td>
  <td>${x.wilaya_id} ${esc(x.wilaya_name||"")} — ${esc(x.commune)} (${x.delivery_type==="desk"?"مكتب":"منزل"})${x.address?"<br>"+esc(x.address):""}</td>
  <td>${(x.items||[]).map(i=>esc(i.product)+" ("+esc(itemVariantText(i))+") × "+i.qty).join("<br>")}</td>
- <td>${fmt(x.total)}${x.discount_code?`<br><span class="badge">كود ${esc(x.discount_code)} −${fmt(x.discount_amount||0)}</span>`:""}<br><small>${new Date(x.created_at).toLocaleDateString("fr-DZ")} · ${STATUS[x.status]||x.status}${x.tracking?" · تتبع "+esc(x.tracking):""}</small></td>
+ <td>${fmt(x.total)}${x.discount_code?`<br><span class="badge">كود ${esc(x.discount_code)} −${fmt(x.discount_amount||0)}</span>`:""}${(x.gift_amount||(x.utm&&x.utm.gift_amount))?`<br><span class="badge riskLow">بطاقة هدية −${fmt(x.gift_amount||x.utm.gift_amount)}</span>`:""}<br><small>${new Date(x.created_at).toLocaleDateString("fr-DZ")} · ${STATUS[x.status]||x.status}${x.tracking?" · تتبع "+esc(x.tracking):""}</small></td>
  <td><select data-status="${x.id}">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${x.status===k?"selected":""}>${v}</option>`).join("")}</select>
  <select data-call="${x.id}">${Object.entries(CALL_OUTCOMES).map(([k,v])=>`<option value="${k}" ${x.call_outcome===k?"selected":""}>${v}</option>`).join("")}</select>
  <input type="datetime-local" data-callback="${x.id}" value="${x.callback_at?new Date(x.callback_at).toISOString().slice(0,16):""}">
@@ -5657,6 +5743,7 @@ async function viewLanding(slug){
  <small id="lpHint"></small></div>
  <div class="row"><label>${esc(EDITOR.checkoutLabels.address)}</label><input name="address"></div>
  ${checkoutFieldsHTML()}
+ ${giftFieldHTML("lp")}
  <h3 class="sumTitle">${esc(EDITOR.checkoutLabels.summary)}</h3>
  <div class="summary liveSummary" id="lpSum" aria-live="polite"></div>
  ${inspectLineHTML()}
@@ -5721,8 +5808,9 @@ async function viewLanding(slug){
  const fee=feeCalc.fee;
  document.getElementById("lpSum").innerHTML=
  `<div><span>${esc(lp.title)}${chosen?" — "+esc(variantLabel(v)):" — لم يتم اختيار كل الخيارات بعد"} × ${qty}</span><b>${fmt(sub)}</b></div>
- <div><span>${esc(EDITOR.checkoutLabels.delivery)}${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span><b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>
- <div class="total"><span>${esc(EDITOR.checkoutLabels.total)}</span><b>${fee===null?fmt(sub)+" + التوصيل":fmt(sub+fee)}</b></div>`;
+ <div><span>${esc(EDITOR.checkoutLabels.delivery)}${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span><b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>`+
+ (giftAmountFor(sub+(fee||0))?`<div><span>بطاقة هدية ${esc(appliedGift.code)}</span><b>−${fmt(giftAmountFor(sub+(fee||0)))}</b></div>`:"")+
+ `<div class="total"><span>${esc(EDITOR.checkoutLabels.total)}${giftAmountFor(sub+(fee||0))?" بعد بطاقة الهدية":""}</span><b>${fee===null?fmt(Math.max(0,sub-giftAmountFor(sub)))+" + التوصيل":fmt(sub+fee-giftAmountFor(sub+fee))}</b></div>`;
  return {wid,dtype:dtype2,fee,sub};
  }
  const captureLp=()=>saveIncomplete(el("name").value,el("phone").value,
@@ -5733,6 +5821,7 @@ async function viewLanding(slug){
  el("wilaya").onchange=()=>{el("commune").value="";refresh();};
  f.querySelectorAll('input[name="dtype"]').forEach(r=>r.onchange=()=>{el("commune").value="";refresh();});
  restoreLpForm(f);
+ bindGiftField("lp",rerender=>{captureLpForm();render();});
  refresh();
  if(lpFormState.commune){ el("commune").value=lpFormState.commune; refresh(); }
  f.onsubmit=async e=>{
@@ -5759,23 +5848,31 @@ async function viewLanding(slug){
  const lpBtn=f.querySelector('button[type="submit"]');
  if(lpBtn){if(lpBtn.dataset.submitting)return;lpBtn.dataset.submitting="1";
  lpBtn.disabled=true;lpBtn.textContent="جاري إرسال الطلب…";}
- const total=sub+(fee||0);
+ const grossTotal=sub+(fee||0);
  const orderRef=makeOrderRef();
+ const giftRes=await redeemGift(grossTotal,orderRef);
+ if(!giftRes.ok){err.textContent=giftRes.message;
+  if(lpBtn){delete lpBtn.dataset.submitting;lpBtn.disabled=false;
+   lpBtn.textContent=EDITOR.checkoutLabels.submit;}return;}
+ const giftAmt=giftRes.amount||0,total=grossTotal-giftAmt;
  const order={customer_name:name,phone,customer_email:email||null,wilaya_id:noShip?null:wid,
  wilaya_name:noShip?null:WILAYAS[wid-1],commune:noShip?null:commune,
  delivery_type:noShip?productType(prod):dtype,address:el("address").value.trim()||null,
  custom_fields:custom.fields, payment_method:(f.querySelector('input[name="paymethod"]:checked')||{}).value||"cod",
  items:[{product:prod?prod.name:lp.title,product_type:prod?productType(prod):"physical",variant:chosen?optionsName(v.options):"",options:chosen?v.options:[],color:chosen?v.color:"",size:chosen?v.size:"",variant_id:v.id||null,qty,price:unitPrice}],
- subtotal:sub,delivery_fee:fee||0,total,status:"new",
+ subtotal:sub,delivery_fee:fee||0,total,gift_code:giftAmt?appliedGift.code:null,
+ gift_amount:giftAmt,status:"new",
  risk_score:Math.max(clientRisk(name,phone,el("address").value,dtype).score,Number(guard.risk)||0),
  risk_reasons:[...clientRisk(name,phone,el("address").value,dtype).reasons,...(guard.reasons||[])].join("، ")||null,
- utm:{...utmParams(),landing:slug,ref:orderRef}};
+ utm:{...utmParams(),landing:slug,ref:orderRef,...(giftAmt?{gift_code:appliedGift.code,gift_amount:giftAmt}:{})}};
  let saved=false;
  if(sb){let {error}=await sb.from("orders").insert(order);
  if(error){const o2={...order};delete o2.custom_fields;delete o2.risk_score;delete o2.risk_reasons;delete o2.customer_email; delete o2.payment_method;
+ delete o2.gift_code;delete o2.gift_amount;
  if(noShip){o2.wilaya_id=28;o2.wilaya_name=WILAYAS[27];o2.commune="رقمي/خدمة";o2.delivery_type="desk";}
  ({error}=await sb.from("orders").insert(o2));}
  saved=!error; if(error)console.error(error);}
+ if(!saved&&giftAmt)await refundGift(appliedGift.code,giftAmt,orderRef);
  abMarkOrdered(phone+"|"+total);
  pixel("Purchase",{value:total,currency:"DZD"}); trackEvent("order",lp.product_id);
  const msg=["طلب جديد — Lil Shopping (صفحة هبوط)",
@@ -5784,7 +5881,8 @@ async function viewLanding(slug){
  `البلدية: ${commune}`,
  `التوصيل: ${dtype==="desk"?"إلى المكتب":"إلى المنزل"}${fee===null?" (سيُؤكد السعر)":" — "+fmt(fee)}`,
  order.address?`العنوان: ${order.address}`:"",
- `المجموع عند الاستلام: ${fee===null?fmt(sub)+" + التوصيل":fmt(total)}`,
+ giftAmt?`بطاقة هدية: −${fmt(giftAmt)} (المتبقي في البطاقة ${fmt(appliedGift.balance)})`:"",
+ `المجموع عند الاستلام: ${fee===null?fmt(Math.max(0,sub-giftAmt))+" + التوصيل":fmt(total)}`,
  `رمز تتبع الطلب: ${orderRef}`].filter(Boolean).join("\n");
  app.innerHTML=`<h1>وصلنا طلبك، شكراً لك ${esc(name)} 🌸</h1>
  ${chosen?`<div class="summary"><div><span>${esc(lp.title)} — ${esc(variantLabel(v))} × ${qty}</span><b>${fmt(sub)}</b></div></div>`:""}
@@ -6549,31 +6647,97 @@ function tabTransfers(){
  if(error){alert("لم يُسجل — شغّل supabase-schema-v20.sql أولاً");return;}await loadAdmin();tabTransfers();};
 }
 function tabGiftCards(){
- const cards=A.giftCards||[];
+ const cards=[...(A.giftCards||[])].sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")));
+ const totalBalance=cards.filter(c=>c.active).reduce((a,c)=>a+(Number(c.balance)||0),0);
  adminShell("gift-cards",`<h1 class="adminH">بطاقات الهدايا</h1>
- <div class="opCard"><h2>إصدار بطاقة هدية يدوية</h2>
- <p>بطاقة برصيد تستعملها عند تأكيد الطلب أو في نقطة البيع. لا تُخصم تلقائيًا عند الدفع عند الاستلام حتى لا يُساء استعمال رمز مسرّب.</p>
- <div class="toolbar"><input id="gcCode" placeholder="رمز البطاقة" style="text-transform:uppercase">
- <input id="gcAmount" type="number" min="100" placeholder="الرصيد دج">
- <button class="btn small" id="gcCreate">إصدار البطاقة</button></div><p id="gcMsg"></p></div>
- ${cards.length?cards.map(c=>`<div class="opCard"><b>${esc(c.code)}</b> — الرصيد ${fmt(c.balance)}
- · ${c.active?"مفعّلة":"موقوفة"}
- <button class="btn small ghost" data-gctoggle="${c.id}" data-on="${c.active?0:1}">${c.active?"أوقف":"فعّل"}</button>
- <button class="btn small danger" data-gcdel="${c.id}">حذف</button></div>`).join("")
- :`<div class="opCard"><p class="emptyState">لا توجد بطاقات هدايا بعد.</p></div>`}`);
+ <div class="opCard"><h2>إصدار بطاقة هدية لعميل</h2>
+ <p>يُولّد الرمز تلقائياً — لا تكتب رقم هاتف مكانه. أعطِ الرمز للعميل، وسيكتبه في «هل لديك بطاقة هدية؟» عند إتمام الطلب، فيُخصم من المجموع ويبقى له الرصيد المتبقي لطلب آخر.</p>
+ <div class="toolbar">
+ <label>رمز البطاقة <input id="gcCode" dir="ltr" style="text-transform:uppercase;text-align:left" value="${makeGiftCode()}"></label>
+ <button class="btn small ghost" type="button" id="gcRegen">رمز جديد</button>
+ <label>الرصيد دج <input id="gcAmount" type="number" min="100" step="100" value="4000"></label></div>
+ <div class="toolbar">
+ <input id="gcName" placeholder="اسم العميل (اختياري)">
+ <input id="gcPhone" placeholder="هاتف العميل (اختياري)" inputmode="tel" dir="ltr" style="text-align:left">
+ <label>تنتهي في <input id="gcExpiry" type="date"></label>
+ <input id="gcNote" placeholder="ملاحظة (اختياري)"></div>
+ <div class="toolbar"><button class="btn" id="gcCreate">إصدار البطاقة</button></div>
+ <p id="gcMsg" aria-live="polite"></p></div>
+ <div class="opCard"><h2>البطاقات المصدرة (${cards.length}) — مجموع الرصيد المفعّل: ${fmt(totalBalance)}</h2>
+ <div class="toolbar"><input id="gcSearch" placeholder="ابحث بالرمز أو الاسم أو الهاتف"></div>
+ <div id="gcList"></div></div>`);
+ const renderList=()=>{
+  const q=(document.getElementById("gcSearch").value||"").trim().toLowerCase();
+  const list=cards.filter(c=>!q||[c.code,c.customer_name,c.customer_phone]
+   .some(x=>String(x||"").toLowerCase().includes(q)));
+  document.getElementById("gcList").innerHTML=list.length?list.map(c=>{
+   const used=Math.max(0,(Number(c.initial_amount)||0)-(Number(c.balance)||0));
+   const expired=c.expires_at&&c.expires_at<new Date().toISOString().slice(0,10);
+   return `<div class="summary"><div><span><b dir="ltr">${esc(c.code)}</b>
+   ${c.customer_name?" — "+esc(c.customer_name):""}${c.customer_phone?' <span dir="ltr">'+esc(c.customer_phone)+"</span>":""}
+   <br><small>الرصيد الحالي <b>${fmt(c.balance)}</b> من ${fmt(c.initial_amount)} · المستعمل ${fmt(used)}
+   · ${expired?"منتهية الصلاحية":c.active?"مفعّلة":"موقوفة"}${c.expires_at?" · تنتهي "+esc(c.expires_at):""}
+   ${c.note?" · "+esc(c.note):""}</small></span></div>
+   <div class="toolbar">
+   <button class="btn small ghost" data-gccopy="${esc(c.code)}">نسخ الرمز</button>
+   ${c.customer_phone?`<a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/${esc(String(c.customer_phone).replace(/\D/g,"").replace(/^0/,"213"))}?text=${encodeURIComponent("بطاقة هدية من Lil Shopping 🎁\nالرمز: "+c.code+"\nالرصيد: "+fmt(c.balance)+"\nاكتب الرمز في «هل لديك بطاقة هدية؟» عند إتمام الطلب في المتجر.")}">إرسال واتساب</a>`:""}
+   <button class="btn small ghost" data-gctopup="${c.id}">شحن رصيد</button>
+   <button class="btn small ghost" data-gctoggle="${c.id}" data-on="${c.active?0:1}">${c.active?"أوقف":"فعّل"}</button>
+   <button class="btn small danger" data-gcdel="${c.id}">حذف</button></div></div>`;}).join("")
+  :`<p class="emptyState">لا توجد بطاقات مطابقة.</p>`;
+  app.querySelectorAll("[data-gccopy]").forEach(b=>b.onclick=async()=>{
+   try{await navigator.clipboard.writeText(b.dataset.gccopy);b.textContent="تم النسخ ✓";}
+   catch(e){prompt("انسخ رمز البطاقة:",b.dataset.gccopy);}});
+  app.querySelectorAll("[data-gctoggle]").forEach(b=>b.onclick=async()=>{
+   const {error}=await sb.from("gift_cards").update({active:b.dataset.on==="1"}).eq("id",b.dataset.gctoggle);
+   if(error){alert("لم يتغير حال البطاقة — شغّل supabase-schema-v36.sql أولاً");return;}
+   await loadAdmin();tabGiftCards();});
+  app.querySelectorAll("[data-gctopup]").forEach(b=>b.onclick=async()=>{
+   const card=cards.find(c=>String(c.id)===String(b.dataset.gctopup));if(!card)return;
+   const amt=Number(prompt("مبلغ الشحن بالدينار لبطاقة "+card.code,"1000"))||0;
+   if(amt<100){alert("اكتب مبلغاً من 100 دج على الأقل");return;}
+   const {error}=await sb.from("gift_cards").update({
+    balance:(Number(card.balance)||0)+amt,
+    initial_amount:(Number(card.initial_amount)||0)+amt,active:true}).eq("id",card.id);
+   if(error){alert("لم يُشحن الرصيد — شغّل supabase-schema-v36.sql أولاً");return;}
+   await loadAdmin();tabGiftCards();});
+  app.querySelectorAll("[data-gcdel]").forEach(b=>b.onclick=async()=>{
+   if(!confirm("حذف بطاقة الهدية نهائياً؟ سيضيع رصيدها المتبقي."))return;
+   const {error}=await sb.from("gift_cards").delete().eq("id",b.dataset.gcdel);
+   if(error){alert("لم تُحذف البطاقة");return;}
+   await loadAdmin();tabGiftCards();});
+ };
+ renderList();
+ document.getElementById("gcSearch").oninput=renderList;
+ document.getElementById("gcRegen").onclick=()=>{
+  document.getElementById("gcCode").value=makeGiftCode();};
  document.getElementById("gcCreate").onclick=async()=>{
- const code=document.getElementById("gcCode").value.trim().toUpperCase();
- const amount=Number(document.getElementById("gcAmount").value)||0;
- if(code.length<6||amount<100){document.getElementById("gcMsg").textContent="الرمز 6 أحرف على الأقل والرصيد 100 دج على الأقل";return;}
- const {error}=await sb.from("gift_cards").insert({code,balance:amount,initial_amount:amount,active:true});
- if(error){document.getElementById("gcMsg").textContent="لم تُصدر — شغّل supabase-schema-v20.sql أولاً أو الرمز مستعمل";return;}
- await loadAdmin();tabGiftCards();};
- app.querySelectorAll("[data-gctoggle]").forEach(b=>b.onclick=async()=>{
- await sb.from("gift_cards").update({active:b.dataset.on==="1"}).eq("id",b.dataset.gctoggle);
- await loadAdmin();tabGiftCards();});
- app.querySelectorAll("[data-gcdel]").forEach(b=>b.onclick=async()=>{
- if(!confirm("حذف بطاقة الهدية؟"))return;
- await sb.from("gift_cards").delete().eq("id",b.dataset.gcdel);await loadAdmin();tabGiftCards();});
+  const msg=document.getElementById("gcMsg");
+  const code=giftNorm(document.getElementById("gcCode").value);
+  const amount=Math.round(Number(document.getElementById("gcAmount").value)||0);
+  if(!/^LIL-GIFT-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)&&code.length<8){
+   msg.textContent="الرمز قصير — اضغط «رمز جديد» لتوليد رمز آمن";return;}
+  if(amount<100){msg.textContent="اكتب رصيداً من 100 دج على الأقل";return;}
+  const row={code,balance:amount,initial_amount:amount,active:true,
+   customer_name:document.getElementById("gcName").value.trim()||null,
+   customer_phone:document.getElementById("gcPhone").value.trim()||null,
+   expires_at:document.getElementById("gcExpiry").value||null,
+   note:document.getElementById("gcNote").value.trim()||null};
+  let {error}=await sb.from("gift_cards").insert(row);
+  if(error&&/customer_name|customer_phone|expires_at|note/.test(error.message||"")){
+   // قبل v36: الأعمدة الإضافية غير موجودة — أصدر بالأساسيات
+   ({error}=await sb.from("gift_cards").insert(
+    {code,balance:amount,initial_amount:amount,active:true}));}
+  if(error){
+   msg.textContent=/duplicate|unique/i.test(error.message||"")
+    ?"هذا الرمز مستعمل من قبل — اضغط «رمز جديد» وحاول مرة أخرى"
+    :"لم تُصدر البطاقة — شغّل supabase-schema-v36.sql في Supabase مرة واحدة ثم حاول";
+   return;}
+  await loadAdmin();tabGiftCards();
+  const m2=document.getElementById("gcMsg");
+  if(m2)m2.innerHTML="تم إصدار البطاقة ✓ الرمز: <b dir=\"ltr\">"+esc(code)+"</b> — الرصيد "+fmt(amount)+
+   ". انسخه من القائمة في الأسفل وأعطِه للعميل.";
+ };
 }
 function tabContent(){
  adminShell("content",`<h1 class="adminH">المحتوى</h1>
