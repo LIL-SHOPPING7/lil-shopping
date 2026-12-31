@@ -4,8 +4,8 @@
  ملاحظة بحدثحة: الإشعار عندما تكون المنصة مغلقة تماماً يحتاج Push
  من خادم (VAPID) — الآن الإشعارات تعمل واللوحة مفتوحة ولا
  التطبيق مثبت في الخلفية، بالمزامنة كل 30 ثانية. */
-const CACHE = "lil-shopping-v25";
-const SHELL = ["./", "index.html", "styles.css?v=42", "app.js?v=42", "config.js",
+const CACHE = "lil-shopping-v26";
+const SHELL = ["./", "index.html", "styles.css?v=43", "app.js?v=43", "config.js",
  "communes.js", "manifest.webmanifest", "assets/logo.png",
  "assets/icon-192.png", "assets/icon-512.png",
  "assets/banner-robe-purple.webp", "assets/banner-bag-black.webp",

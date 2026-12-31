@@ -2428,7 +2428,9 @@ function viewCheckout(){
  if (vErr){ err.textContent=vErr; return; }
  if (!noShip && (!wid || !dtype)){ err.textContent="اختر الولاية وطريقة التوصيل"; return; }
  if (!noShip && !commune){ err.textContent="اختر البلدية"; return; }
- const lpOption=el("lpOption")?el("lpOption").value.trim():"";
+ const lpOption=(selColor||selSize)
+ ?[selColor?("اللون: "+selColor):"",selSize?("المقاس: "+selSize):""].filter(Boolean).join("، ")
+ :(el("lpOption")?el("lpOption").value.trim():"");
  const custom=collectCustomFields(f);
  if (custom.missing){ err.textContent="املأ حقل: "+custom.missing; return; }
  const email=el("email").value.trim();
@@ -5917,6 +5919,11 @@ async function viewLanding(slug){
  const noShip=!!prod&&!isShippable(prod);
  /* اختيار صريح لكل مجموعة على حدة: لا اختيار مسبق */
  let sel={}, qty = 1, lpAB = null, lpGallerySel="", lpFormState={};
+ const lpOptLine=prefix=>{ const line=(lp.benefits||[]).find(b=>String(b).startsWith(prefix));
+ return line?String(line).slice(prefix.length).split(/[،,]/).map(x=>x.trim()).filter(Boolean):[]; };
+ const lpColors=variants.length?[]:lpOptLine("الألوان المتوفرة:");
+ const lpSizes=variants.length?[]:lpOptLine("المقاسات المتوفرة:");
+ let selColor="", selSize="";
  const captureLpForm=()=>{ const f=document.getElementById("lpForm"); if(!f) return;
  lpFormState={}; f.querySelectorAll("input,select,textarea").forEach(el=>{
  if(!el.name) return;
@@ -5957,7 +5964,16 @@ async function viewLanding(slug){
  <div><span>${esc(EDITOR.productLabels.quantity)}</span><b>× ${qty}</b></div>
  <div class="pdTotalLine"><span>المجموع دون التوصيل</span><b>${fmt(unitPrice*qty)}</b></div>
  </div>
- </div>`:`<div class="pdBuyBox">
+ </div>`:`${(lpColors.length||lpSizes.length)?`<div class="pdOptions">
+ ${lpColors.length?`<div class="optionGroup pdOptGroup"><div class="pdOptHead"><span>اختر اللون</span>
+ ${selColor?`<b class="pdOptChosen">✓ ${esc(selColor)}</b>`:`<small class="pdOptPending">لم يتم الاختيار بعد</small>`}</div>
+ <div class="pdPills">${lpColors.map(c=>`<button type="button" class="variantBtn ${selColor===c?"on":""}" data-lpcolor="${esc(c)}" aria-pressed="${selColor===c}">${colorDotHTML(c)}${esc(c)}</button>`).join("")}</div></div>`:""}
+ ${lpSizes.length?`<div class="optionGroup pdOptGroup"><div class="pdOptHead"><span>اختر المقاس</span>
+ ${selSize?`<b class="pdOptChosen">✓ ${esc(selSize)}</b>`:`<small class="pdOptPending">لم يتم الاختيار بعد</small>`}</div>
+ ${lpColors.length&&!selColor?`<p class="err">اختر اللون أولاً، ثم اختر المقاس.</p>`:""}
+ <div class="pdPills">${lpSizes.map(z=>`<button type="button" class="variantBtn ${selSize===z?"on":""}" data-lpsize="${esc(z)}" aria-pressed="${selSize===z}" ${lpColors.length&&!selColor?"disabled":""}>${esc(z)}</button>`).join("")}</div></div>`:""}
+ ${(selColor||selSize)?`<p class="pdChosen ok">اخترت: ${esc([selColor?("اللون: "+selColor):"",selSize?("المقاس: "+selSize):""].filter(Boolean).join("، "))}</p>`:""}
+ </div>`:""}<div class="pdBuyBox">
  ${qtyStepperHTML(qty,10,{minus:"lpMinus",plus:"lpPlus",input:"lpQty"})}
  <div class="pdTotals">
  <div><span>سعر القطعة</span><b>${fmt(unitPrice)}</b></div>
@@ -5966,7 +5982,7 @@ async function viewLanding(slug){
  </div>
  </div>`}
  <form id="lpForm" class="infoBox"><h2>${esc(EDITOR.productLabels.orderNow)} — الدفع عند الاستلام</h2>
- ${variants.length?"":`<div class="row"><label>اللون والمقاس المطلوب (إن وجد)</label>
+ ${(variants.length||lpColors.length||lpSizes.length)?"":`<div class="row"><label>اللون والمقاس المطلوب (إن وجد)</label>
  <input name="lpOption" placeholder="مثال: أحمر، مقاس 40"></div>`}
  <div class="row"><label>${esc(EDITOR.checkoutLabels.name)}</label><input name="name" required></div>
  <div class="row"><label>${esc(EDITOR.checkoutLabels.phone)}</label><input name="phone" required inputmode="tel" placeholder="مثال: 0550 12 34 56" dir="ltr" style="text-align:left"></div>
@@ -6003,6 +6019,10 @@ async function viewLanding(slug){
  sel[key]=b.dataset.optvalue;
  groups.slice(gi+1).forEach(g=>delete sel[g.key]);
  qty=1; lpGallerySel=""; render(); });
+ app.querySelectorAll("[data-lpcolor]").forEach(b=>b.onclick=()=>{
+ captureLpForm(); selColor=b.dataset.lpcolor; selSize=""; render(); });
+ app.querySelectorAll("[data-lpsize]").forEach(b=>b.onclick=()=>{
+ captureLpForm(); selSize=b.dataset.lpsize; render(); });
  const minus=document.getElementById("lpMinus"), plus=document.getElementById("lpPlus"),
  qtyIn=document.getElementById("lpQty"), lpMax=chosen?v.stock:10;
  if(minus) minus.onclick=()=>{captureLpForm();qty=Math.max(1,qty-1);render();};
@@ -6046,7 +6066,7 @@ async function viewLanding(slug){
  sub,(Number(prod&&prod.weight)||0)*qty);
  const fee=feeCalc.fee;
  document.getElementById("lpSum").innerHTML=
- `<div><span>${esc(lp.title)}${chosen?" — "+esc(variantLabel(v)):variants.length?" — لم يتم اختيار كل الخيارات بعد":""} × ${qty}</span><b>${fmt(sub)}</b></div>
+ `<div><span>${esc(lp.title)}${chosen?" — "+esc(variantLabel(v)):(selColor||selSize)?" — "+esc([selColor?("اللون: "+selColor):"",selSize?("المقاس: "+selSize):""].filter(Boolean).join("، ")):(variants.length||lpColors.length||lpSizes.length)?" — لم يتم اختيار كل الخيارات بعد":""} × ${qty}</span><b>${fmt(sub)}</b></div>
  <div><span>${esc(EDITOR.checkoutLabels.delivery)}${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span><b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>`+
  (giftAmountFor(sub+(fee||0))?`<div><span>بطاقة هدية ${esc(appliedGift.code)}</span><b>−${fmt(giftAmountFor(sub+(fee||0)))}</b></div>`:"")+
  `<div class="total"><span>${esc(EDITOR.checkoutLabels.total)}${giftAmountFor(sub+(fee||0))?" بعد بطاقة الهدية":""}</span><b>${fee===null?fmt(Math.max(0,sub-giftAmountFor(sub)))+" + التوصيل":fmt(sub+fee-giftAmountFor(sub+fee))}</b></div>`;
@@ -6080,6 +6100,8 @@ async function viewLanding(slug){
  if(variants.length&&!chosen){err.textContent="اختر كل الخيارات أولاً قبل إتمام الطلب";
  const h=document.getElementById("variantHint"); if(h)h.scrollIntoView({behavior:"smooth",block:"center"}); return;}
  if(variants.length&&v.stock<qty){err.textContent="نفد مخزون هذه التركيبة";return;}
+ if(lpColors.length&&!selColor){err.textContent="اختر اللون أولاً قبل إتمام الطلب";return;}
+ if(lpSizes.length&&!selSize){err.textContent="اختر المقاس أولاً قبل إتمام الطلب";return;}
  if(!await verifyAntiBot(f,err,phone+"|"+(sub+(fee||0))))return;
  const guard=await orderGuard(f,err,{name,phone,address:el("address").value.trim(),
  delivery_type:noShip?productType(prod):dtype,total:sub+(fee||0),source:"landing:"+slug});
@@ -6098,7 +6120,7 @@ async function viewLanding(slug){
  wilaya_name:noShip?null:WILAYAS[wid-1],commune:noShip?null:commune,
  delivery_type:noShip?productType(prod):dtype,address:el("address").value.trim()||null,
  custom_fields:custom.fields, payment_method:(f.querySelector('input[name="paymethod"]:checked')||{}).value||"cod",
- items:[{product:prod?prod.name:lp.title,product_type:prod?productType(prod):"physical",variant:chosen?optionsName(v.options):lpOption,options:chosen?v.options:[],color:chosen?v.color:"",size:chosen?v.size:"",variant_id:v.id||null,qty,price:unitPrice}],
+ items:[{product:prod?prod.name:lp.title,product_type:prod?productType(prod):"physical",variant:chosen?optionsName(v.options):lpOption,options:chosen?v.options:[],color:chosen?v.color:selColor,size:chosen?v.size:selSize,variant_id:v.id||null,qty,price:unitPrice}],
  subtotal:sub,delivery_fee:fee||0,total,gift_code:giftAmt?appliedGift.code:null,
  gift_amount:giftAmt,status:"new",
  risk_score:Math.max(clientRisk(name,phone,el("address").value,dtype).score,Number(guard.risk)||0),
@@ -6188,9 +6210,10 @@ async function aiGenerateLanding(prod, imageUrl){
  const model=cfg.ai_model||(provider==="gemini"?"gemini-3.8-flash":"gpt-4o-mini");
  const variants=(prod.variants||[]).map(v=>v.name).filter(Boolean).join("، ");
  const prompt="اكتب صفحة هبوط بالعربية الفصحى وبصيغة أمر محايدة دون تمييز بين الجنسين لمنتج: "+prod.name+
- "، السعر "+prod.price+" دج، الوصف: "+(prod.description||"")+
+ (prod.price>0?"، السعر "+prod.price+" دج":"، السعر غير محدد: اقترح سعر بيع مناسباً في الجزائر في suggested_price")+
+ "، الوصف: "+(prod.description||"")+
  (variants?"، الخيارات المتوفرة: "+variants:"")+
- ". أعد JSON فقط دون شرح: {\"title\":\"...\",\"subtitle\":\"...\",\"benefits\":[\"...\",\"...\",\"...\",\"...\"],\"faq\":[{\"q\":\"...\",\"a\":\"...\"}]}"+
+ ". أعد JSON فقط دون شرح: {\"title\":\"...\",\"subtitle\":\"...\",\"suggested_price\":2900,\"benefits\":[\"...\",\"...\",\"...\",\"...\"],\"faq\":[{\"q\":\"...\",\"a\":\"...\"}]}"+
  " دون خصومات وهمية ودون وعود كاذبة، والدفع عند الاستلام، والتوصيل إلى المكتب أو المنزل."+
  " اذكر اختيار اللون، والمقاس إن كان للمنتج مقاس. لا تخترع مواصفات غير موجودة في الوصف أو الصورة.";
  let text="";
@@ -6198,14 +6221,31 @@ async function aiGenerateLanding(prod, imageUrl){
   const parts=[{text:prompt}];
   const imagePart=await imagePartForGemini(imageUrl);
   if(imagePart) parts.push(imagePart);
-  const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+
-   encodeURIComponent(model)+":generateContent",{method:"POST",
-   headers:{"Content-Type":"application/json","x-goog-api-key":key},
-   body:JSON.stringify({contents:[{parts}],
-    generationConfig:{responseMimeType:"application/json",temperature:0.7}})});
-  const data=await res.json().catch(()=>({}));
-  if(!res.ok) throw new Error("Gemini HTTP "+res.status+
-   (data.error&&data.error.message?": "+String(data.error.message).slice(0,180):""));
+  const models=[model];
+  if(!/-lite$/.test(model)) models.push(model+"-lite");
+  let res=null,data={},lastStatus=0;
+  for(const m of models){
+   for(let attempt=0;attempt<2;attempt++){
+    res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+
+     encodeURIComponent(m)+":generateContent",{method:"POST",
+     headers:{"Content-Type":"application/json","x-goog-api-key":key},
+     body:JSON.stringify({contents:[{parts}],
+      generationConfig:{responseMimeType:"application/json",temperature:0.7}})});
+    data=await res.json().catch(()=>({}));
+    if(res.ok) break;
+    lastStatus=res.status;
+    if(![429,500,503].includes(res.status)) break;
+    await new Promise(r=>setTimeout(r,2000*(attempt+1)));
+   }
+   if(res&&res.ok) break;
+   if(![429,500,503].includes(lastStatus)) break;
+  }
+  if(!res||!res.ok){
+   if([429,503].includes(lastStatus))
+    throw new Error("نموذج Gemini مشغول حالياً (HTTP "+lastStatus+") — أعد التوليد بعد دقيقة");
+   throw new Error("Gemini HTTP "+lastStatus+
+    (data.error&&data.error.message?": "+String(data.error.message).slice(0,180):""));
+  }
   text=(((data.candidates||[])[0]||{}).content||{}).parts
    ? data.candidates[0].content.parts.map(p=>p.text||"").join("") : "";
  }else{
@@ -6222,7 +6262,10 @@ async function aiGenerateLanding(prod, imageUrl){
  }
  const parsed=parseAiJson(text);
  const draft=generateLandingDraft(prod,imageUrl);
- return {...draft,title:parsed.title||draft.title,subtitle:parsed.subtitle||draft.subtitle,
+ const suggested=Math.round(Number(parsed.suggested_price)||0);
+ return {...draft,price:prod.price>0?prod.price:(suggested>0?suggested:draft.price),
+ _priceSuggested:!(prod.price>0)&&suggested>0,
+ title:parsed.title||draft.title,subtitle:parsed.subtitle||draft.subtitle,
  benefits:Array.isArray(parsed.benefits)&&parsed.benefits.length?parsed.benefits:draft.benefits,
  faq:Array.isArray(parsed.faq)&&parsed.faq.length?parsed.faq:draft.faq};
 }
@@ -6234,7 +6277,7 @@ function readImageFile(file){
  c.width=Math.round(img.width*scale); c.height=Math.round(img.height*scale);
  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
  URL.revokeObjectURL(url); resolve(c.toDataURL("image/jpeg",0.82)); };
- img.onerror=reject; img.src=url; });
+ img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("تعذّرت قراءة الصورة — جرّب صورة JPG أو PNG"));}; img.src=url; });
 }
 
 let landingEdit=null; // مسودة/صفحة قيد التحرير
@@ -6245,7 +6288,7 @@ function tabLandings(){
  adminShell("landings", `<h1 class="adminH">صفحات الهبوط</h1>
  <div class="homeGrid">
  <div class="opCard"><h2>إنشاء بذكاء اصطناعي من منتج جديد</h2>
- <p>اكتب اسم المنتج وسعره وارفع صورته، والمنصة تولّد صفحة هبوط جاهزة بالعنوان والمزايا والأسئلة واستمارة الطلب.
+ <p>اكتب اسم المنتج وسعره وألوانه ومقاساته وارفع صورته فقط، والمنصة تولّد صفحة هبوط جاهزة بالعنوان والمزايا والأسئلة واستمارة الطلب.
  لا حاجة لإضافة المنتج إلى المتجر أولاً، والطلبات من الصفحة تدخل لوحتك.
  ${A.aiKeySaved?"مفتاح الذكاء الاصطناعي محفوظ ✓ ("+(A.aiProvider==="openai"?"OpenAI":"Gemini")+")."
  :"لا يوجد مفتاح ذكاء اصطناعي بعد: التوليد الحالي بقالب ذكي. أضف مفتاح Gemini من الإعدادات لتوليد أقوى من الصورة."}</p>
@@ -6256,10 +6299,13 @@ function tabLandings(){
  <input id="aiPrice" type="number" min="0" inputmode="numeric" placeholder="مثال: 2900"></div>
  <div class="row"><label>وصف قصير (اختياري)</label>
  <textarea id="aiDesc" rows="2" placeholder="القماش، الطول، ما يميز المنتج…"></textarea></div>
- <div class="row"><label>الألوان والمقاسات المتوفرة (اختياري)</label>
- <input id="aiOptions" placeholder="مثال: بني، عنابي، أخضر — مقاس موحد"></div>
- <div class="row"><label>صورة المنتج</label>
- <input type="file" id="aiImage" accept="image/*"></div>
+ <div class="row"><label>الألوان المتوفرة</label>
+ <input id="aiColors" placeholder="مثال: بني، عنابي، أخضر"></div>
+ <div class="row"><label>المقاسات المتوفرة</label>
+ <input id="aiSizes" placeholder="مثال: 38، 40، 42 — أو مقاس موحد"></div>
+ <div class="row"><label>صور المنتج</label>
+ <input type="file" id="aiImage" accept="image/*" multiple>
+ <div id="aiImagePreview" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div></div>
  <div class="row"><label>أو رابط صورة</label><input id="aiImageUrl" placeholder="https://..."></div>
  <button class="btn" id="aiGenerate">ولّد صفحة الهبوط</button>
  <p class="err" id="aiMsg"></p>
@@ -6296,14 +6342,21 @@ function tabLandings(){
  btn.textContent="جاري التوليد…"; msg.textContent="";
  try{
  let imageUrl=document.getElementById("aiImageUrl").value.trim();
- const file=document.getElementById("aiImage").files[0];
- if(file) imageUrl=await readImageFile(file);
+ const files=[...document.getElementById("aiImage").files].slice(0,6);
+ let uploadedImages=[];
+ if(files.length){ uploadedImages=await Promise.all(files.map(f=>readImageFile(f)));
+ imageUrl=uploadedImages[0]; }
  let draft=null; landingAiError="";
  if(A.aiKeySaved){
  try{ draft=await aiGenerateLanding(prod,imageUrl); }
  catch(e){ landingAiError=e.message; }
  }
  landingEdit={...(draft||generateLandingDraft(prod,imageUrl)),_new:true};
+ if(prod._colors&&prod._sizes) landingEdit.benefits=[
+ "الألوان المتوفرة: "+prod._colors,"المقاسات المتوفرة: "+prod._sizes,
+ ...(landingEdit.benefits||[]).filter(b=>!/^(الألوان المتوفرة|المقاسات المتوفرة):/.test(b))];
+ if(uploadedImages.length) landingEdit.images=[...uploadedImages,
+ ...(landingEdit.images||[]).filter(i=>!uploadedImages.includes(i))];
  tabLandings();
  }catch(e){ msg.textContent="فشل التوليد: "+e.message;
  btn.disabled=false; btn.textContent=oldText; } };
@@ -6313,9 +6366,17 @@ function tabLandings(){
  const price=Number(document.getElementById("aiPrice").value)||0;
  if(!name){msg.textContent="اكتب اسم المنتج أولاً.";return;}
  if(!price){msg.textContent="اكتب سعر المنتج أولاً.";return;}
+ if(!document.getElementById("aiImage").files.length&&
+ !document.getElementById("aiImageUrl").value.trim()){
+ msg.textContent="ارفع صورة المنتج أولاً.";return;}
  const desc=document.getElementById("aiDesc").value.trim();
- const options=document.getElementById("aiOptions").value.trim();
+ const colors=document.getElementById("aiColors").value.trim();
+ const sizes=document.getElementById("aiSizes").value.trim();
+ if(!colors){msg.textContent="اكتب الألوان المتوفرة أولاً.";return;}
+ if(!sizes){msg.textContent="اكتب المقاسات المتوفرة أولاً (أو مقاس موحد).";return;}
+ const options="الألوان: "+colors+" — المقاسات: "+sizes;
  const prod={_free:true,id:"",name,price,category:"",variants:[],
+ _colors:colors,_sizes:sizes,
  description:[desc,options?"الخيارات المتوفرة: "+options:""].filter(Boolean).join("\n")};
  runAiGenerate(prod,document.getElementById("aiGenerate"),msg); };
  const existingBtn=document.getElementById("aiGenerateExisting");
@@ -6324,6 +6385,11 @@ function tabLandings(){
  const prod=A.prods.find(x=>x.id===document.getElementById("aiProduct").value);
  if(!prod){msg.textContent="أضف منتجاً إلى المتجر أولاً، أو اكتب منتجاً جديداً في الأعلى.";return;}
  runAiGenerate(prod,existingBtn,msg); };
+ const aiImageInput=document.getElementById("aiImage");
+ if(aiImageInput) aiImageInput.onchange=()=>{
+ const box=document.getElementById("aiImagePreview"); if(!box)return;
+ box.innerHTML=[...aiImageInput.files].slice(0,6).map(f=>
+ `<img src="${URL.createObjectURL(f)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:10px">`).join(""); };
  app.querySelectorAll("[data-lpedit]").forEach(b=>b.onclick=()=>{
  landingEdit={...A.landings.find(x=>x.id===b.dataset.lpedit)}; tabLandings(); });
  app.querySelectorAll("[data-lppub]").forEach(b=>b.onclick=async()=>{
@@ -6342,10 +6408,26 @@ function tabLandings(){
  if(error){alert("لم يُحذف");return;}
  A.landings=A.landings.filter(x=>x.id!==b.dataset.lpdel); tabLandings(); });
 }
+function landingPreviewHTML(lp){
+ const imgs=(lp.images||[]).filter(Boolean);
+ return `<div class="opCard"><h2>معاينة الصفحة الواجدة</h2>
+ <div style="max-width:520px;margin:auto;text-align:center">
+ ${imgs.length?`<img src="${esc(imgs[0])}" alt="" style="width:100%;border-radius:14px">`:""}
+ ${imgs.length>1?`<div style="display:flex;gap:6px;justify-content:center;margin-top:6px">${imgs.slice(1,5).map(i=>`<img src="${esc(i)}" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:8px">`).join("")}</div>`:""}
+ <h2 style="margin:12px 0 4px">${esc(lp.title||"")}</h2>
+ ${lp.subtitle?`<p>${esc(lp.subtitle)}</p>`:""}
+ <div class="price">${lp.price?fmt(lp.price):"السعر يُحدد قبل النشر"}${lp.old_price&&lp.old_price>lp.price?` <span class="oldPrice">${fmt(lp.old_price)}</span>`:""}</div>
+ ${(lp.benefits||[]).length?`<ul style="text-align:right">${lp.benefits.map(b=>`<li>${esc(b)}</li>`).join("")}</ul>`:""}
+ <button class="btn" type="button" style="width:100%">اطلب الآن — الدفع عند الاستلام</button>
+ <p><small>هذه معاينة فقط. عدّل في الأسفل، فعّل «منشورة» ثم احفظ ليظهر الرابط للعملاء.</small></p>
+ </div></div>`;
+}
 function landingEditor(){
  const lp=landingEdit;
  adminShell("landings", `<h1 class="adminH">${lp._new?"صفحة هبوط جديدة":"تعديل صفحة الهبوط"}</h1>
  ${landingAiError?`<div class="summary"><p class="err">توليد الذكاء الاصطناعي لم يعمل: ${esc(landingAiError)}<br>هذه المسودة وُلّدت بالقالب الذكي بدلاً منه. تحقق من المفتاح والنموذج في الإعدادات، ثم أعد التوليد.</p></div>`:""}
+ ${lp._priceSuggested?`<div class="summary"><p>السعر في المعاينة مقترح من الذكاء الاصطناعي — تحقق منه وعدّله في الأسفل قبل النشر.</p></div>`:""}
+ ${landingPreviewHTML(lp)}
  <div class="opCard">
  <div class="row"><label>المنتج المرتبط (الألوان والمخزون يأتيو منه)</label>
  <select id="lpProduct"><option value="">— دون منتج —</option>
