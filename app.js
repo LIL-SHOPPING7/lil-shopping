@@ -2162,7 +2162,6 @@ function viewProduct(id){
  <div class="row"><label>${esc(EDITOR.checkoutLabels.name)} *</label>
  <input name="name" required autocomplete="name" placeholder="الاسم الكامل">
  <small class="fieldErr" data-error-for="name" role="alert"></small></div>
- ${emailFieldHTML()}
  <div class="row" ${noShip?'style="display:none"':""}><label>${esc(EDITOR.checkoutLabels.wilaya)} *</label>
  <select name="wilaya"><option value="">— اختر الولاية —</option>
  ${WILAYAS.map((w,i)=>`<option value="${i+1}">${i+1} — ${w}</option>`).join("")}</select>
@@ -2180,11 +2179,10 @@ function viewProduct(id){
  <div class="row"><label id="qfAddressLabel">العنوان (اختياري للتوصيل إلى المكتب)</label>
  <input name="address" autocomplete="street-address" placeholder="الحي / الشارع / معلم قريب">
  <small class="fieldErr" data-error-for="address" role="alert"></small></div>
- ${checkoutFieldsHTML()}
  ${qtyStepperHTML(qty,chosen?v.stock:0,{minus:"qfMinus",plus:"qfPlus",input:"qfQty"})}
- ${giftFieldHTML("qf")}
+ <details class="qfMore"><summary>خيارات إضافية (اختياري)</summary>
+ ${emailFieldHTML()}${checkoutFieldsHTML()}${giftFieldHTML("qf")}</details>
  <div class="summary liveSummary" id="qfSum" aria-live="polite"></div>
- ${paymentMethodsHTML()}
  ${antiBotHTML()}
  <p class="err" id="qfErr"></p>
  <button class="btn quickSubmit" type="submit">${esc(EDITOR.checkoutLabels.submit)}</button>

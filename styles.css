@@ -1167,3 +1167,9 @@ body.adminMode main{max-width:none;margin:0;padding:0;min-height:100dvh}
  .pdTabs button{flex:0 0 auto}
  img{max-width:100%}
 }
+
+/* v56: lighter ordering */
+.qfMore{margin:10px 0;border:1px dashed var(--border,#ddd);
+ border-radius:12px;padding:10px 12px}
+.qfMore summary{cursor:pointer;font-weight:600}
+.quickOrder .row input,.quickOrder .row select{min-height:48px;font-size:16px}
