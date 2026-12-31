@@ -4211,6 +4211,8 @@ function productEditorHTML(){
  return `<div class="peHead"><h1 class="adminH">${isNew?"إضافة منتج":"تعديل المنتج"}</h1>
  <div class="toolbar">
  <button class="btn ghost" id="peCancel">إلغاء</button>
+ ${isNew?`<label class="checkLine"><input type="checkbox" id="peNotify" checked>
+ إشعار المشتركين بالبريد عن هذا المنتج الجديد</label>`:""}
  <button class="btn" id="peSave">${isNew?"إنشاء منتج":"حفظ التعديلات"}</button>
  </div></div>
  ${peSection("الحالة", `
@@ -4552,6 +4554,17 @@ function bindProductEditor(){
  if(r.error) r=await sb.from("variants").upsert(vrow); // قبل schema v10
  if(r.error){ msg.textContent="المنتج تم حفظ لكن قطعة لم يُحفظ: "+(r.error.message||"");
  btn.disabled=false; return; }
+ }
+ if(!e.id&&e.status==="active"&&document.getElementById("peNotify")?.checked){
+  try{
+   const {data:subs}=await sb.from("newsletter_subscribers").select("email");
+   const emails=(subs||[]).map(r=>r.email);
+   if(emails.length) await sb.functions.invoke("send-email",
+    {body:{action:"announce",emails,
+     subject:"منتج جديد: "+name+" — Lil Shopping",
+     text:"وصل منتج جديد إلى Lil Shopping: "+name+" بسعر "+price+
+      " دج، الدفع عند الاستلام. اطلبه من المتجر الآن."}});
+  }catch(err){}
  }
  logActivity(e.id?"product_update":"product_create",name);
  productEdit=null; await loadAdmin(); await loadData(); tabProducts();
