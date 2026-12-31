@@ -19,20 +19,26 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preload" as="image" href="assets/banner-robe-purple.webp" fetchpriority="high">
-<link rel="stylesheet" href="styles.css?v=73">
+<link rel="stylesheet" href="styles.css?v=74">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 </head>
 <body>
 <div id="lilSplash" role="dialog" aria-label="مرحبًا بكم في Lil Shopping">
- <div class="splashImgs">
-  <img src="assets/banner-robe-purple.webp" alt="">
-  <img src="assets/banner-bag-beige.webp" alt="">
-  <img src="assets/banner-robe-burgundy.webp" alt="">
+ <svg class="splashWave" viewBox="0 0 1440 320" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M0,0 L1440,0 L1440,90 C1320,150 1260,60 1140,120 C1040,170 990,70 870,130 C760,185 700,80 580,140 C470,195 420,85 300,145 C190,200 120,110 0,170 Z"/>
+ </svg>
+ <div class="splashBrand">
+  <img class="splashLogo" src="assets/logo.png" alt="Lil Shopping">
+  <h1>Lil Shopping</h1>
+  <p>ملابس نسائية — الدفع عند الاستلام</p>
  </div>
- <img class="splashLogo" src="assets/logo.png" alt="Lil Shopping">
- <h1>Lil Shopping</h1>
- <p>ملابس نسائية — الدفع عند الاستلام في جميع الولايات</p>
+ <div class="splashCards">
+  <figure><img src="assets/banner-robe-purple.webp" alt=""><figcaption>روب قطيفة</figcaption></figure>
+  <figure class="main"><img src="assets/banner-bag-beige.webp" alt=""><figcaption>باك الشتاء</figcaption></figure>
+  <figure><img src="assets/banner-robe-burgundy.webp" alt=""><figcaption>تشكيلة جديدة</figcaption></figure>
+ </div>
+ <div class="splashBubbles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
  <button id="splashEnter" type="button">ادخل المتجر</button>
 </div>
 <header id="topbar">
@@ -62,6 +68,6 @@
 <a id="storeFloat" href="#/" aria-label="المتجر"><img src="assets/logo.png" alt=""><span>المتجر</span></a>
 <a id="waFloat" target="_blank" rel="noopener" aria-label="واتساب">واتساب</a>
 <script src="communes.js"></script>
-<script src="app.js?v=73"></script>
+<script src="app.js?v=74"></script>
 </body>
 </html>
