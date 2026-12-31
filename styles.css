@@ -1205,3 +1205,19 @@ main>*{animation:lilFadeUp .5s ease both}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{animation:none!important;
   transition:none!important}}
+
+/* v59: Pinterest-style bottom nav, raised center button */
+@media(max-width:760px){
+ .mobileBottomNav{overflow:visible}
+ .mobileBottomNav a span{transition:transform .2s ease}
+ .mobileBottomNav a:active span{transform:scale(1.25)}
+ .mobileBottomNav a.navCenter{position:relative;color:var(--pink-d)}
+ .mobileBottomNav a.navCenter span{
+  width:56px;height:56px;border-radius:50%;display:grid;
+  place-items:center;font-size:26px;color:#fff;
+  background:linear-gradient(145deg,var(--pink),var(--pink-d));
+  border:4px solid var(--surface);
+  box-shadow:0 10px 22px rgba(0,0,0,.22);
+  margin-top:-30px;animation:lilFloat 3s ease-in-out infinite}
+ .mobileBottomNav a.navCenter:hover{background:transparent}
+}
