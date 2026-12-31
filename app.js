@@ -3513,13 +3513,18 @@ function bindPrintLabel(){
  تثبيت التطبيق (PWA) يجعل اللوحة تفتح كتطبيق ويعمل الإشعار
  وهي في الخلفية، لكن ليس وهي مغلقة نهائياً. */
 let knownOrderIds = null, newOrderTimer = null, deferredInstall = null;
-function beep(){
+function beep(){ /* v77: رنة تنبيه بنغمتين كرسائل المحادثة */
  try { const ctx=new (window.AudioContext||window.webkitAudioContext)();
- const o=ctx.createOscillator(), g=ctx.createGain();
- o.frequency.value=880; o.connect(g); g.connect(ctx.destination);
- g.gain.setValueAtTime(.15, ctx.currentTime);
- g.gain.exponentialRampToValueAtTime(.001, ctx.currentTime+.6);
- o.start(); o.stop(ctx.currentTime+.6); } catch(e){}
+ [1318.5,1760].forEach(function(f,i){
+  const o=ctx.createOscillator(), g=ctx.createGain();
+  const t=ctx.currentTime+i*0.16;
+  o.type="sine"; o.frequency.value=f;
+  o.connect(g); g.connect(ctx.destination);
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(0.18,t+0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+0.45);
+  o.start(t); o.stop(t+0.5); });
+ } catch(e){}
 }
 async function showNewOrderNotification(n, first){
  const title="طلب جديد في Lil Shopping 🌸";
