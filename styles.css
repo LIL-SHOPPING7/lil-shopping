@@ -1090,3 +1090,66 @@ body.adminMode main{max-width:none;margin:0;padding:0;min-height:100dvh}
 .hvCountBar i{display:block;height:100%;background:#f0a13a;border-radius:999px;transition:width .2s linear}
 .hvTile:disabled{opacity:.45;cursor:not-allowed}
 .hvPiece:disabled{opacity:.85}
+
+/* v44 — permanent landing-page design (Khalil template) */
+.lpWrap{max-width:1050px;padding:0 4px 96px}
+.lpPreviewWrap{padding-bottom:8px}
+.lpTopBar{background:#2b211d;color:#fff;text-align:center;padding:10px 15px;
+ border-radius:14px;font-size:.92rem;font-weight:600;margin-bottom:16px}
+.lpTopBar span{color:#c69c46}
+.lpHero{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center;
+ background:var(--surface);border:1px solid var(--line);border-radius:20px;
+ padding:28px;box-shadow:0 10px 30px rgba(43,33,29,.06)}
+.lpImgBox{position:relative;border-radius:16px;overflow:hidden;background:#f3ece6}
+.lpImgBox img{width:100%;height:auto;display:block;object-fit:cover}
+.lpBadge{position:absolute;top:14px;inset-inline-start:14px;z-index:2;
+ background:#8d4325;color:#fff;padding:6px 14px;border-radius:50px;
+ font-size:.85rem;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.15)}
+.lpHeroInfo h1{font-size:2.05rem;font-weight:800;line-height:1.3;margin:0 0 10px}
+.lpSub{color:var(--muted,#6e5e57);font-size:1.05rem;margin:0 0 18px;line-height:1.7}
+.lpPriceBox{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+ background:#fdf8f3;padding:14px 18px;border-radius:12px;
+ border:1px dashed #c69c46;margin-bottom:20px}
+.lpPriceNow{font-size:1.9rem;font-weight:800;color:#8d4325}
+.lpDiscountTag{background:#ffe8e5;color:#c9302c;padding:4px 10px;
+ border-radius:8px;font-size:.85rem;font-weight:700;margin-inline-start:auto}
+.lpFeatures{list-style:none;margin:0 0 24px;padding:0}
+.lpFeatures li{display:flex;align-items:center;gap:10px;margin-bottom:10px;
+ font-weight:600;font-size:.98rem;line-height:1.6}
+.lpFeatures li::before{content:"✔";display:inline-flex;align-items:center;
+ justify-content:center;width:22px;height:22px;flex-shrink:0;border-radius:50%;
+ background:rgba(141,67,37,.12);color:#8d4325;font-size:.8rem}
+.lpCta{display:block;width:100%;text-align:center;background:#8d4325!important;
+ color:#fff!important;padding:16px 24px;border-radius:12px;font-size:1.15rem;
+ font-weight:800;box-shadow:0 8px 20px rgba(141,67,37,.28)}
+.lpCta:hover{background:#6b3018!important}
+.lpSectionTitle{text-align:center;font-size:1.65rem;font-weight:800;margin:45px 0 24px}
+.lpSectionTitle span{color:#8d4325}
+.lpCards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:8px}
+.lpCard{background:var(--surface);padding:22px;border-radius:16px;
+ border:1px solid var(--line);text-align:center;line-height:1.7}
+.lpCardIcon{font-size:2rem;margin-bottom:10px}
+.lpOrderSection{margin:45px auto 0;max-width:720px;border:2px solid #8d4325;
+ border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(141,67,37,.1);
+ display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.lpOrderSection>*{min-width:0}
+.lpOrderHead,.lpOrderSection .sumTitle,.lpOrderSection .summary,
+.lpOrderSection .lpCta,.lpOrderSection .err,.lpOrderSection .lpTrustStrip,
+.lpOrderSection>p,.lpOrderSection .antiBot,.lpOrderSection .giftBox{grid-column:1/-1}
+.lpOrderSection .row{margin:0}
+.lpOrderSection .row:has([name="address"]),
+.lpOrderSection .row:has(.radioRow){grid-column:1/-1}
+.lpOrderHead{text-align:center;margin-bottom:8px}
+.lpOrderHead h2{font-size:1.6rem;color:#8d4325;font-weight:800;margin:0 0 6px}
+.lpOrderHead p{color:var(--muted,#6e5e57);margin:0}
+.lpTrustStrip{display:flex;justify-content:space-around;flex-wrap:wrap;gap:12px;
+ padding-top:16px;border-top:1px solid var(--line);font-size:.88rem;
+ color:var(--muted,#6e5e57);font-weight:600}
+.lpSticky{background:#8d4325!important;color:#fff!important;border-radius:12px;
+ font-weight:800;box-shadow:0 8px 20px rgba(141,67,37,.35)}
+@media(max-width:768px){
+ .lpHero{grid-template-columns:1fr;padding:18px;gap:20px}
+ .lpHeroInfo h1{font-size:1.65rem}
+ .lpCards{grid-template-columns:1fr}
+ .lpOrderSection{grid-template-columns:1fr;padding:22px 16px}
+}

@@ -5945,15 +5945,26 @@ async function viewLanding(slug){
  const unitPrice=chosen&&Number(v.price)>0?Number(v.price):price;
  const hero = (lpGallerySel&&images.includes(lpGallerySel)?lpGallerySel:"")
  || (chosen&&v.image_url) || images[0] || EDITOR.identity.logo;
+ const lpFeatureList=(lp.benefits||[]).filter(b=>
+ !/^(الألوان المتوفرة|المقاسات المتوفرة):/.test(String(b)));
  app.innerHTML = `<div class="lpWrap">
- ${galleryHTML(images,hero,lp.title)}
+ <div class="lpTopBar">🚚 توصيل إلى <span>58 ولاية</span> | 🤝 الدفع نقداً عند الاستلام</div>
+ <section class="lpHero">
+ <div class="lpImgBox"><span class="lpBadge">الدفع عند الاستلام ✨</span>
+ ${galleryHTML(images,hero,lp.title)}</div>
+ <div class="lpHeroInfo">
  <h1>${esc(lp.title)}</h1>
  ${lp.subtitle?`<p class="lpSub">${esc(lp.subtitle)}</p>`:""}
- <div class="price">${fmt(unitPrice)}
- ${lp.old_price && lp.old_price>unitPrice?`<span class="oldPrice">${fmt(lp.old_price)}</span>`:""}</div>
+ <div class="lpPriceBox"><span class="lpPriceNow">${fmt(unitPrice)}</span>
+ ${lp.old_price && lp.old_price>unitPrice?`<span class="oldPrice">${fmt(lp.old_price)}</span>
+ <span class="lpDiscountTag">تخفيض -${Math.round((1-unitPrice/lp.old_price)*100)}%</span>`:""}</div>
+ ${lpFeatureList.length?`<ul class="lpFeatures">${lpFeatureList.slice(0,5).map(b=>`<li>${esc(b)}</li>`).join("")}</ul>`:""}
+ <button type="button" class="btn lpCta" id="lpHeroCta">اطلب الآن — الدفع عند الاستلام 🛍️</button>
  ${trustBadgesHTML()}
- ${(lp.benefits||[]).length?`<div class="infoBox"><h2>لماذا سيعجبك؟</h2>
- <ul class="lpBenefits">${lp.benefits.map(b=>`<li>${esc(b)}</li>`).join("")}</ul></div>`:""}
+ </div></section>
+ ${lpFeatureList.length?`<h2 class="lpSectionTitle">لماذا <span>هذا المنتج</span>؟</h2>
+ <div class="lpCards">${lpFeatureList.slice(0,3).map((b,i)=>`<div class="lpCard">
+ <div class="lpCardIcon">${["✨","🛍️","📦"][i]||"✓"}</div><p>${esc(b)}</p></div>`).join("")}</div>`:""}
  ${variants.length?`${optionSelectorHTML(groups,variants,sel,"data-lpoptgroup")}
  ${chosen?`<p class="pdChosen ok">اخترت: ${esc(variantLabel(v))} — متوفر: ${v.stock} قطعة</p>`
  :`<p class="pdChosen">اختر ${groups.filter(g=>!sel[g.key]).map(g=>esc(g.name)).join(" ثم ")} قبل إتمام الطلب.</p>`}
@@ -5981,7 +5992,9 @@ async function viewLanding(slug){
  <div class="pdTotalLine"><span>المجموع دون التوصيل</span><b>${fmt(unitPrice*qty)}</b></div>
  </div>
  </div>`}
- <form id="lpForm" class="infoBox"><h2>${esc(EDITOR.productLabels.orderNow)} — الدفع عند الاستلام</h2>
+ <form id="lpForm" class="infoBox lpOrderSection"><div class="lpOrderHead">
+ <h2>استمارة الطلب السريع</h2>
+ <p>املأ معلوماتك وسيتم الاتصال بك لتأكيد الطلب قبل الإرسال</p></div>
  ${(variants.length||lpColors.length||lpSizes.length)?"":`<div class="row"><label>اللون والمقاس المطلوب (إن وجد)</label>
  <input name="lpOption" placeholder="مثال: أحمر، مقاس 40"></div>`}
  <div class="row"><label>${esc(EDITOR.checkoutLabels.name)}</label><input name="name" required></div>
@@ -6004,7 +6017,9 @@ async function viewLanding(slug){
  ${inspectLineHTML()}
  ${antiBotHTML()}
  <p class="err" id="lpErr"></p>
- <button class="btn" type="submit" style="width:100%">${esc(EDITOR.checkoutLabels.submit)}</button>
+ <button class="btn lpCta" type="submit" style="width:100%">${esc(EDITOR.checkoutLabels.submit)} ✔</button>
+ <div class="lpTrustStrip"><span>🔒 بياناتك محمية</span><span>📦 الدفع عند الاستلام</span>
+ <span>📞 تأكيد بالهاتف قبل الإرسال</span></div>
  <p style="text-align:center"><a target="_blank" rel="noopener"
  href="https://wa.me/${esc(waNum)}?text=${encodeURIComponent("مرحباً، أود الاستفسار عن: "+lp.title)}">استفسر عبر واتساب</a></p>
  </form>
@@ -6029,8 +6044,11 @@ async function viewLanding(slug){
  if(plus) plus.onclick=()=>{captureLpForm();qty=Math.min(lpMax,qty+1);render();};
  if(qtyIn) qtyIn.onchange=()=>{captureLpForm();
  qty=Math.max(1,Math.min(lpMax,parseInt(qtyIn.value,10)||1));render();};
- document.getElementById("lpStickyBtn").onclick=e=>{e.preventDefault();
+ const scrollToLpForm=e=>{e.preventDefault();
  document.getElementById("lpForm").scrollIntoView({behavior:"smooth"});};
+ document.getElementById("lpStickyBtn").onclick=scrollToLpForm;
+ const heroCta=document.getElementById("lpHeroCta");
+ if(heroCta) heroCta.onclick=scrollToLpForm;
  const f=document.getElementById("lpForm"), err=document.getElementById("lpErr");
  lpAB=initAntiBot(f, lpAB);
  let lpCheckoutFired=false;
@@ -6410,16 +6428,27 @@ function tabLandings(){
 }
 function landingPreviewHTML(lp){
  const imgs=(lp.images||[]).filter(Boolean);
+ const feats=(lp.benefits||[]).filter(b=>
+ !/^(الألوان المتوفرة|المقاسات المتوفرة):/.test(String(b)));
  return `<div class="opCard"><h2>معاينة الصفحة الواجدة</h2>
- <div style="max-width:520px;margin:auto;text-align:center">
- ${imgs.length?`<img src="${esc(imgs[0])}" alt="" style="width:100%;border-radius:14px">`:""}
- ${imgs.length>1?`<div style="display:flex;gap:6px;justify-content:center;margin-top:6px">${imgs.slice(1,5).map(i=>`<img src="${esc(i)}" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:8px">`).join("")}</div>`:""}
- <h2 style="margin:12px 0 4px">${esc(lp.title||"")}</h2>
- ${lp.subtitle?`<p>${esc(lp.subtitle)}</p>`:""}
- <div class="price">${lp.price?fmt(lp.price):"السعر يُحدد قبل النشر"}${lp.old_price&&lp.old_price>lp.price?` <span class="oldPrice">${fmt(lp.old_price)}</span>`:""}</div>
- ${(lp.benefits||[]).length?`<ul style="text-align:right">${lp.benefits.map(b=>`<li>${esc(b)}</li>`).join("")}</ul>`:""}
- <button class="btn" type="button" style="width:100%">اطلب الآن — الدفع عند الاستلام</button>
- <p><small>هذه معاينة فقط. عدّل في الأسفل، فعّل «منشورة» ثم احفظ ليظهر الرابط للعملاء.</small></p>
+ <div class="lpWrap lpPreviewWrap">
+ <div class="lpTopBar">🚚 توصيل إلى <span>58 ولاية</span> | 🤝 الدفع نقداً عند الاستلام</div>
+ <section class="lpHero">
+ <div class="lpImgBox"><span class="lpBadge">الدفع عند الاستلام ✨</span>
+ ${imgs.length?`<img src="${esc(imgs[0])}" alt="" style="width:100%;display:block">`:""}</div>
+ <div class="lpHeroInfo">
+ <h1>${esc(lp.title||"")}</h1>
+ ${lp.subtitle?`<p class="lpSub">${esc(lp.subtitle)}</p>`:""}
+ <div class="lpPriceBox"><span class="lpPriceNow">${lp.price?fmt(lp.price):"السعر يُحدد قبل النشر"}</span>
+ ${lp.old_price&&lp.old_price>lp.price?`<span class="oldPrice">${fmt(lp.old_price)}</span>
+ <span class="lpDiscountTag">تخفيض -${Math.round((1-lp.price/lp.old_price)*100)}%</span>`:""}</div>
+ ${feats.length?`<ul class="lpFeatures">${feats.slice(0,5).map(b=>`<li>${esc(b)}</li>`).join("")}</ul>`:""}
+ <button class="btn lpCta" type="button">اطلب الآن — الدفع عند الاستلام 🛍️</button>
+ </div></section>
+ ${feats.length?`<h2 class="lpSectionTitle">لماذا <span>هذا المنتج</span>؟</h2>
+ <div class="lpCards">${feats.slice(0,3).map((b,i)=>`<div class="lpCard">
+ <div class="lpCardIcon">${["✨","🛍️","📦"][i]||"✓"}</div><p>${esc(b)}</p></div>`).join("")}</div>`:""}
+ <p style="text-align:center"><small>هذه معاينة فقط. عدّل في الأسفل، فعّل «منشورة» ثم احفظ ليظهر الرابط للعملاء.</small></p>
  </div></div>`;
 }
 function landingEditor(){
