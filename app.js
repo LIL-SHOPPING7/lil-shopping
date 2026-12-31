@@ -24,14 +24,14 @@ const PUBLIC_SETTING_KEYS = ["whatsapp","store_name","meta_pixel_id","tiktok_pix
  "popup_enabled","popup_title","popup_text","popup_code",
  "seo_title","seo_description","inspect_before_pay","preparation_time","store_editor",
  "payment_methods","currencies","seo_redirects","delivery_companies","flash_sale_end",
- "collections_v31","bundles_v31","lead_form_v31","track_scan_enabled"];
+ "collections_v31","bundles_v31","lead_form_v31","track_scan_enabled","track_upload_enabled"];
 let TURNSTILE_SITE_KEY = "";
 /* v13: إعدادات متجر عامة (توصيل مجاني/وزن/حقول طلب/نافذة عرض/SEO) */
 const STORE_CFG={freeThreshold:0,weightFeePerKg:0,checkoutFields:[],
  popupEnabled:false,popupTitle:"",popupText:"",popupCode:"",
  seoTitle:"",seoDescription:"",inspectBeforePay:false,announcement:"",preparationTime:"",
  paymentMethods:null,currencies:[],seoRedirects:[],deliveryCompanies:[],flashSaleEnd:"",
- collections:[],bundles:[],leadForm:null,trackScan:true};
+ collections:[],bundles:[],leadForm:null,trackScan:true,trackUpload:true};
 /* ===== محرر المتجر (v17): كل واجهة العميل من settings.store_editor =====
  JSON واحد عام (دون أسرار) يعدّله المالك من اللوحة ← محرر المتجر،
  وينعكس في الرئيسية/المنتج/الهبوط/إتمام الطلب/التذييل. المفاتيح القديمة
@@ -703,6 +703,7 @@ async function loadData(){
  if(r.key==="bundles_v31"){try{STORE_CFG.bundles=JSON.parse(r.value||"[]");}catch(e){}}
  if(r.key==="lead_form_v31"){try{STORE_CFG.leadForm=JSON.parse(r.value||"null");}catch(e){}}
  if(r.key==="track_scan_enabled")STORE_CFG.trackScan=!["0","false","off","no"].includes(String(r.value).toLowerCase());
+ if(r.key==="track_upload_enabled")STORE_CFG.trackUpload=!["0","false","off","no"].includes(String(r.value).toLowerCase());
  if(r.key==="store_name" && r.value){ const b=document.querySelector(".brand span");
  if(b) b.textContent=r.value; document.title=r.value+" — الدفع عند الاستلام"; } });
  applyStoreEditor(editorFromSettingsMap(settingsMap));
@@ -2391,12 +2392,12 @@ function makeOrderRef(){
 /* كتلة رمز التتبع: QR + الرقم مكتوباً (لمن لا يمسح) */
 function trackQrHTML(code){
  if(!code)return "";
- if(!STORE_CFG.trackScan)
+ if(!STORE_CFG.trackScan&&!STORE_CFG.trackUpload)
   return `<div class="trackQr"><div class="trackingText" dir="ltr">${esc(code)}</div>
   <small>احتفظ بهذا الرقم لتتبع طلبك من صفحة «تتبع طلبك» مع رقم هاتفك.</small></div>`;
  return `<div class="trackQr">${qrSVG(trackUrlFor(code),150)}
  <div class="trackingText" dir="ltr">${esc(code)}</div>
- <small>امسح الرمز لاحقاً من صفحة «تتبع طلبك» (أو بكاميرا الهاتف)،
+ <small>من صفحة «تتبع طلبك» لاحقاً: ${STORE_CFG.trackScan?"امسح الرمز بالكاميرا":""}${STORE_CFG.trackScan&&STORE_CFG.trackUpload?" أو ":""}${STORE_CFG.trackUpload?"ارفع صورة فيها الرمز":""}،
  أو اكتب الرقم يدوياً مع رقم هاتفك لمعرفة أين وصل طلبك.</small></div>`;
 }
 function scannedCode(text){
@@ -2422,14 +2423,181 @@ function loadZxing(){
  });
  return zxingLoading;
 }
+
+/* ===== v33: رفع صورة فيها كود التتبع (اختياري) =====
+ تُقرأ الصورة محلياً في جهاز العميل فقط ولا تُرفع إلى المتجر أو أي خادم.
+ المسارات: BarcodeDetector المدمج ثم ZXing عند الحاجة، مع نسخ محسّنة
+ (تباين/تدوير/عكس) لصور الملصقات ولقطات الشاشة غير الواضحة. */
+const TRACK_IMAGE_MAX_BYTES=12*1024*1024;
+function trackImageError(file){
+ if(!file)return "اختر صورة فيها رمز QR أو كود التتبع.";
+ if(file.type&&!String(file.type).startsWith("image/"))
+  return "هذا الملف ليس صورة — اختر صورة فيها رمز QR أو كود التتبع، أو اكتب الرقم يدوياً.";
+ if(file.size>TRACK_IMAGE_MAX_BYTES)
+  return "الصورة كبيرة جداً — اختر صورة أصغر من 12 ميغابايت، أو اكتب رقم التتبع يدوياً.";
+ return "";
+}
+async function loadTrackImageSource(file){
+ if(window.createImageBitmap){
+  try{const bmp=await createImageBitmap(file,{imageOrientation:"from-image"});
+   return {source:bmp,width:bmp.width,height:bmp.height,close:()=>{try{bmp.close();}catch(e){}}};}
+  catch(e){}
+  try{const bmp=await createImageBitmap(file);
+   return {source:bmp,width:bmp.width,height:bmp.height,close:()=>{try{bmp.close();}catch(e){}}};}
+  catch(e){}
+ }
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url;});
+  return {source:img,width:img.naturalWidth,height:img.naturalHeight,
+   close:()=>URL.revokeObjectURL(url)};
+ }catch(e){URL.revokeObjectURL(url);throw e;}
+}
+function trackImageCanvas(loaded,mode){
+ const rotate=mode==="rotate";
+ const maxDim=Math.max(loaded.width,loaded.height)||1;
+ const scale=Math.min(2400/maxDim,maxDim<900?2:1);
+ const w=Math.max(1,Math.round(loaded.width*scale)),
+       h=Math.max(1,Math.round(loaded.height*scale));
+ const canvas=document.createElement("canvas");
+ canvas.width=rotate?h:w; canvas.height=rotate?w:h;
+ const ctx=canvas.getContext("2d",{willReadFrequently:true});
+ ctx.fillStyle="#fff"; ctx.fillRect(0,0,canvas.width,canvas.height);
+ if(rotate){ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(Math.PI/2);
+  ctx.drawImage(loaded.source,-w/2,-h/2,w,h);}
+ else ctx.drawImage(loaded.source,0,0,w,h);
+ if(mode==="enhanced"||mode==="inverted"){
+  try{
+   const data=ctx.getImageData(0,0,canvas.width,canvas.height),px=data.data;
+   for(let i=0;i<px.length;i+=4){
+    let v=.299*px[i]+.587*px[i+1]+.114*px[i+2];
+    v=Math.max(0,Math.min(255,(v-128)*1.7+128));
+    if(mode==="inverted")v=255-v;
+    px[i]=px[i+1]=px[i+2]=v; px[i+3]=255;
+   }
+   ctx.putImageData(data,0,0);
+  }catch(e){}
+ }
+ return canvas;
+}
+async function decodeTrackCanvasNative(canvas){
+ if(!("BarcodeDetector" in window))return "";
+ try{
+  let formats=["qr_code","code_128","code_39","ean_13","ean_8","upc_a","upc_e","itf","codabar"];
+  if(window.BarcodeDetector.getSupportedFormats){
+   const sup=await window.BarcodeDetector.getSupportedFormats();
+   formats=formats.filter(f=>sup.includes(f));
+  }
+  if(!formats.length)return "";
+  const found=await new window.BarcodeDetector({formats}).detect(canvas);
+  return found&&found.length?String(found[0].rawValue||""):"";
+ }catch(e){return "";}
+}
+async function decodeTrackCanvasZxing(canvas){
+ if(!(await loadZxing()))return "";
+ try{
+  const reader=new window.ZXingBrowser.BrowserMultiFormatReader();
+  let result=null;
+  if(typeof reader.decodeFromCanvas==="function")result=reader.decodeFromCanvas(canvas);
+  else result=await reader.decodeFromImageUrl(canvas.toDataURL("image/png"));
+  return result?String(result.getText()||""):"";
+ }catch(e){return "";}
+}
+async function decodeTrackImageFile(file){
+ const invalid=trackImageError(file);
+ if(invalid)throw new Error(invalid);
+ let loaded=null;
+ try{loaded=await loadTrackImageSource(file);}
+ catch(e){throw new Error("تعذّرت قراءة هذه الصورة — جرّب صورة أخرى، أو اكتب رقم التتبع يدوياً.");}
+ try{
+  const modes=["original","enhanced","rotate","inverted"];
+  const canvases=modes.map(mode=>trackImageCanvas(loaded,mode));
+  for(const canvas of canvases){
+   const text=await decodeTrackCanvasNative(canvas);
+   if(text)return scannedCode(text);
+  }
+  for(const canvas of canvases){
+   const text=await decodeTrackCanvasZxing(canvas);
+   if(text)return scannedCode(text);
+  }
+  return "";
+ }finally{loaded.close();}
+}
+function bindTrackImageUpload(form){
+ const box=document.getElementById("trackUploadBox"),
+ input=document.getElementById("trackImageInput"),
+ preview=document.getElementById("trackUploadPreview"),
+ previewImg=document.getElementById("trackUploadImg"),
+ status=document.getElementById("trackUploadStatus"),
+ removeBtn=document.getElementById("trackUploadRemove");
+ if(!box||!input)return;
+ let previewUrl="",run=0;
+ const clearPreview=()=>{
+  run++;
+  if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl="";}
+  previewImg.removeAttribute("src");preview.hidden=true;
+  input.value="";status.textContent="";status.className="";
+ };
+ const handleFile=async file=>{
+  const myRun=++run;
+  const invalid=trackImageError(file);
+  if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl="";}
+  if(invalid){preview.hidden=true;status.textContent=invalid;status.className="err";input.value="";return;}
+  previewUrl=URL.createObjectURL(file);
+  previewImg.src=previewUrl;preview.hidden=false;
+  status.textContent="جاري قراءة الكود من الصورة…";status.className="";
+  input.disabled=true;
+  try{
+   const code=await decodeTrackImageFile(file);
+   if(myRun!==run)return;
+   if(!code){
+    status.textContent="لم نجد رمزاً واضحاً في هذه الصورة — جرّب صورة أقرب وأوضح للرمز كاملاً، أو امسحه بالكاميرا، أو اكتب رقم التتبع يدوياً.";
+    status.className="err";return;
+   }
+   form.querySelector('[name="code"]').value=code;
+   status.textContent="تمت قراءة الكود من الصورة ✓";status.className="ok";
+   const phone=form.querySelector('[name="phone"]');
+   if(phone.value.trim())form.requestSubmit();
+   else phone.focus();
+  }catch(e){
+   if(myRun!==run)return;
+   status.textContent=(e&&e.message)||"تعذّرت قراءة الصورة — اكتب رقم التتبع يدوياً.";
+   status.className="err";
+  }finally{
+   if(myRun===run)input.disabled=false;
+   input.value="";
+  }
+ };
+ input.onchange=()=>{if(input.files&&input.files[0])handleFile(input.files[0]);};
+ removeBtn.onclick=clearPreview;
+ ["dragenter","dragover"].forEach(ev=>box.addEventListener(ev,e=>{
+  e.preventDefault();box.classList.add("dragOver");}));
+ ["dragleave","drop"].forEach(ev=>box.addEventListener(ev,e=>{
+  e.preventDefault();box.classList.remove("dragOver");}));
+ box.addEventListener("drop",e=>{
+  const file=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+  if(file)handleFile(file);});
+ const onPaste=e=>{
+  const file=[...((e.clipboardData&&e.clipboardData.files)||[])]
+   .find(f=>String(f.type).startsWith("image/"));
+  if(file){e.preventDefault();handleFile(file);}
+ };
+ document.addEventListener("paste",onPaste);
+ window.addEventListener("hashchange",()=>{
+  document.removeEventListener("paste",onPaste);clearPreview();
+ },{once:true});
+}
 /* ===== تتبع العميل لطلبه (#/track) ===== */
 function viewTrack(){
  const params=new URLSearchParams((location.hash.split("?")[1]||""));
  let savedPhone="";
  try{savedPhone=(JSON.parse(localStorage.getItem("lil_customer")||"null")||{}).phone||"";}catch(e){}
- const scanOn=STORE_CFG.trackScan;
+ const scanOn=STORE_CFG.trackScan, uploadOn=STORE_CFG.trackUpload;
+ const codeOptions=[scanOn?"مسح رمز QR أو الكود بالكاميرا":null,
+  uploadOn?"رفع صورة فيها الرمز":null].filter(Boolean).join(" أو ");
  app.innerHTML = `<h1>تتبع طلبك</h1>
- <p>اكتب رقم الهاتف الذي طلبت به ورقم التتبع (أو رقم الطلب) لتعرف أين وصل طلبك دون الحاجة إلى الاتصال بنا.${scanOn?" يمكنك أيضاً مسح رمز QR أو الكود بالكاميرا بدل كتابته.":""}</p>
+ <p>اكتب رقم الهاتف الذي طلبت به ورقم التتبع (أو رقم الطلب) لتعرف أين وصل طلبك دون الحاجة إلى الاتصال بنا.${codeOptions?` يمكنك أيضاً ${codeOptions} بدل كتابته.`:""}</p>
  <form id="trackForm">
  <div class="row"><label>${esc(EDITOR.checkoutLabels.phone)}</label>
  <input name="phone" required inputmode="tel" placeholder="مثال: 0550 12 34 56" dir="ltr" style="text-align:left" value="${esc(params.get("phone")||savedPhone)}"></div>
@@ -2441,6 +2609,17 @@ function viewTrack(){
  <p id="scanStatus">وجّه الكاميرا نحو رمز QR أو الكود على الملصق…</p>
  <button class="btn small danger" type="button" id="scanStop">إيقاف الكاميرا</button>
  </div></div>`:""}
+ ${uploadOn?`<div class="row" id="trackUploadBox">
+ <label class="btn ghost trackUploadBtn" for="trackImageInput" style="width:100%">🖼 رفع صورة فيها الكود (اختياري)</label>
+ <input id="trackImageInput" type="file" accept="image/*" hidden>
+ <div id="trackUploadPreview" hidden>
+ <img id="trackUploadImg" alt="معاينة الصورة المختارة">
+ <button class="btn small danger" type="button" id="trackUploadRemove">إزالة الصورة</button>
+ </div>
+ <p id="trackUploadStatus" aria-live="polite"></p>
+ <small>اختر صورة أو لقطة شاشة يظهر فيها رمز QR أو كود التتبع كاملاً،
+ أو اسحب الصورة إلى هنا أو الصقها. تُقرأ الصورة في جهازك فقط ولا تُرفع إلى المتجر.</small>
+ </div>`:""}
  <p class="err" id="trackErr"></p>
  <button class="btn" type="submit" style="width:100%">عرض حالة طلبي</button>
  </form>
@@ -2448,6 +2627,7 @@ function viewTrack(){
  <p><a href="#/">عد إلى المتجر</a></p>`;
  const form=document.getElementById("trackForm");
  if(scanOn)bindTrackScanner(form);
+ if(uploadOn)bindTrackImageUpload(form);
  form.onsubmit=async e=>{
  e.preventDefault();
  const err=document.getElementById("trackErr"), box=document.getElementById("trackResult");
@@ -6565,8 +6745,14 @@ function tabCheckoutSettings(){
  <label class="checkRow"><input type="checkbox" id="csTrackScan"
  ${!["0","false","off","no"].includes(String(A.settings.track_scan_enabled??"1").toLowerCase())?"checked":""}>
  <span class="checkText"><b>مسح الكود بالكاميرا في صفحة التتبع</b>
- <small>اختياري للعميل دائماً: يمسح رمز QR أو الكود بدل كتابة رقم التتبع أو رقم الطلب،
- ويظهر رمز QR في تأكيد الطلب والملصق والفاتورة. إيقافه يخفي المسح والرمز وتبقى الكتابة اليدوية.</small></span></label></div>
+ <small>اختياري للعميل دائماً: يمسح رمز QR أو الكود بدل كتابة رقم التتبع أو رقم الطلب.
+ إيقافه يخفي زر الكاميرا وتبقى الكتابة اليدوية ورفع الصورة إن كان مفعّلاً.</small></span></label>
+ <label class="checkRow"><input type="checkbox" id="csTrackUpload"
+ ${!["0","false","off","no"].includes(String(A.settings.track_upload_enabled??"1").toLowerCase())?"checked":""}>
+ <span class="checkText"><b>رفع صورة فيها الكود في صفحة التتبع</b>
+ <small>يختار العميل صورة أو لقطة شاشة فيها رمز QR أو كود التتبع، فتُقرأ في جهازه فقط
+ ولا تُرفع إلى المتجر. إيقافه يخفي زر رفع الصورة وتبقى الكتابة اليدوية والكاميرا إن كانت مفعّلة.
+ يظهر رمز QR في تأكيد الطلب والملصق والفاتورة ما دام أحد الخيارين مفعّلاً.</small></span></label></div>
  <div class="opCard"><h2>حقول مخصصة في استمارة الطلب</h2>
  <p>تظهر في إتمام الطلب وصفحات الهبوط وتُحفظ مع الطلب (مثال: وقت الاتصال المفضل، ملاحظة الهدية).</p>
  <div id="csFields">${fields.map((f,i)=>`<div class="toolbar" data-csfield="${i}">
@@ -6621,16 +6807,17 @@ function tabCheckoutSettings(){
  {key:"inspect_before_pay",value:document.getElementById("csInspect").checked?"1":"0"},
  {key:"preparation_time",value:document.getElementById("csPrep").value.trim().slice(0,60)},
  {key:"flash_sale_end",value:document.getElementById("csFlashEnd").value?new Date(document.getElementById("csFlashEnd").value).toISOString():""},
- {key:"track_scan_enabled",value:document.getElementById("csTrackScan").checked?"1":"0"}];
+ {key:"track_scan_enabled",value:document.getElementById("csTrackScan").checked?"1":"0"},
+ {key:"track_upload_enabled",value:document.getElementById("csTrackUpload").checked?"1":"0"}];
  const {error}=await sb.from("settings").upsert(rows);
  const msg=document.getElementById("csMsg");
- if(error){msg.textContent="لم يُحفظ — شغّل supabase-schema-v32.sql أولاً";msg.className="err";return;}
+ if(error){msg.textContent="لم يُحفظ — شغّل supabase-schema-v33.sql أولاً";msg.className="err";return;}
  rows.forEach(r=>A.settings[r.key]=r.value);
  STORE_CFG.freeThreshold=Number(rows[0].value);STORE_CFG.weightFeePerKg=Number(rows[1].value);
  STORE_CFG.checkoutFields=parseCheckoutFields(rows[2].value);
  STORE_CFG.inspectBeforePay=rows[7].value==="1";
  STORE_CFG.preparationTime=rows[8].value; EDITOR.preparationTime=rows[8].value; updateAnnouncementBar();
- STORE_CFG.trackScan=rows[10].value==="1";
+ STORE_CFG.trackScan=rows[10].value==="1";STORE_CFG.trackUpload=rows[11].value==="1";
  msg.textContent="تم الحفظ إعدادات الطلب ✓";msg.className="ok"; };
 }
 function tabNotifications(){
