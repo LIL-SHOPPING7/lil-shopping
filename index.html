@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preload" as="image" href="assets/banner-robe-purple.webp" fetchpriority="high">
-<link rel="stylesheet" href="styles.css?v=71">
+<link rel="stylesheet" href="styles.css?v=72">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 </head>
@@ -41,7 +41,7 @@
  if(!sp)return;
  if(sessionStorage.getItem("lil_splash")==="1"||
     location.hash.indexOf("#/admin")===0){sp.remove();return;}
- document.getElementById("splashEnter").onclick=function(){
+ var enter=function(){
   try{
    var ctx=new (window.AudioContext||window.webkitAudioContext)();
    [523.25,659.25,783.99,1046.5].forEach(function(f,i){
@@ -57,6 +57,9 @@
   sp.classList.add("splashOut");
   setTimeout(function(){sp.remove();},650);
  };
+ document.getElementById("splashEnter").addEventListener("click",enter);
+ sp.addEventListener("click",enter);
+ setTimeout(enter,7000);
 })();
 </script>
 <header id="topbar">
@@ -86,6 +89,6 @@
 <a id="storeFloat" href="#/" aria-label="المتجر"><img src="assets/logo.png" alt=""><span>المتجر</span></a>
 <a id="waFloat" target="_blank" rel="noopener" aria-label="واتساب">واتساب</a>
 <script src="communes.js"></script>
-<script src="app.js?v=71"></script>
+<script src="app.js?v=72"></script>
 </body>
 </html>

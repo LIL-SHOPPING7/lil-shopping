@@ -1379,3 +1379,7 @@ body::after{inset-inline-end:-12vw;top:48vh;
  color:#c2185b;font-weight:900;font-size:18px;padding:15px 42px;
  border-radius:999px;box-shadow:0 14px 34px rgba(0,0,0,.3);
  animation:lilPulse 1.8s ease-in-out infinite}
+
+/* v72: splash enter fix */
+#lilSplash{pointer-events:auto;cursor:pointer}
+#splashEnter{position:relative;z-index:2;pointer-events:auto}
