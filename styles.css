@@ -847,3 +847,32 @@ tbody tr:hover td{background:var(--blush)}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 }
+
+/* ===== v27: واجهة رئيسية مركّزة بلا بطاقة شعار كبيرة =====
+   الشعار في الواجهة، الشارة تحته مباشرة، الاسم، ثم نص تعريفي
+   واضح واحترافي تحت الاسم. بلا بطاقة صورة كبيرة بجانب النص. */
+.hero.heroCentered{grid-template-columns:1fr;text-align:center;
+ padding:clamp(26px,5vw,54px) clamp(18px,5vw,56px)}
+.hero.heroCentered .heroCopy{display:flex;flex-direction:column;align-items:center;
+ max-width:760px;margin-inline:auto}
+.hero.heroCentered .heroLogo{width:clamp(150px,24vw,230px);max-height:165px;
+ margin:0 auto 10px}
+.hero.heroCentered .heroKicker{margin:0 auto 6px;padding:7px 16px;
+ box-shadow:var(--shadow-sm)}
+.hero.heroCentered h1{margin:12px 0 8px;white-space:nowrap;
+ font-size:clamp(36px,7vw,68px)}
+.hero.heroCentered .heroSubtitle{margin:0 auto 20px;max-width:640px;
+ font-size:clamp(17px,2.6vw,22px);font-weight:650;line-height:1.7;
+ color:color-mix(in srgb,var(--ink) 78%,var(--muted));text-wrap:balance}
+.hero.heroCentered .heroBtn{margin-top:2px}
+.hero.heroCentered .bannerCarousel,.hero.heroCentered .heroBadges{width:100%}
+.hero.heroCentered .heroBadges{justify-content:center}
+.sePrevHero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+.sePrevHeroLogo{width:min(180px,55%);max-height:130px;object-fit:contain}
+.sePrevHero .heroSubtitle{font-weight:650;line-height:1.65;margin:0}
+@media(max-width:760px){
+ .hero.heroCentered{padding:26px 16px;border-radius:26px}
+ .hero.heroCentered .heroLogo{width:min(215px,62vw)}
+ .hero.heroCentered h1{font-size:clamp(34px,10vw,44px)}
+ .hero.heroCentered .heroSubtitle{font-size:17px}
+}

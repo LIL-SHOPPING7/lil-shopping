@@ -1122,13 +1122,12 @@ function viewHome(){
  :`<button type="button" class="btn heroBtn" data-scroll-section="${esc(
  EDITOR.hero.buttonLink.replace(/^#\/?/,"")||"featured")}">${esc(EDITOR.hero.buttonText)}</button>`):"";
  const sectionHTML={
- hero:`<section class="hero" id="section-hero"><div class="heroCopy">
+ hero:`<section class="hero heroCentered" id="section-hero"><div class="heroCopy">
  <img class="heroLogo" src="${esc(EDITOR.identity.logo)}" alt="${esc(EDITOR.identity.name)}">
  <span class="heroKicker">الدفع عند الاستلام · التوصيل إلى جميع الولايات</span>
  <h1>${esc(EDITOR.hero.title||EDITOR.identity.name)}</h1>
- ${EDITOR.hero.subtitle?`<p>${esc(EDITOR.hero.subtitle)}</p>`:""}
+ ${EDITOR.hero.subtitle?`<p class="heroSubtitle">${esc(EDITOR.hero.subtitle)}</p>`:""}
  ${heroBtn}</div>
- ${EDITOR.hero.image?`<div class="heroMedia"><img src="${esc(EDITOR.hero.image)}" alt="${esc(EDITOR.identity.name)}"></div>`:""}
  <div class="bannerCarousel" aria-label="عروض المتجر">${products.filter(inStock).slice(0,5).map(prod=>
  `<a class="bannerSlide" href="#/product/${prod.id}"><img src="${esc((prod.variants[0]||{}).image_url||EDITOR.identity.logo)}" alt="">
  <span><b>${esc(prod.name)}</b><small>${fmt(prod.price)} · الدفع عند الاستلام</small></span></a>`).join("")}</div>
@@ -4126,8 +4125,9 @@ function storeEditorPreviewHTML(cfg){
  const sample=(A&&A.prods?A.prods:products).slice(0,3);
  const cats=["الكل",...new Set((A&&A.prods?A.prods:products).map(p=>p.category||"أخرى"))];
  const sectionSample={
- hero:`<div class="sePrevHero">${c.hero.image?`<img src="${esc(c.hero.image)}" alt="">`:""}
- <h3>${esc(c.hero.title||c.identity.name)}</h3><p>${esc(c.hero.subtitle)}</p>
+ hero:`<div class="sePrevHero"><img class="sePrevHeroLogo" src="${esc(c.identity.logo)}" alt="">
+ <span class="heroKicker">الدفع عند الاستلام · التوصيل إلى جميع الولايات</span>
+ <h3>${esc(c.hero.title||c.identity.name)}</h3><p class="heroSubtitle">${esc(c.hero.subtitle)}</p>
  ${c.hero.buttonText?`<span class="sePrevBtn">${esc(c.hero.buttonText)}</span>`:""}
  <div>${c.hero.badges.map(b=>`<span class="badge">${esc(b)}</span>`).join("")}</div></div>`,
  categories:`<div class="chips">${cats.map(x=>`<span class="chip">${esc(x)}</span>`).join("")}</div>`,
@@ -4234,7 +4234,6 @@ function tabStoreEditor(draftIn){
  ${seField("نص الإعلان","announcement.text",cfg.announcement.text,{textarea:true,rows:2})}
  ${seField("عنوان الواجهة","hero.title",cfg.hero.title)}
  ${seField("النص تحت العنوان","hero.subtitle",cfg.hero.subtitle,{textarea:true,rows:2})}
- ${seImageField("صورة الواجهة","hero.image",cfg.hero.image)}
  <div class="seGrid2">
  ${seField("نص زر الواجهة","hero.buttonText",cfg.hero.buttonText)}
  ${seField("رابط زر الواجهة","hero.buttonLink",cfg.hero.buttonLink,
