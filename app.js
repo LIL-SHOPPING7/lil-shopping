@@ -3171,9 +3171,11 @@ async function loadAdmin(){
  const autoValidateDhd = ["true","1","on","yes"].includes((settingsMap.auto_validate_dhd||"").trim().toLowerCase());
  const aiKeySaved = !!(settingsMap.ai_api_key||"").trim();
  delete settingsMap.ai_api_key;
+ const aiProvider = (settingsMap.ai_provider||"").trim() || (aiKeySaved ? "openai" : "gemini");
+ const aiModel = (settingsMap.ai_model||"").trim() || (aiProvider==="gemini" ? "gemini-3.8-flash" : "gpt-4o-mini");
  const waApiTokenSaved = !!(settingsMap.wa_api_token||"").trim();
  delete settingsMap.wa_api_token;
- A = {orders, prods, vars, expenses, blacklist, notes, events, landings, reviews:reviews||[], discounts:discounts||[], pages:pages||[], incomplete:incomplete||[], activity:activity||[], newsletter:newsletter||[], callLog:callLog||[], teamMembers:teamMembers||[], giftCards:giftCards||[], invLocations:invLocations||[], stockTransfers:stockTransfers||[], leads:leads||[], dhdTokenSaved, aiKeySaved, waApiTokenSaved, autoValidateDhd,
+ A = {orders, prods, vars, expenses, blacklist, notes, events, landings, reviews:reviews||[], discounts:discounts||[], pages:pages||[], incomplete:incomplete||[], activity:activity||[], newsletter:newsletter||[], callLog:callLog||[], teamMembers:teamMembers||[], giftCards:giftCards||[], invLocations:invLocations||[], stockTransfers:stockTransfers||[], leads:leads||[], dhdTokenSaved, aiKeySaved, aiProvider, aiModel, waApiTokenSaved, autoValidateDhd,
  costs:Object.fromEntries(costs.map(c=>[c.product_id,c.cost])),
  settings:settingsMap,
  v2: settings.length>0 || costs.length>0};
@@ -5579,6 +5581,59 @@ function tabTeam(){
  app.querySelectorAll("[data-teamdel]").forEach(b=>b.onclick=async()=>{
  await sb.from("team_members").delete().eq("id",b.dataset.teamdel);await loadAdmin();tabTeam();});
 }
+/* بطاقة مفتاح الذكاء الاصطناعي لصفحات الهبوط: Gemini أو OpenAI، يضعه صاحب المتجر بنفسه */
+function aiKeyCard(){
+ const provider = A.aiProvider || "gemini";
+ const model = A.aiModel || (provider==="gemini" ? "gemini-3.8-flash" : "gpt-4o-mini");
+ return `<div class="summary"><h3>مفتاح الذكاء الاصطناعي لصفحات الهبوط</h3>
+ <p>اختر الخدمة، ثم الصق المفتاح هنا واضغط الحفظ. بعد ذلك اذهب إلى «صفحات الهبوط»،
+ اختر المنتج والصورة، واضغط «ولّد صفحة الهبوط». دون مفتاح، التوليد يكون بقالب ذكي من بيانات المنتج ودون تكلفة.</p>
+ <div class="row"><label>خدمة الذكاء الاصطناعي</label>
+ <select id="setAiProvider">
+ <option value="gemini"${provider==="gemini"?" selected":""}>Gemini — Google AI Studio</option>
+ <option value="openai"${provider==="openai"?" selected":""}>OpenAI</option>
+ </select></div>
+ <div class="row"><label>النموذج</label>
+ <input id="setAiModel" value="${esc(model)}" dir="ltr" autocomplete="off"></div>
+ <div class="row"><label>مفتاح API</label>
+ <input id="setAiKey" type="password" dir="ltr" autocomplete="off"
+ placeholder="${A.aiKeySaved?"•••••••• (محفوظ — اكتب مفتاحاً جديداً للتبديل)":"الصق المفتاح هنا"}"></div>
+ <p class="${A.aiKeySaved?"ok":""}">${A.aiKeySaved?"المفتاح محفوظ ✓ — التوليد بالذكاء الاصطناعي مفعّل":"لا يوجد مفتاح محفوظ بعد — التوليد بالقالب الذكي"}</p>
+ <button class="btn" id="saveAiKey">حفظ مفتاح الذكاء الاصطناعي</button>
+ ${A.aiKeySaved?`<button class="btn small danger" id="clearAiKey">مسح المفتاح</button>`:""}
+ <p>المفتاح يُحفظ في قاعدة بياناتك ولا يظهر للعملاء. لا ترسله في المحادثة.
+ مفتاح Gemini يُنشأ من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.</p></div>`;
+}
+function bindAiKeyForm(rerender){
+ const providerEl=document.getElementById("setAiProvider");
+ const modelEl=document.getElementById("setAiModel");
+ if(providerEl&&modelEl) providerEl.onchange=()=>{
+  const defaults={gemini:"gemini-3.8-flash",openai:"gpt-4o-mini"};
+  if(!modelEl.value.trim()||Object.values(defaults).includes(modelEl.value.trim()))
+   modelEl.value=defaults[providerEl.value]||defaults.gemini;
+ };
+ const save=document.getElementById("saveAiKey");
+ if(save) save.onclick=async()=>{
+  const input=document.getElementById("setAiKey"), value=input.value.trim();
+  const provider=providerEl?providerEl.value:"gemini";
+  const model=(modelEl?modelEl.value.trim():"")||(provider==="gemini"?"gemini-3.8-flash":"gpt-4o-mini");
+  if(!value&&!A.aiKeySaved){alert("الصق مفتاح API أولاً");return;}
+  const rows=[{key:"ai_provider",value:provider},{key:"ai_model",value:model}];
+  if(value) rows.push({key:"ai_api_key",value});
+  const {error}=await sb.from("settings").upsert(rows);
+  input.value="";
+  if(error){alert("لم يُحفظ المفتاح: "+error.message);return;}
+  A.aiKeySaved=true; A.aiProvider=provider; A.aiModel=model;
+  A.settings.ai_provider=provider; A.settings.ai_model=model;
+  alert("تم حفظ مفتاح الذكاء الاصطناعي ✓\nالآن اذهب إلى صفحات الهبوط وولّد صفحة من صورة المنتج.");
+  rerender(); };
+ const clear=document.getElementById("clearAiKey");
+ if(clear) clear.onclick=async()=>{
+  if(!confirm("هل تحذف مفتاح الذكاء الاصطناعي؟ يعود التوليد إلى القالب الذكي."))return;
+  const {error}=await sb.from("settings").delete().eq("key","ai_api_key");
+  if(error){alert("لم يُحذف المفتاح: "+error.message);return;}
+  A.aiKeySaved=false; rerender(); };
+}
 function tabShipping(){
  const shipped=A.orders.filter(x=>x.tracking).length;
  adminShell("shipping", `<h1 class="adminH">التوصيل والشحن</h1>
@@ -5589,16 +5644,7 @@ function tabShipping(){
  <div class="stat"><b>${fmt(RETURN_FEE)}</b>رسم الإرجاع للطرد</div></div>
  ${dhdTokenCard()}
  ${whatsappCard()}
- <div class="summary"><h3>مفتاح الذكاء الاصطناعي (اختياري)</h3>
- <p>إذا وضعت مفتاح OpenAI، توليد صفحات الهبوط يكون بنموذج لغوي من صورة المنتج.
- دون مفتاح، التوليد ذكي بقالب من بيانات المنتج — يعمل بصورة طبيعية ودون تكلفة.</p>
- <div class="row"><label>مفتاح AI API</label>
- <input id="setAiKey" type="password" autocomplete="off"
- placeholder="${A.aiKeySaved?"•••••••• (محفوظ — اكتب مفتاح جديد للتبديل)":"الصق المفتاح هنا (اختياري)"}"></div>
- <p class="${A.aiKeySaved?"ok":""}">${A.aiKeySaved?"المفتاح محفوظ ✓":"لا يوجد مفتاح — التوليد بالقالب"}</p>
- <button class="btn" id="saveAiKey">حفظ مفتاح AI</button>
- ${A.aiKeySaved?`<button class="btn small danger" id="clearAiKey">مسح المفتاح</button>`:""}
- <p>المفتاح يُحفظ في قاعدة بياناتك ولا يظهر للعملاء. لا ترسله في المحادثة.</p></div>
+ ${aiKeyCard()}
  <div class="opCard"><h2>كيف يعمل الإرسال</h2>
  <p>1) أكّد الطلب مع العميل بالهاتف. 2) اضغط «إرسال لـDHD للموافقة» في الطلبات:
  يُنشأ الطلب في DHD دون تأكيد ويعود رقم التتبع، والحالة تبقى «مؤكد» والمخزون ينقص.
@@ -5607,6 +5653,7 @@ function tabShipping(){
  الولايات 50/54/56 توصيلها يدوي، والمكتب غير متوفر في بني عباس والمغير.</p></div>`);
  bindDhdTokenForm(tabShipping);
  bindWhatsappForm(tabShipping);
+ bindAiKeyForm(tabShipping);
 }
 
 function ordersCsv(){
@@ -6060,24 +6107,73 @@ function generateLandingDraft(prod, imageUrl){
  images:[imageUrl||((prod.variants||[])[0]||{}).image_url||"assets/logo.png"].filter(Boolean),
  faq:DEFAULT_LP_FAQ, whatsapp:WA, published:false};
 }
-/* إذا ضع صاحب المتجر مفتاح AI في الإعدادات: توليد بنموذج لغوي (المفتاح يبقى عند صاحب المتجر) */
+/* توليد صفحة هبوط بالذكاء الاصطناعي: Gemini أو OpenAI بمفتاح صاحب المتجر المحفوظ في الإعدادات */
+function parseAiJson(text){
+ const clean=String(text||"").replace(/```(?:json)?/gi,"").trim();
+ const start=clean.indexOf("{"), end=clean.lastIndexOf("}");
+ if(start<0||end<=start) throw new Error("رد الذكاء الاصطناعي ليس JSON صالحاً");
+ return JSON.parse(clean.slice(start,end+1));
+}
+async function imagePartForGemini(imageUrl){
+ if(!imageUrl) return null;
+ const dataMatch=String(imageUrl).match(/^data:([^;]+);base64,(.+)$/s);
+ if(dataMatch) return {inline_data:{mime_type:dataMatch[1],data:dataMatch[2]}};
+ try{
+  const res=await fetch(imageUrl);
+  if(!res.ok) return null;
+  const blob=await res.blob();
+  if(!/^image\//.test(blob.type||"")) return null;
+  const dataUrl=await new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onload=()=>resolve(reader.result); reader.onerror=reject;
+   reader.readAsDataURL(blob); });
+  const m=String(dataUrl).match(/^data:([^;]+);base64,(.+)$/s);
+  return m?{inline_data:{mime_type:m[1],data:m[2]}}:null;
+ }catch(e){ return null; }
+}
 async function aiGenerateLanding(prod, imageUrl){
- const {data:row}=await sb.from("settings").select("value").eq("key","ai_api_key").maybeSingle();
- const key=(row&&row.value||"").trim();
+ const {data:rows}=await sb.from("settings").select("key,value")
+  .in("key",["ai_api_key","ai_provider","ai_model"]);
+ const cfg=Object.fromEntries((rows||[]).map(r=>[r.key,(r.value||"").trim()]));
+ const key=cfg.ai_api_key||"";
  if(!key) return null;
- const prompt="اكتب صفحة هبوط بالعربية الفصحى لمنتج: "+prod.name+
+ const provider=cfg.ai_provider||(/^(AIza|AQ\.)/.test(key)?"gemini":"openai");
+ const model=cfg.ai_model||(provider==="gemini"?"gemini-3.8-flash":"gpt-4o-mini");
+ const variants=(prod.variants||[]).map(v=>v.name).filter(Boolean).join("، ");
+ const prompt="اكتب صفحة هبوط بالعربية الفصحى وبصيغة أمر محايدة دون تمييز بين الجنسين لمنتج: "+prod.name+
  "، السعر "+prod.price+" دج، الوصف: "+(prod.description||"")+
+ (variants?"، الخيارات المتوفرة: "+variants:"")+
  ". أعد JSON فقط دون شرح: {\"title\":\"...\",\"subtitle\":\"...\",\"benefits\":[\"...\",\"...\",\"...\",\"...\"],\"faq\":[{\"q\":\"...\",\"a\":\"...\"}]}"+
- " دون خصومات وهمية ودون وعود كاذبة، والدفع عند الاستلام. واذكر أن على العميل اختيار اللون والمقاس.";
- const content=[{type:"text",text:prompt}];
- if(imageUrl) content.push({type:"image_url",image_url:{url:imageUrl}});
- const res=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",
- headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
- body:JSON.stringify({model:"gpt-4o-mini",messages:[{role:"user",content}],
- response_format:{type:"json_object"}})});
- if(!res.ok) throw new Error("AI HTTP "+res.status);
- const data=await res.json();
- const parsed=JSON.parse(data.choices[0].message.content);
+ " دون خصومات وهمية ودون وعود كاذبة، والدفع عند الاستلام، والتوصيل إلى المكتب أو المنزل."+
+ " اذكر اختيار اللون، والمقاس إن كان للمنتج مقاس. لا تخترع مواصفات غير موجودة في الوصف أو الصورة.";
+ let text="";
+ if(provider==="gemini"){
+  const parts=[{text:prompt}];
+  const imagePart=await imagePartForGemini(imageUrl);
+  if(imagePart) parts.push(imagePart);
+  const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+
+   encodeURIComponent(model)+":generateContent",{method:"POST",
+   headers:{"Content-Type":"application/json","x-goog-api-key":key},
+   body:JSON.stringify({contents:[{parts}],
+    generationConfig:{responseMimeType:"application/json",temperature:0.7}})});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error("Gemini HTTP "+res.status+
+   (data.error&&data.error.message?": "+String(data.error.message).slice(0,180):""));
+  text=(((data.candidates||[])[0]||{}).content||{}).parts
+   ? data.candidates[0].content.parts.map(p=>p.text||"").join("") : "";
+ }else{
+  const content=[{type:"text",text:prompt}];
+  if(imageUrl) content.push({type:"image_url",image_url:{url:imageUrl}});
+  const res=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",
+   headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+   body:JSON.stringify({model,messages:[{role:"user",content}],
+    response_format:{type:"json_object"}})});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error("OpenAI HTTP "+res.status+
+   (data.error&&data.error.message?": "+String(data.error.message).slice(0,180):""));
+  text=((data.choices||[])[0]||{}).message?data.choices[0].message.content:"";
+ }
+ const parsed=parseAiJson(text);
  const draft=generateLandingDraft(prod,imageUrl);
  return {...draft,title:parsed.title||draft.title,subtitle:parsed.subtitle||draft.subtitle,
  benefits:Array.isArray(parsed.benefits)&&parsed.benefits.length?parsed.benefits:draft.benefits,
@@ -6102,8 +6198,9 @@ function tabLandings(){
  <div class="homeGrid">
  <div class="opCard"><h2>إنشاء بذكاء اصطناعي من صورة المنتج</h2>
  <p>اختر المنتج والصورة، والمنصة تولّد عنواناً ومزايا وأسئلة واستمارة طلب وحدها.
- ${A.aiKeySaved?"مفتاح AI محفوظ: التوليد يكون بنموذج لغوي."
- :"دون مفتاح AI، التوليد ذكي بقالب من بيانات المنتج (يمكنك إضافة مفتاح AI في الإعدادات)."}</p>
+ ${A.aiKeySaved?"مفتاح الذكاء الاصطناعي محفوظ ✓ ("+(A.aiProvider==="openai"?"OpenAI":"Gemini")+"): التوليد يكون بالذكاء الاصطناعي من صورة المنتج."
+ :"لا يوجد مفتاح ذكاء اصطناعي بعد: التوليد الحالي بقالب ذكي من بيانات المنتج. أضف مفتاح Gemini من الإعدادات لتوليد أقوى من الصورة."}</p>
+ ${A.aiKeySaved?"":`<p><a class="btn small" href="#/admin/settings">إضافة مفتاح Gemini من الإعدادات</a></p>`}
  <div class="row"><label>المنتج</label><select id="aiProduct">
  ${A.prods.map(p=>`<option value="${p.id}">${esc(p.name)} — ${fmt(p.price)}</option>`).join("")}</select></div>
  <div class="row"><label>صورة المنتج (اختيارية — ولا نستعمل صورة المنتج)</label>
@@ -7741,16 +7838,7 @@ function tabSettings(){
  <p>بكسلات تيك توك وقوقل وسناب تجدها في <a href="#/admin/pixels">البكسلات والتتبع</a>.
  تبدأ العمل من الزيارة القادمة للمتجر بعد الحفظ.</p></div>
  ${dhdTokenCard()}
- <div class="summary"><h3>مفتاح الذكاء الاصطناعي (اختياري)</h3>
- <p>إذا وضعت مفتاح OpenAI، توليد صفحات الهبوط يكون بنموذج لغوي من صورة المنتج.
- دون مفتاح، التوليد ذكي بقالب من بيانات المنتج — يعمل بصورة طبيعية ودون تكلفة.</p>
- <div class="row"><label>مفتاح AI API</label>
- <input id="setAiKey" type="password" autocomplete="off"
- placeholder="${A.aiKeySaved?"•••••••• (محفوظ — اكتب مفتاح جديد للتبديل)":"الصق المفتاح هنا (اختياري)"}"></div>
- <p class="${A.aiKeySaved?"ok":""}">${A.aiKeySaved?"المفتاح محفوظ ✓":"لا يوجد مفتاح — التوليد بالقالب"}</p>
- <button class="btn" id="saveAiKey">حفظ مفتاح AI</button>
- ${A.aiKeySaved?`<button class="btn small danger" id="clearAiKey">مسح المفتاح</button>`:""}
- <p>المفتاح يُحفظ في قاعدة بياناتك ولا يظهر للعملاء. لا ترسله في المحادثة.</p></div>
+ ${aiKeyCard()}
  <div class="summary"><h3>صورة الروب</h3>
  <p class="err">صورة الروب الحالية placeholder (صورة الباك). أرسل صورة الروب الحقيقية لـClaude
  لكي توضع في assets وتتغير في المنتج.</p></div>`);
@@ -7763,19 +7851,8 @@ function tabSettings(){
  PIXEL_ID=rows[1].value; TRACK.meta=PIXEL_ID;
  alert("تم الحفظ الإعدادات"); };
  bindDhdTokenForm(tabSettings);
- document.getElementById("saveAiKey").onclick=async()=>{
- const input=document.getElementById("setAiKey"), value=input.value.trim();
- if(!value){alert("الصق مفتاح AI أولاً");return;}
- const {error}=await sb.from("settings").upsert({key:"ai_api_key",value});
- input.value="";
- if(error){alert("لم يُحفظ — شغّل schema v2 أولاً");return;}
- A.aiKeySaved=true; alert("تم حفظ مفتاح AI ✓"); tabSettings(); };
- const clearAi=document.getElementById("clearAiKey");
- if(clearAi) clearAi.onclick=async()=>{
- if(!confirm("هل تحذف مفتاح AI؟ التوليد يعود للقالب الذكي."))return;
- const {error}=await sb.from("settings").delete().eq("key","ai_api_key");
- if(error){alert("لم يُحذف");return;}
- A.aiKeySaved=false; tabSettings(); };
+ bindAiKeyForm(tabSettings);
+
 }
 
 
