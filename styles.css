@@ -1019,3 +1019,45 @@ tbody tr:hover td{background:var(--blush)}
 .trustItem span{font-size:24px}
 .captchaAudioMsg{min-height:1.2em}
 .tableWrap{overflow-x:auto}
+
+/* ===== v35: لوحة DzBuild — قائمة يمين ومحتوى يسار ===== */
+body.adminMode{overflow-x:hidden}
+body.adminMode #topbar,body.adminMode .announce,body.adminMode footer,
+body.adminMode .mobileBottomNav,body.adminMode #storeFloat,body.adminMode #waFloat{display:none!important}
+body.adminMode main{max-width:none;margin:0;padding:0;min-height:100dvh}
+.adminLayout{direction:rtl;display:grid;grid-template-columns:264px minmax(0,1fr);
+ gap:0;align-items:stretch;min-height:100dvh}
+.adminLayout>.sideNav{grid-column:1;grid-row:1;position:sticky;top:0;height:100dvh;
+ max-height:none;overflow-y:auto;overscroll-behavior:contain;border:0;
+ border-inline-end:1px solid var(--line);border-radius:0;padding:18px 14px;
+ background:var(--surface);z-index:40;scrollbar-width:thin}
+.adminLayout>.adminMain{grid-column:2;grid-row:1;min-width:0;width:100%;
+ padding:24px clamp(18px,3vw,36px) 48px;background:var(--cream)}
+.adminMobileBar{display:none}
+.sideClose{display:none}
+.adminNavOverlay{display:none}
+.sideBrand{position:sticky;top:-18px;background:var(--surface);z-index:2;padding-top:4px}
+.sideNav .sideLink{min-height:44px}
+.adminMain .adminH{max-width:1400px}
+.adminMain>*{max-width:1400px}
+@media(max-width:900px){
+ .adminLayout{grid-template-columns:minmax(0,1fr)}
+ .adminLayout>.adminMain{grid-column:1;padding:0 14px 40px}
+ .adminMobileBar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:30;
+  margin:0 -14px 16px;padding:10px 14px;background:var(--surface);
+  border-bottom:1px solid var(--line);box-shadow:var(--shadow-sm)}
+ .adminMobileBar .navBurger{display:inline-flex;margin:0;min-height:42px;align-items:center}
+ .adminMobileBar b{font-size:18px;color:var(--pink-d);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .adminLayout>.sideNav{position:fixed;inset-block:0;inset-inline-start:0;width:min(86vw,308px);
+  height:100dvh;transform:translateX(105%);transition:transform .22s ease;
+  box-shadow:-8px 0 28px rgba(74,50,38,.22)}
+ .adminLayout>.sideNav.open{transform:translateX(0)}
+ .sideClose{display:grid;place-items:center;position:absolute;top:10px;inset-inline-end:10px;
+  width:40px;height:40px;border:1px solid var(--line);border-radius:12px;
+  background:var(--surface);color:var(--brown);font-size:26px;line-height:1;cursor:pointer}
+ .adminNavOverlay{display:block;position:fixed;inset:0;z-index:35;
+  background:rgba(40,22,18,.48)}
+ .adminNavOverlay[hidden]{display:none}
+ body.adminNavOpen{overflow:hidden}
+}
+@media(prefers-reduced-motion:reduce){.adminLayout>.sideNav{transition:none}}

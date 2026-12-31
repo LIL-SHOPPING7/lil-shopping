@@ -3427,10 +3427,11 @@ function adminShell(tab, body){
  <div class="navChildren">${g.children.map(([k,v])=>link(k,v,true)).join("")}</div>
  </div>`;
  }).join("");
- app.innerHTML = `<div class="adminLayout">
- <button class="btn small ghost navBurger" id="navBurger" aria-expanded="false"
- aria-controls="sideNav">☰ القائمة</button>
- <aside class="sideNav" id="sideNav">
+ const tabLabel=(NAV_TREE.flatMap(g=>[[g.key,g.label],...(g.children||[])]).find(([k])=>k===tab)||["","لوحة التحكم"])[1];
+ app.innerHTML = `<div class="adminLayout" dir="rtl">
+ <div class="adminNavOverlay" id="adminNavOverlay" hidden></div>
+ <aside class="sideNav" id="sideNav" aria-label="قائمة لوحة التحكم">
+ <button class="sideClose" id="sideClose" type="button" aria-label="إغلاق القائمة">×</button>
  <div class="sideBrand"><img src="${esc(EDITOR.identity.logo)}" alt=""><div><b>${esc(EDITOR.identity.name)}</b>
  <small>لوحة التحكم</small></div></div>
  <nav aria-label="أقسام لوحة التحكم">${navHtml}</nav>
@@ -3443,15 +3444,25 @@ function adminShell(tab, body){
  </div>
  </aside>
  <section class="adminMain">
+ <div class="adminMobileBar"><button class="btn small ghost navBurger" id="navBurger" type="button" aria-expanded="false"
+ aria-controls="sideNav">☰ القائمة</button><b>${esc(tabLabel)}</b></div>
  ${A.v2?"":`<p class="err">تنبيه: جداول schema v2 لا تظهر — شغّل supabase-schema-v2.sql في Supabase لكي تعمل المصاريف/القائمة السوداء/الإحصائيات/الإعدادات.</p>`}
  ${body}
  </section></div>`;
  document.getElementById("logout").onclick = async ()=>{ await adminSignOut(); viewAdmin(""); };
  document.getElementById("reload").onclick = async ()=>{ await loadAdmin(); viewAdmin(tab); };
- document.getElementById("navBurger").onclick = e=>{
- const nav=document.getElementById("sideNav");
- const open=nav.classList.toggle("open");
- e.currentTarget.setAttribute("aria-expanded", open); };
+ const setNav=open=>{const nav=document.getElementById("sideNav"),
+ ov=document.getElementById("adminNavOverlay"),bg=document.getElementById("navBurger");
+ nav.classList.toggle("open",open);ov.hidden=!open;
+ bg.setAttribute("aria-expanded",open);document.body.classList.toggle("adminNavOpen",open);};
+ document.getElementById("navBurger").onclick=()=>setNav(true);
+ document.getElementById("sideClose").onclick=()=>setNav(false);
+ document.getElementById("adminNavOverlay").onclick=()=>setNav(false);
+ app.querySelectorAll(".sideNav a").forEach(a=>a.addEventListener("click",()=>setNav(false)));
+ const onKey=e=>{if(e.key==="Escape")setNav(false);};
+ document.addEventListener("keydown",onKey,{once:true});
+ const active=app.querySelector(".sideLink.on");
+ if(active)active.scrollIntoView({block:"nearest"});
  app.querySelectorAll("[data-navtoggle]").forEach(b=>b.onclick=()=>{
  const key=b.dataset.navtoggle;
  if (navOpen===null) navOpen=new Set(NAV_TREE.filter(g=>g.children).map(g=>g.key));
@@ -8304,6 +8315,10 @@ function initI18n(){
 let firstRoute=true;
 async function route(){
  let h = location.hash || "#/";
+ const isAdmin=h.startsWith("#/admin");
+ document.body.classList.toggle("adminMode",isAdmin);
+ document.body.classList.remove("adminNavOpen");
+ if(isAdmin){document.documentElement.dir="rtl";document.documentElement.lang="ar";}
  const red=(STORE_CFG.seoRedirects||[]).find(r=>r&&r.from===h);
  if(red&&red.to&&red.to!==h){ location.hash=red.to; return; }
  if(firstRoute) firstRoute=false;
