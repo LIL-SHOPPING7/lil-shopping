@@ -6579,7 +6579,10 @@ function landingPreviewHTML(lp){
  <div class="lpTopBar">🚚 توصيل إلى <span>58 ولاية</span> | 🤝 الدفع نقداً عند الاستلام</div>
  <section class="lpHero">
  <div class="lpImgBox"><span class="lpBadge">${esc(design.badge||"الدفع عند الاستلام ✨")}</span>
- ${imgs.length?`<img src="${esc(imgs[0])}" alt="" style="width:100%;display:block">`:""}</div>
+ ${imgs.length?`<img src="${esc(imgs[0])}" alt="" style="width:100%;display:block">`:""}
+ ${imgs.length>1?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;margin-top:8px">
+  ${imgs.slice(1).map(src=>`<img src="${esc(src)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block">`).join("")}
+ </div><p style="text-align:center"><small>صور الصفحة: ${imgs.length} (الأصلية + ${imgs.length-1} مولّدة)</small></p>`:""}</div>
  <div class="lpHeroInfo">
  <h1>${esc(lp.title||"")}</h1>
  ${lp.subtitle?`<p class="lpSub">${esc(lp.subtitle)}</p>`:""}
@@ -6624,7 +6627,7 @@ function landingEditor(){
  <textarea id="lpBenefits" rows="5">${esc((lp.benefits||[]).filter(b=>!String(b).startsWith("__design__:")).join("\n"))}</textarea></div>
  <div class="row"><label>الصور (كل رابط في سطر)</label>
  <textarea id="lpImages" rows="3" dir="ltr">${esc((lp.images||[]).filter(i=>!String(i).startsWith("data:")).join("\n"))}</textarea>
- ${(lp.images||[]).some(i=>String(i).startsWith("data:"))?`<p>يوجدة صورة مرفوعة محفوظة مع الصفحة ✓</p>`:""}
+ ${(lp.images||[]).some(i=>String(i).startsWith("data:"))?`<p>صور محفوظة مع الصفحة: ${(lp.images||[]).length} ✓</p>`:""}
  <input type="file" id="lpImageFile" accept="image/*"></div>
  <div class="row"><label>الأسئلة الشائعة (كل سطر: السؤال | الجواب)</label>
  <textarea id="lpFaq" rows="5">${esc((lp.faq||[]).map(f=>f.q+" | "+f.a).join("\n"))}</textarea></div>
