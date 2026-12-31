@@ -15,12 +15,209 @@ const PUBLIC_SETTING_KEYS = ["whatsapp","store_name","meta_pixel_id","tiktok_pix
   "store_theme","theme_primary","theme_accent","theme_bg","announcement",
   "free_delivery_threshold","weight_fee_per_kg","checkout_fields",
   "popup_enabled","popup_title","popup_text","popup_code",
-  "seo_title","seo_description"];
+  "seo_title","seo_description","inspect_before_pay","preparation_time","store_editor"];
 let TURNSTILE_SITE_KEY = "";
 /* v13: إعدادات متجر عامة (توصيل مجاني/وزن/حقول طلب/نافذة عرض/SEO) */
 const STORE_CFG={freeThreshold:0,weightFeePerKg:0,checkoutFields:[],
   popupEnabled:false,popupTitle:"",popupText:"",popupCode:"",
-  seoTitle:"",seoDescription:""};
+  seoTitle:"",seoDescription:"",inspectBeforePay:false,announcement:"",preparationTime:""};
+/* ===== محرر المتجر (v17): كل واجهة الزبونة من settings.store_editor =====
+   JSON واحد عام (بلا أسرار) يعدّله المالك من اللوحة ← محرر المتجر،
+   وينعكس في الرئيسية/المنتج/الهبوط/إتمام الطلب/التذييل. المفاتيح القديمة
+   (store_name/announcement/store_theme/theme colors/whatsapp) تبقى مرآة متوافقة. */
+const EDITOR_SECTION_DEFS=[
+  ["hero","الواجهة الرئيسية"],["categories","التصنيفات"],["featured","المنتجات"],
+  ["offers","العروض / المتوفر"],["reviews","آراء الزبائن"],["blog","المدونة"],
+  ["faq","الأسئلة والسياسات"],["newsletter","النشرة البريدية"]];
+const EDITOR_FONTS={
+  "":"خط القالب",
+  system:"system-ui,'Segoe UI',Tahoma,Arial,sans-serif",
+  tahoma:"Tahoma,Arial,sans-serif",
+  arial:"Arial,Tahoma,sans-serif",
+  georgia:"Georgia,'Times New Roman',Tahoma,serif",
+  serif:"'Times New Roman',Georgia,Tahoma,serif",
+  verdana:"Verdana,Tahoma,Arial,sans-serif"};
+const EDITOR_DEFAULTS={
+  identity:{name:"Lil Shopping",logo:"assets/logo.png",favicon:"assets/logo.png"},
+  nav:{shop:"المتجر",favorites:"المفضلة",blog:"المدونة",track:"تتبعي طلبك",cart:"السلة"},
+  announcement:{text:"الدفع عند الاستلام — التوصيل متوفر، ويظهر السعر الإجمالي قبل الطلب",visible:true},
+  hero:{title:"Lil Shopping",subtitle:"ملابس نسائية — الدفع عند الاستلام في جميع الولايات",
+    image:"assets/logo.png",buttonText:"تسوقي الآن",buttonLink:"#/featured",
+    badges:["الدفع عند الاستلام","تأكيد بالهاتف قبل الإرسال","السعر الإجمالي يظهر قبل الطلب","التوصيل إلى المكتب أو إلى المنزل"]},
+  sections:EDITOR_SECTION_DEFS.map(([id],i)=>({id,
+    title:{hero:"",categories:"التصنيفات",featured:"كل المنتجات",offers:"متوفر الآن",
+      reviews:"آراء الزبائن",blog:"من المدونة",faq:"أسئلة شائعة",newsletter:"النشرة البريدية"}[id],
+    visible:true,order:i})),
+  footer:{text:"الدفع عند الاستلام، تأكيد بالهاتف قبل الإرسال.",
+    links:[{label:"تتبعي طلبك",url:"#/track"},{label:"المدونة",url:"#/blog"}],
+    social:[],copyright:"© {year} {store} — جميع الحقوق محفوظة"},
+  contact:{phone:"",email:"",address:"",whatsapp:"",whatsappLabel:"تواصلي معنا عبر واتساب"},
+  policies:{
+    delivery:"الدفع عند الاستلام، ويتم تأكيد كل طلب عبر الهاتف قبل الإرسال. تختلف رسوم ومدة التوصيل بحسب الولاية وطريقة التوصيل (إلى المكتب أو إلى المنزل)، ويظهر السعر الإجمالي قبل تأكيد الطلب.",
+    returns:"يُستبدل المنتج إذا وصل بلون خاطئ أو به عيب في الصنع خلال 24 ساعة من الاستلام، مع إرفاق صورة عبر واتساب. لا يوجد استرجاع عام بعد الاستعمال.",
+    privacy:"نستعمل الاسم ورقم الهاتف والعنوان فقط لتأكيد الطلب وتوصيله، ولا نبيع بيانات الزبائن."},
+  faq:[
+    {q:"كيف أطلب؟",a:"اختاري المنتج واللون والمقاس، ثم املئي الاسم ورقم الهاتف والولاية والبلدية وأكدي الطلب. سنتصل بك للتأكيد قبل الإرسال."},
+    {q:"كيف أدفع؟",a:"الدفع عند الاستلام نقداً عند وصول السلعة إليك. لا يوجد دفع مسبق."},
+    {q:"كم تبلغ رسوم التوصيل؟",a:"تختلف رسوم التوصيل بحسب الولاية وطريقة التوصيل (إلى المكتب أو إلى المنزل)، ويظهر السعر الإجمالي في استمارة الطلب قبل التأكيد."},
+    {q:"متى يصلني الطلب؟",a:"تختلف مدة التوصيل بحسب الولاية وشركة التوصيل، وسنؤكد معك عبر الهاتف قبل الإرسال."},
+    {q:"ماذا أفعل إذا وصلني لون خاطئ أو منتج به عيب؟",a:"تواصلي معنا عبر واتساب خلال 24 ساعة مع إرفاق صورة، وسنستبدل المنتج أو نجد حلاً مناسباً."}],
+  trust:[
+    {icon:"💵",title:"الدفع عند الاستلام",subtitle:"لا دفع مسبق"},
+    {icon:"📞",title:"تأكيد بالهاتف",subtitle:"قبل إرسال الطلب"},
+    {icon:"🚚",title:"مكتب أو منزل",subtitle:"حسب ولايتك وبلديتك"},
+    {icon:"↩️",title:"استبدال العيب",subtitle:"لون خاطئ أو عيب خلال 24 ساعة"}],
+  productLabels:{buyNow:"اشتري الآن — الدفع عند الاستلام",buyNowShort:"اشتري الآن",
+    addCart:"أضيفي إلى السلة",chooseOptions:"اختاري الخيارات أولاً",quantity:"الكمية",
+    deliveryTitle:"🚚 احسبي التوصيل لولايتك",related:"أكملي طلبك — قد يعجبك أيضاً",
+    description:"الوصف",info:"معلومات إضافية",shipping:"التوصيل والاسترجاع",reviews:"الآراء",
+    available:"متوفر",soldOut:"نفد المخزون",orderNow:"اطلبي الآن",details:"عرض التفاصيل"},
+  checkoutLabels:{title:"إتمام الطلب — الدفع عند الاستلام",name:"الاسم الكامل",phone:"رقم الهاتف",
+    email:"البريد الإلكتروني (اختياري — لتأكيد الطلب)",wilaya:"الولاية",deliveryType:"طريقة التوصيل",
+    desk:"إلى المكتب",home:"إلى المنزل",commune:"البلدية",
+    address:"العنوان (اختياري، وهو مهم للتوصيل إلى المنزل)",
+    coupon:"عندك كود تخفيض؟ اضغطي هنا",summary:"ملخص الطلب",
+    submit:"أكدي الطلب — الدفع عند الاستلام",total:"المجموع عند الاستلام",delivery:"التوصيل"},
+  appearance:{theme:"",primary:"",accent:"",bg:"",font:"",headingFont:""},
+  currency:"دج",preparationTime:"",
+  newsletter:{title:"النشرة البريدية",text:"اشتركي ليصلك جديد المنتجات والعروض الحقيقية.",
+    placeholder:"بريدك الإلكتروني",button:"اشتركي"}};
+function editorClone(x){ return JSON.parse(JSON.stringify(x)); }
+function editorMerge(base,raw){
+  if(Array.isArray(base)) return Array.isArray(raw)?raw:editorClone(base);
+  if(base&&typeof base==="object"){
+    const out={};
+    Object.keys(base).forEach(k=>{ out[k]=editorMerge(base[k],raw&&typeof raw==="object"?raw[k]:undefined); });
+    return out;
+  }
+  return raw===undefined||raw===null?base:raw;
+}
+const editorText=(v,max)=>String(v??"").slice(0,max||500);
+function editorSafeUrl(v,fallback){
+  const u=String(v||"").trim();
+  if(!u) return fallback||"";
+  if(/^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i.test(u)) return u.slice(0,900000);
+  if(/^(https?:\/\/|mailto:|tel:|#\/|assets\/|\/)/i.test(u)) return u.slice(0,2000);
+  return fallback||"";
+}
+function normalizeStoreEditor(raw){
+  let parsed=raw;
+  if(typeof raw==="string"){ try{parsed=JSON.parse(raw||"{}");}catch(e){parsed={};} }
+  const c=editorMerge(EDITOR_DEFAULTS,parsed||{});
+  c.identity.name=editorText(c.identity.name,80)||"Lil Shopping";
+  c.identity.logo=editorSafeUrl(c.identity.logo,"assets/logo.png");
+  c.identity.favicon=editorSafeUrl(c.identity.favicon,c.identity.logo);
+  Object.keys(c.nav).forEach(k=>c.nav[k]=editorText(c.nav[k],40)||EDITOR_DEFAULTS.nav[k]);
+  c.announcement.text=editorText(c.announcement.text,240);
+  c.announcement.visible=c.announcement.visible!==false;
+  ["title","subtitle","buttonText"].forEach(k=>c.hero[k]=editorText(c.hero[k],k==="subtitle"?300:120));
+  c.hero.image=editorSafeUrl(c.hero.image,c.identity.logo);
+  c.hero.buttonLink=editorSafeUrl(c.hero.buttonLink,"#/");
+  c.hero.badges=(Array.isArray(c.hero.badges)?c.hero.badges:[])
+    .map(x=>editorText(x,80)).filter(Boolean).slice(0,8);
+  const seen=new Set(), sections=[];
+  (Array.isArray(c.sections)?c.sections:[]).forEach(s=>{
+    if(!s||seen.has(s.id)||!EDITOR_SECTION_DEFS.some(([id])=>id===s.id))return;
+    seen.add(s.id); sections.push({id:s.id,title:editorText(s.title,80),
+      visible:s.visible!==false,order:sections.length}); });
+  EDITOR_SECTION_DEFS.forEach(([id])=>{ if(!seen.has(id)){
+    const d=EDITOR_DEFAULTS.sections.find(x=>x.id===id);
+    sections.push({...d,order:sections.length}); } });
+  c.sections=sections;
+  const linkList=a=>(Array.isArray(a)?a:[]).map(x=>({label:editorText(x&&x.label,60),
+    url:editorSafeUrl(x&&x.url,"")})).filter(x=>x.label&&x.url).slice(0,12);
+  c.footer.text=editorText(c.footer.text,500);
+  c.footer.copyright=editorText(c.footer.copyright,160);
+  c.footer.links=linkList(c.footer.links); c.footer.social=linkList(c.footer.social);
+  ["phone","email","address","whatsappLabel"].forEach(k=>c.contact[k]=editorText(c.contact[k],160));
+  c.contact.whatsapp=String(c.contact.whatsapp||"").replace(/\D/g,"").slice(0,15);
+  ["delivery","returns","privacy"].forEach(k=>c.policies[k]=editorText(c.policies[k],2000));
+  c.faq=(Array.isArray(c.faq)?c.faq:[]).map(x=>({q:editorText(x&&x.q,200),
+    a:editorText(x&&x.a,1000)})).filter(x=>x.q&&x.a).slice(0,20);
+  c.trust=(Array.isArray(c.trust)?c.trust:[]).map(x=>({icon:editorText(x&&x.icon,8),
+    title:editorText(x&&x.title,80),subtitle:editorText(x&&x.subtitle,120)}))
+    .filter(x=>x.title).slice(0,8);
+  Object.keys(c.productLabels).forEach(k=>c.productLabels[k]=
+    editorText(c.productLabels[k],100)||EDITOR_DEFAULTS.productLabels[k]);
+  Object.keys(c.checkoutLabels).forEach(k=>c.checkoutLabels[k]=
+    editorText(c.checkoutLabels[k],120)||EDITOR_DEFAULTS.checkoutLabels[k]);
+  c.appearance.theme=String(c.appearance.theme||"");
+  ["primary","accent","bg"].forEach(k=>c.appearance[k]=
+    /^#[0-9a-fA-F]{6}$/.test(String(c.appearance[k]||""))?c.appearance[k]:"");
+  ["font","headingFont"].forEach(k=>{ if(!(c.appearance[k] in EDITOR_FONTS))c.appearance[k]=""; });
+  c.currency=editorText(c.currency,12)||"دج";
+  c.preparationTime=editorText(c.preparationTime,80);
+  ["title","text","placeholder","button"].forEach(k=>c.newsletter[k]=editorText(c.newsletter[k],300));
+  return c;
+}
+let EDITOR=normalizeStoreEditor(null);
+const editorSection=id=>EDITOR.sections.find(s=>s.id===id)||{id,title:"",visible:true};
+function renderStoreFooter(){
+  const foot=document.getElementById("storeFooter"); if(!foot)return;
+  const c=EDITOR, contact=[];
+  if(c.contact.phone)contact.push(`<a href="tel:${esc(c.contact.phone.replace(/[^\d+]/g,""))}" dir="ltr">${esc(c.contact.phone)}</a>`);
+  if(c.contact.email)contact.push(`<a href="mailto:${esc(c.contact.email)}">${esc(c.contact.email)}</a>`);
+  if(c.contact.address)contact.push(`<span>${esc(c.contact.address)}</span>`);
+  const links=c.footer.links.map(x=>`<a href="${esc(x.url)}"
+    ${/^https?:/i.test(x.url)?'target="_blank" rel="noopener"':""}>${esc(x.label)}</a>`).join(" · ");
+  const social=c.footer.social.map(x=>`<a class="socialLink" href="${esc(x.url)}"
+    target="_blank" rel="noopener">${esc(x.label)}</a>`).join(" ");
+  foot.innerHTML=`<div class="footerBrand"><img src="${esc(c.identity.logo)}" alt="">
+      <b>${esc(c.identity.name)}</b></div>
+    ${c.footer.text?`<p>${esc(c.footer.text)}</p>`:""}
+    ${contact.length?`<p class="footerContact">${contact.join(" · ")}</p>`:""}
+    ${links?`<p class="footerLinks">${links}</p>`:""}
+    ${social?`<p class="footerSocial">${social}</p>`:""}
+    <p><a id="waFooter" target="_blank" rel="noopener" href="https://wa.me/${esc(WA)}">${esc(c.contact.whatsappLabel)}</a></p>
+    ${c.footer.copyright?`<p class="footerCopy">${esc(c.footer.copyright
+      .replace(/\{year\}/g,new Date().getFullYear()).replace(/\{store\}/g,c.identity.name))}</p>`:""}`;
+}
+function applyStoreEditor(raw,opts){
+  EDITOR=normalizeStoreEditor(raw);
+  const c=EDITOR, o=opts||{};
+  STORE_CFG.announcement=c.announcement.text;
+  STORE_CFG.preparationTime=c.preparationTime;
+  if(c.contact.whatsapp) WA=c.contact.whatsapp;
+  const brand=document.querySelector(".brand span");
+  if(brand)brand.textContent=c.identity.name;
+  const logo=document.getElementById("storeLogo");
+  if(logo){logo.src=c.identity.logo;logo.alt=c.identity.name;}
+  const fav=document.getElementById("siteFavicon"); if(fav)fav.href=c.identity.favicon;
+  const touch=document.getElementById("siteTouchIcon"); if(touch)touch.href=c.identity.favicon;
+  const og=document.querySelector('meta[property="og:image"]');
+  if(og)og.setAttribute("content",c.identity.logo);
+  document.querySelectorAll("[data-nav-label]").forEach(el=>{
+    const v=c.nav[el.dataset.navLabel]; if(v)el.textContent=v; });
+  const install=document.getElementById("installApp");
+  if(install)install.textContent="تثبيت تطبيق "+c.identity.name;
+  if(o.appearance!==false){
+    if(c.appearance.theme||c.appearance.primary)
+      applyTheme(c.appearance.theme||STORE_THEME,
+        {primary:c.appearance.primary,accent:c.appearance.accent,bg:c.appearance.bg});
+    const rootEl=document.documentElement;
+    if(c.appearance.font)rootEl.style.setProperty("--font",EDITOR_FONTS[c.appearance.font]);
+    else rootEl.style.removeProperty("--font");
+    if(c.appearance.headingFont)
+      rootEl.style.setProperty("--heading-font",EDITOR_FONTS[c.appearance.headingFont]);
+    else rootEl.style.removeProperty("--heading-font");
+  }
+  renderStoreFooter(); applyWa(); updateAnnouncementBar();
+  return EDITOR;
+}
+/* المفاتيح القديمة مرآة: إذا بدّلها المالك من صفحاتها القديمة تنعكس هنا أيضاً */
+function editorFromSettingsMap(map){
+  const m=map||{}, c=normalizeStoreEditor(m.store_editor||null);
+  if("store_name" in m && String(m.store_name||"").trim())c.identity.name=String(m.store_name).trim();
+  if("announcement" in m)c.announcement.text=String(m.announcement||"");
+  if("preparation_time" in m)c.preparationTime=String(m.preparation_time||"").trim();
+  if("whatsapp" in m && String(m.whatsapp||"").replace(/\D/g,""))
+    c.contact.whatsapp=String(m.whatsapp).replace(/\D/g,"");
+  if("store_theme" in m && String(m.store_theme||"").trim())c.appearance.theme=String(m.store_theme).trim();
+  ["primary","accent","bg"].forEach(k=>{ const key="theme_"+k;
+    if(key in m)c.appearance[k]=String(m[key]||"").trim(); });
+  return normalizeStoreEditor(c);
+}
+
 const productType=p=>["digital","service"].includes(p&&p.product_type)?p.product_type:"physical";
 const productTypeLabel=p=>({digital:"منتج رقمي",service:"خدمة",physical:"منتج مادي"})[productType(p)];
 const isShippable=p=>productType(p)==="physical";
@@ -40,6 +237,7 @@ function checkoutFieldsHTML(){
     :f.type==="select"?`<select name="custom_${i}"><option value="">— اختاري —</option>
       ${f.options.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select>`
     :`<input name="custom_${i}" ${f.type==="tel"?'inputmode="tel"':""}>`}
+    <small class="fieldErr" data-error-for="custom_${i}" role="alert"></small>
   </div>`).join("");
 }
 function collectCustomFields(form){
@@ -60,6 +258,25 @@ function deliveryFeeCalc(baseFee, subtotalAfterDiscount, totalWeightKg){
   return{fee:free?0:baseFee+weightExtra,free,weightExtra};
 }
 const cartWeightKg=lines=>lines.reduce((a,l)=>a+(Number(l.p.weight)||0)*l.qty,0);
+/* شريط الإعلان: عتبة التوصيل المجاني تظهر تلقائياً إذا فعّلها المالك */
+function updateAnnouncementBar(){
+  const a=document.querySelector(".announce"); if(!a) return;
+  a.hidden=EDITOR.announcement.visible===false;
+  const parts=[];
+  if(STORE_CFG.freeThreshold>0)
+    parts.push("🚚 توصيل مجاني للطلبات ابتداءً من "+fmt(STORE_CFG.freeThreshold));
+  const prepTime=EDITOR.preparationTime||STORE_CFG.preparationTime;
+  if(prepTime) parts.push("⏳ مدة التحضير: "+prepTime);
+  if(EDITOR.announcement.text) parts.push(EDITOR.announcement.text);
+  a.textContent=parts.join(" • ");
+}
+/* سطر ثقة اختياري: يفعّله المالك من إعدادات الطلب فقط إذا كان يسمح فعلاً بالمعاينة */
+const inspectLineHTML=()=>STORE_CFG.inspectBeforePay
+  ?`<p class="inspectLine">👀 يمكنك معاينة المنتج عند الاستلام قبل الدفع — إذا لم يعجبك، لا تدفعي.</p>`:"";
+const emailOk=v=>!v||/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+const emailFieldHTML=()=>`<div class="row"><label>${esc(EDITOR.checkoutLabels.email)}</label>
+  <input name="email" type="email" inputmode="email" autocomplete="email" placeholder="مثال: name@example.com">
+  <small class="fieldErr" data-error-for="email" role="alert"></small></div>`;
 /* طلب غير مكتمل: يُحفظ فقط بعد كتابة اسم وهاتف صحيح (لاسترداده بواتساب) */
 let incompleteSavedKey="";
 async function saveIncomplete(name,phone,items,total,source){
@@ -148,7 +365,8 @@ document.addEventListener("click",e=>{
   if(e.target.closest && e.target.closest("[data-mode-toggle]")) cycleMode(); });
 
 function applyWa(){ const u="https://wa.me/"+WA;
-  document.getElementById("waFloat").href=u; document.getElementById("waFooter").href=u; }
+  const f=document.getElementById("waFloat"); if(f)f.href=u;
+  const foot=document.getElementById("waFooter"); if(foot)foot.href=u; }
 applyWa();
 document.getElementById("waFloat").addEventListener("click",()=>trackEvent("whatsapp_click"));
 
@@ -239,8 +457,9 @@ let products = SEED, communes = {}, REVIEWS = [], PAGES = []; // آراء موا
 let cart = JSON.parse(localStorage.getItem("lil_cart") || "[]");
 let favs = JSON.parse(localStorage.getItem("lil_favs") || "[]");
 const app = document.getElementById("app");
-const fmt = n => Number(n||0).toLocaleString("fr-DZ") + " دج";
+const fmt = n => Number(n||0).toLocaleString("fr-DZ") + " " + (EDITOR.currency||"دج");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+applyStoreEditor(EDITOR,{appearance:false});
 const normPhone = p => String(p||"").replace(/[\s-]/g,"").replace(/^\+213/,"0");
 const phoneOk = p => /^0(5|6|7)\d{8}$/.test(normPhone(p));
 /* ===== تحقق ضد الطلبات الوهمية (v14) ===== */
@@ -427,6 +646,7 @@ async function loadData(){
     // إعدادات عامة من schema v2 (واتساب/Pixel) — إذا الجدول ما كانش، نبقاو على config.js
     try {
       const {data:s} = await sb.from("settings").select("*").in("key",PUBLIC_SETTING_KEYS);
+      const settingsMap=Object.fromEntries((s||[]).map(r=>[r.key,r.value||""]));
       const themeSettings = {};
       (s||[]).forEach(r=>{ if(r.key==="whatsapp" && r.value) WA=r.value.replace(/\D/g,"");
                            if(r.key==="meta_pixel_id" && r.value){ PIXEL_ID=r.value.trim(); TRACK.meta=PIXEL_ID; }
@@ -445,15 +665,14 @@ async function loadData(){
                            if(r.key==="popup_code") STORE_CFG.popupCode=r.value||"";
                            if(r.key==="seo_title") STORE_CFG.seoTitle=r.value||"";
                            if(r.key==="seo_description") STORE_CFG.seoDescription=r.value||"";
-                           if(r.key==="announcement" && r.value){ const a=document.querySelector(".announce");
-                             if(a) a.textContent=r.value; }
+                           if(r.key==="announcement") STORE_CFG.announcement=r.value||"";
+                           if(r.key==="inspect_before_pay")
+                             STORE_CFG.inspectBeforePay=["1","true","on","yes"].includes(String(r.value).toLowerCase());
+                           if(r.key==="preparation_time") STORE_CFG.preparationTime=(r.value||"").trim();
                            if(r.key==="store_name" && r.value){ const b=document.querySelector(".brand span");
                              if(b) b.textContent=r.value; document.title=r.value+" — الدفع عند الاستلام"; } });
-      applyWa();
-      if (themeSettings.store_theme || themeSettings.theme_primary)
-        applyTheme(themeSettings.store_theme||STORE_THEME,
-          {primary:themeSettings.theme_primary, accent:themeSettings.theme_accent,
-           bg:themeSettings.theme_bg});
+      applyStoreEditor(editorFromSettingsMap(settingsMap));
+      document.title=EDITOR.identity.name+" — الدفع عند الاستلام";
     } catch(e){}
   }
   if (sb) { try { const {data:pg} = await sb.from("pages").select("*")
@@ -466,14 +685,18 @@ async function loadData(){
 }
 function findVariant(vid){ for (const p of products){ const v=(p.variants||[]).find(x=>x.id===vid); if(v) return {p,v}; } return null; }
 const inStock = p => (p.variants||[]).some(v=>v.stock>0);
-function addToCart(vid, qty){
-  const f = findVariant(vid); if(!f) return;
+/* dest: "checkout" = اشتري الآن مباشرة، "cart" = السلة، "stay" = أضف وابقَ في الصفحة */
+function addToCart(vid, qty, dest){
+  const f = findVariant(vid); if(!f) return false;
   const line = cart.find(i=>i.variant_id===vid);
   const want = (line?line.qty:0) + qty;
-  if (want > f.v.stock){ alert("تبقّى " + f.v.stock + " فقط من هذا اللون والمقاس"); return; }
+  if (want > f.v.stock){ alert("تبقّى " + f.v.stock + " فقط من هذا اللون والمقاس"); return false; }
   if (line) line.qty = want; else cart.push({variant_id:vid, qty});
   pixel("AddToCart", {content_name:f.p.name, value:variantPrice(f.p,f.v)*qty, currency:"DZD", quantity:qty});
-  saveCart(); location.hash = "#/cart";
+  saveCart();
+  if(dest==="stay") return true;
+  location.hash = dest==="checkout" ? "#/checkout" : "#/cart";
+  return true;
 }
 
 /* ===== المتجر ===== */
@@ -594,6 +817,18 @@ const productCustomFields = p => asArray(p&&p.custom_fields)
   .map(x=>({label:String((x&&x.label)||"").trim(), value:String((x&&x.value)||"").trim()}))
   .filter(x=>x.label&&x.value);
 /* السعر القديم يظهر غير إذا كان حقيقي وأكبر من السعر الحالي — بلا تخفيض وهمي */
+const discountPct=(p,price)=>{const old=Number(p&&p.old_price),cur=Number(price||(p&&p.price));
+  return old>cur&&cur>0?Math.round((old-cur)/old*100):0;};
+const discountBadgeHTML=(p,price)=>{const d=discountPct(p,price);
+  return d?`<span class="discountBadge">خصم ${d}%</span>`:"";};
+const COLOR_DOTS={"أسود":"#1a1a1a","أبيض":"#ffffff","أحمر":"#c62828","وردي":"#e88bb0",
+ "زهري":"#e88bb0","أزرق":"#2456a6","كحلي":"#1b2a4a","أخضر":"#2e7d52","بيج":"#d9c3a5",
+ "كريمي":"#f3e9d2","بني":"#6d4c3d","بني غامق":"#4a3226","رمادي":"#8a8a8a","ذهبي":"#c9a227",
+ "فضي":"#c0c0c0","بنفسجي":"#7c3aed","موف":"#b39ddb","عنابي":"#6e1423","خمري":"#6e1423",
+ "تركوازي":"#1abc9c","فيروزي":"#1abc9c","أصفر":"#f2c94c","برتقالي":"#e67e22",
+ "زيتي":"#6b7c4a","سماوي":"#7fb3d5","فوشيا":"#d63384","ماجنتا":"#c2187a"};
+const colorDotHTML=value=>{const c=COLOR_DOTS[String(value||"").trim()];
+  return c?`<span class="colorDot" style="background:${c}" aria-hidden="true"></span>`:"";};
 const oldPriceHTML = (p,price) => (Number(p&&p.old_price)>Number(price||p.price))
   ? `<span class="oldPrice">${fmt(p.old_price)}</span>
      <span class="badge riskLow">وفّري ${fmt(p.old_price-(price||p.price))}</span>` : "";
@@ -638,28 +873,63 @@ async function uploadMedia(file, kind){
   throw new Error("لم يُرفع الفيديو — شغّل supabase-schema-v10.sql أولاً (bucket product-media)، أو ضع رابط فيديو مباشراً.");
 }
 function productCard(p){
-  const img = (p.variants[0]||{}).image_url || "assets/logo.png";
+  const img = (p.variants[0]||{}).image_url || EDITOR.identity.logo;
   return `<article class="card">
     <button class="favBtn ${isFav(p.id)?"on":""}" data-fav="${p.id}" aria-label="المفضلة">${isFav(p.id)?"♥":"♡"}</button>
     <a href="#/product/${p.id}"><img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy"></a>
+    <span class="cardBadges">${discountBadgeHTML(p)}${inStock(p)
+      ?((p.variants||[]).reduce((a,v)=>a+(v.stock||0),0)<=3
+        ?`<span class="stockBadge low">كمية محدودة</span>`:`<span class="stockBadge">${esc(EDITOR.productLabels.available)}</span>`)
+      :`<span class="stockBadge out">${esc(EDITOR.productLabels.soldOut)}</span>`}</span>
     <div class="pad"><span class="badge">${esc(p.category||"أخرى")}</span>${productType(p)!=="physical"?`<span class="badge riskLow">${productTypeLabel(p)} — بلا توصيل</span>`:""}
     <h3>${esc(p.name)}</h3>${p.brand?`<p class="brandLine">${esc(p.brand)}</p>`:""}
     <div class="price">${fmt(p.price)}${oldPriceHTML(p)}</div>
-    <p>${inStock(p) ? '<span class="ok">متوفر</span>' : '<span class="soldout">نفد المخزون</span>'}</p>
-    <a class="btn" href="#/product/${p.id}">${inStock(p)?"اطلبي الآن":"عرض التفاصيل"}</a></div></article>`;
+    <p>${inStock(p) ? `<span class="ok">${esc(EDITOR.productLabels.available)}</span>` : `<span class="soldout">${esc(EDITOR.productLabels.soldOut)}</span>`}</p>
+    <a class="btn" href="#/product/${p.id}">${esc(inStock(p)?EDITOR.productLabels.orderNow:EDITOR.productLabels.details)}</a></div></article>`;
 }
 function bindFavs(scope, rerender){
   scope.querySelectorAll("[data-fav]").forEach(b=>b.onclick=e=>{e.preventDefault();toggleFav(b.dataset.fav);rerender();});
 }
-const FAQ_HTML = `<section class="infoBox"><h2>أسئلة شائعة</h2>
-  <details><summary>كيف أطلب؟</summary><p>اختاري المنتج واللون والمقاس، ثم املئي الاسم ورقم الهاتف والولاية والبلدية وأكدي الطلب. سنتصل بك للتأكيد قبل الإرسال.</p></details>
-  <details><summary>كيف أدفع؟</summary><p>الدفع عند الاستلام نقداً عند وصول السلعة إليك. لا يوجد دفع مسبق.</p></details>
-  <details><summary>كم تبلغ رسوم التوصيل؟</summary><p>تختلف رسوم التوصيل بحسب الولاية وطريقة التوصيل (إلى المكتب أو إلى المنزل)، ويظهر السعر الإجمالي في استمارة الطلب قبل التأكيد. التوصيل إلى المكتب أقل تكلفة في الغالب.</p></details>
-  <details><summary>متى يصلني الطلب؟</summary><p>تختلف مدة التوصيل بحسب الولاية وشركة التوصيل، وسنؤكد معك عبر الهاتف قبل الإرسال.</p></details>
-  <details><summary>ماذا أفعل إذا وصلني لون خاطئ أو منتج به عيب؟</summary><p>تواصلي معنا عبر واتساب خلال 24 ساعة مع إرفاق صورة، وسنستبدل المنتج أو نجد حلاً مناسباً.</p></details></section>
-  <section class="infoBox"><h2>سياسة التوصيل والتبديل</h2>
-  <p>الدفع عند الاستلام، ويتم تأكيد كل طلب عبر الهاتف قبل الإرسال. يُستبدل المنتج إذا وصل بلون خاطئ أو به عيب في الصنع، وذلك خلال 24 ساعة من الاستلام مع إرفاق صورة عبر واتساب. لا يوجد استرجاع عام بعد الاستعمال.</p></section>`;
-
+function policiesHTML(){
+  const p=EDITOR.policies;
+  return `<section class="infoBox"><h2>سياسة التوصيل والتبديل</h2>
+    ${p.delivery?`<div class="richDesc">${richText(p.delivery)}</div>`:""}
+    ${EDITOR.preparationTime?`<p>⏳ مدة التحضير قبل الإرسال: <b>${esc(EDITOR.preparationTime)}</b>.</p>`:""}
+    ${p.returns?`<div class="richDesc">${richText(p.returns)}</div>`:""}
+    ${p.privacy?`<h3>الخصوصية</h3><div class="richDesc">${richText(p.privacy)}</div>`:""}
+  </section>`;
+}
+function faqSectionHTML(title){
+  const t=title||editorSection("faq").title||"أسئلة شائعة";
+  return `<section class="infoBox"><h2>${esc(t)}</h2>
+    ${EDITOR.faq.map(f=>`<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join("")}
+  </section>${policiesHTML()}`;
+}
+function newsletterHTML(title){
+  const n=EDITOR.newsletter;
+  return `<section class="infoBox newsletterBox"><h2>${esc(title||n.title)}</h2>
+    ${n.text?`<p>${esc(n.text)}</p>`:""}
+    <form id="newsletterForm" class="toolbar">
+      <input name="email" type="email" required inputmode="email" autocomplete="email"
+        placeholder="${esc(n.placeholder)}" aria-label="${esc(n.placeholder)}">
+      <button class="btn" type="submit">${esc(n.button)}</button></form>
+    <p class="err" id="newsletterMsg" role="status"></p></section>`;
+}
+function bindNewsletter(){
+  const f=document.getElementById("newsletterForm"); if(!f)return;
+  f.onsubmit=async e=>{ e.preventDefault();
+    const email=f.querySelector('[name="email"]').value.trim(), msg=document.getElementById("newsletterMsg");
+    if(!emailOk(email)||!email){msg.textContent="اكتبي بريداً إلكترونياً صحيحاً";return;}
+    let saved=false;
+    if(sb){ try{ const {error}=await sb.from("newsletter_subscribers")
+      .insert({email:email.toLowerCase()});
+      saved=!error||error.code==="23505"; }catch(err){} }
+    if(saved){ msg.className="ok"; msg.textContent="تم الاشتراك ✓ شكراً لك"; f.reset(); return; }
+    // قبل schema v17: الاشتراك عبر واتساب حتى لا تضيع الزبونة
+    msg.className="ok"; msg.innerHTML=`<a target="_blank" rel="noopener"
+      href="https://wa.me/${esc(WA)}?text=${encodeURIComponent("أود الاشتراك في نشرة "+EDITOR.identity.name+": "+email)}">
+      أكملي الاشتراك عبر واتساب ›</a>`; };
+}
 function viewHome(){
   const cats = ["الكل", ...new Set(products.map(p=>p.category||"أخرى"))];
   let list = products.filter(p =>
@@ -668,36 +938,76 @@ function viewHome(){
     (!shopState.q || (p.name+" "+(p.description||"")).includes(shopState.q)));
   if (shopState.sort==="priceAsc") list=[...list].sort((a,b)=>a.price-b.price);
   if (shopState.sort==="priceDesc") list=[...list].sort((a,b)=>b.price-a.price);
-  const offers = products.filter(inStock);
-  app.innerHTML = `<section class="hero"><img src="assets/logo.png" alt="">
-    <h1>Lil Shopping</h1><p>ملابس نسائية — الدفع عند الاستلام في جميع الولايات</p>
-    <span class="badge">الدفع عند الاستلام</span><span class="badge">تأكيد بالهاتف قبل الإرسال</span><span class="badge">السعر الإجمالي يظهر قبل الطلب</span><span class="badge">التوصيل إلى المكتب أو إلى المنزل</span></section>
-    ${offers.length?`<section><h2>متوفر الآن</h2><div class="grid">${offers.map(productCard).join("")}</div></section>`:""}
-    <section><h2>كل المنتجات</h2>
-    <div class="toolbar">
-      <input id="q" type="search" placeholder="ابحثي عن منتج…" value="${esc(shopState.q)}">
-      <select id="sort"><option value="new">الأحدث</option>
-        <option value="priceAsc" ${shopState.sort==="priceAsc"?"selected":""}>السعر: من الأقل</option>
-        <option value="priceDesc" ${shopState.sort==="priceDesc"?"selected":""}>السعر: من الأعلى</option></select>
-      <button class="btn small ${shopState.favOnly?"":"ghost"}" id="favOnly">♥ المفضلة</button>
-    </div>
-    <div class="chips">${cats.map(c=>`<button class="chip ${shopState.cat===c?"on":""}" data-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div>
-    ${list.length?`<div class="grid">${list.map(productCard).join("")}</div>`
-      :`<p>لم نجد أي منتج مطابق لبحثك.</p>`}
-    </section>
-    ${PAGES.filter(pg=>(pg.kind||"page")==="blog").length?`<section><h2>من المدونة</h2>
-      <div class="grid">${PAGES.filter(pg=>(pg.kind||"page")==="blog").slice(0,3).map(pg=>
+  const discounted=products.filter(p=>inStock(p)&&Number(p.old_price)>Number(p.price));
+  const offers = discounted.length?discounted:products.filter(inStock);
+  const blogPosts=PAGES.filter(pg=>(pg.kind||"page")==="blog");
+  const latestReviews=[...REVIEWS].slice(0,6);
+  const heroBtn=EDITOR.hero.buttonText?(
+    EDITOR.hero.buttonLink.startsWith("#/")&&EDITOR.hero.buttonLink.length>2&&
+    !EDITOR_SECTION_DEFS.some(([id])=>EDITOR.hero.buttonLink==="#/"+id)
+      ?`<a class="btn heroBtn" href="${esc(EDITOR.hero.buttonLink)}">${esc(EDITOR.hero.buttonText)}</a>`
+      :`<button type="button" class="btn heroBtn" data-scroll-section="${esc(
+        EDITOR.hero.buttonLink.replace(/^#\/?/,"")||"featured")}">${esc(EDITOR.hero.buttonText)}</button>`):"";
+  const sectionHTML={
+    hero:`<section class="hero" id="section-hero">
+      ${EDITOR.hero.image?`<img src="${esc(EDITOR.hero.image)}" alt="${esc(EDITOR.identity.name)}">`:""}
+      <h1>${esc(EDITOR.hero.title||EDITOR.identity.name)}</h1>
+      ${EDITOR.hero.subtitle?`<p>${esc(EDITOR.hero.subtitle)}</p>`:""}
+      ${heroBtn}
+      <div class="heroBadges">${EDITOR.hero.badges.map(b=>`<span class="badge">${esc(b)}</span>`).join("")}
+      ${EDITOR.preparationTime?`<span class="badge">⏳ مدة التحضير: ${esc(EDITOR.preparationTime)}</span>`:""}</div>
+    </section>`,
+    categories:`<section id="section-categories"><h2>${esc(editorSection("categories").title)}</h2>
+      <div class="chips">${cats.map(c=>`<button class="chip ${shopState.cat===c?"on":""}"
+        data-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div></section>`,
+    featured:`<section id="section-featured"><h2>${esc(editorSection("featured").title)}</h2>
+      <div class="toolbar">
+        <input id="q" type="search" placeholder="ابحثي عن منتج…" value="${esc(shopState.q)}">
+        <select id="sort"><option value="new">الأحدث</option>
+          <option value="priceAsc" ${shopState.sort==="priceAsc"?"selected":""}>السعر: من الأقل</option>
+          <option value="priceDesc" ${shopState.sort==="priceDesc"?"selected":""}>السعر: من الأعلى</option></select>
+        <button class="btn small ${shopState.favOnly?"":"ghost"}" id="favOnly">♥ ${esc(EDITOR.nav.favorites)}</button>
+      </div>
+      ${list.length?`<div class="grid">${list.map(productCard).join("")}</div>`
+        :`<p>لم نجد أي منتج مطابق لبحثك.</p>`}</section>`,
+    offers:offers.length?`<section id="section-offers"><h2>${esc(editorSection("offers").title)}</h2>
+      <div class="grid">${offers.map(productCard).join("")}</div></section>`:"",
+    reviews:`<section id="section-reviews" class="infoBox"><h2>${esc(editorSection("reviews").title)}</h2>
+      ${latestReviews.length?latestReviews.map(r=>{const prod=products.find(x=>x.id===r.product_id);
+        return `<div class="reviewRow"><b>${esc(r.name)}</b>
+          <span class="stars">${stars(r.rating)}</span>
+          ${prod?`<small>${esc(prod.name)}</small>`:""}
+          ${r.text?`<p>${esc(r.text)}</p>`:""}</div>`;}).join("")
+        :`<p>لا توجد آراء منشورة بعد — آراء الزبائن الحقيقية تظهر هنا بعد موافقة المتجر.</p>`}
+    </section>`,
+    blog:blogPosts.length?`<section id="section-blog"><h2>${esc(editorSection("blog").title)}</h2>
+      <div class="grid">${blogPosts.slice(0,3).map(pg=>
         `<article class="card"><div class="pad"><h3>${esc(pg.title)}</h3>
         <p>${esc(String(pg.body||"").slice(0,140))}…</p>
         <a class="btn small" href="#/page/${esc(pg.slug||pg.id)}">اقرئي المقال</a></div></article>`).join("")}</div>
-      <p><a href="#/blog">كل المقالات ›</a></p></section>`:""}
-    ${FAQ_HTML}`;
-  document.getElementById("q").oninput = e=>{ shopState.q=e.target.value.trim();
+      <p><a href="#/blog">كل المقالات ›</a></p></section>`:"",
+    faq:`<div id="section-faq">${faqSectionHTML(editorSection("faq").title)}</div>`,
+    newsletter:`<div id="section-newsletter">${newsletterHTML(editorSection("newsletter").title)}</div>`
+  };
+  app.innerHTML=EDITOR.sections.filter(sec=>sec.visible)
+    .map(sec=>sectionHTML[sec.id]||"").join("");
+  const q=document.getElementById("q");
+  if(q)q.oninput=e=>{ shopState.q=e.target.value.trim();
     const pos=e.target.selectionStart; viewHome();
-    const q=document.getElementById("q"); q.focus(); q.setSelectionRange(pos,pos); };
-  document.getElementById("sort").onchange = e=>{ shopState.sort=e.target.value; viewHome(); };
-  document.getElementById("favOnly").onclick = ()=>{ shopState.favOnly=!shopState.favOnly; viewHome(); };
-  app.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{ shopState.cat=b.dataset.cat; viewHome(); });
+    const nq=document.getElementById("q"); if(nq){nq.focus();nq.setSelectionRange(pos,pos);} };
+  const sort=document.getElementById("sort");
+  if(sort)sort.onchange=e=>{ shopState.sort=e.target.value; viewHome(); };
+  const favOnly=document.getElementById("favOnly");
+  if(favOnly)favOnly.onclick=()=>{ shopState.favOnly=!shopState.favOnly; viewHome(); };
+  app.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{
+    shopState.cat=b.dataset.cat; viewHome();
+    const target=document.getElementById("section-featured");
+    if(target&&target.scrollIntoView)target.scrollIntoView({behavior:"smooth"}); });
+  app.querySelectorAll("[data-scroll-section]").forEach(b=>b.onclick=()=>{
+    const target=document.getElementById("section-"+b.dataset.scrollSection)||
+      document.getElementById("section-featured");
+    if(target&&target.scrollIntoView)target.scrollIntoView({behavior:"smooth"}); });
+  bindNewsletter();
   bindFavs(app, viewHome);
 }
 
@@ -716,7 +1026,7 @@ const stars = n => "★".repeat(Math.max(0,Math.min(5,n))) + "☆".repeat(5-Math
 function reviewsHTML(p){
   const list = REVIEWS.filter(r=>r.product_id===p.id);
   const avg = list.length ? (list.reduce((a,r)=>a+r.rating,0)/list.length).toFixed(1) : null;
-  return `<section class="infoBox" id="reviewsBox"><h2>آراء الزبائن ${avg?`— ${avg} ${stars(Math.round(avg))} (${list.length})`:""}</h2>
+  return `<section class="infoBox" id="reviewsBox"><h2>${esc(EDITOR.productLabels.reviews)} ${avg?`— ${avg} ${stars(Math.round(avg))} (${list.length})`:""}</h2>
   ${list.length ? list.map(r=>`<div class="reviewRow"><b>${esc(r.name)}</b>
     <span class="stars">${stars(r.rating)}</span>
     <small>${new Date(r.created_at).toLocaleDateString("fr-DZ")}</small>
@@ -749,43 +1059,126 @@ function bindReviewForm(p){
 /* ===== صفحة منتج احترافية: معرض/تكبير + عينات لون بالصور + مقاسات + كمية ===== */
 function trustBadgesHTML(){
   return `<div class="pdTrust">
-    <div><span aria-hidden="true">💵</span><b>الدفع عند الاستلام</b><small>لا دفع مسبق</small></div>
-    <div><span aria-hidden="true">📞</span><b>تأكيد بالهاتف</b><small>قبل إرسال الطلب</small></div>
-    <div><span aria-hidden="true">🚚</span><b>مكتب أو منزل</b><small>حسب ولايتك وبلديتك</small></div>
-    <div><span aria-hidden="true">↩️</span><b>استبدال العيب</b><small>لون خاطئ أو عيب خلال 24 ساعة</small></div>
+    ${EDITOR.trust.map(t=>`<div><span aria-hidden="true">${esc(t.icon)}</span>
+      <b>${esc(t.title)}</b>${t.subtitle?`<small>${esc(t.subtitle)}</small>`:""}</div>`).join("")}
+    ${STORE_CFG.inspectBeforePay?`<div><span aria-hidden="true">👀</span><b>عايني قبل الدفع</b><small>افحصي المنتج عند الاستلام</small></div>`:""}
   </div>`;
 }
 function qtyStepperHTML(qty,max,ids){
   const atMax=max>0&&qty>=max;
-  return `<div class="pdQty"><label for="${ids.input}">الكمية</label>
+  return `<div class="pdQty"><label for="${ids.input}">${esc(EDITOR.productLabels.quantity)}</label>
     <div class="qtyStepper">
       <button type="button" class="qtyBtn" id="${ids.minus}" ${qty<=1?"disabled":""} aria-label="إنقاص الكمية">−</button>
       <input id="${ids.input}" class="qtyInput" type="number" inputmode="numeric" min="1"
-        ${max>0?`max="${max}"`:""} value="${qty}" aria-label="الكمية">
+        ${max>0?`max="${max}"`:""} value="${qty}" aria-label="${esc(EDITOR.productLabels.quantity)}">
       <button type="button" class="qtyBtn" id="${ids.plus}" ${atMax?"disabled":""} aria-label="زيادة الكمية">+</button>
     </div>
     ${max>0?`<small class="pdQtyMax">${atMax?"وصلتِ إلى أقصى كمية متوفرة ("+max+")":"المتوفر من هذه التركيبة: "+max+" قطعة"}</small>`:""}
   </div>`;
 }
-function galleryHTML(imgs,current,alt){
-  const list=(imgs&&imgs.length)?imgs:["assets/logo.png"];
+function galleryHTML(imgs,current,alt,badgesHTML){
+  const list=(imgs&&imgs.length)?imgs:[EDITOR.identity.logo];
   const idx=Math.max(0,list.indexOf(current));
   const cur=list[idx]||list[0];
   return `<div class="pdGallery">
-    <div class="pdMainWrap" data-zoomwrap title="اضغطي للتكبير">
+    <div class="pdMainWrap" data-zoomwrap title="اضغطي لعرض الصورة بملء الشاشة">
       <img class="main pdMain" src="${esc(cur)}" alt="${esc(alt||"")}">
+      ${badgesHTML?`<span class="pdGalleryBadges">${badgesHTML}</span>`:""}
       ${list.length>1?`<button type="button" class="pdArrow pdPrev" data-galnav="-1" aria-label="الصورة السابقة">›</button>
       <button type="button" class="pdArrow pdNext" data-galnav="1" aria-label="الصورة التالية">‹</button>
       <span class="pdCounter" dir="ltr">${idx+1} / ${list.length}</span>`:""}
-      <span class="pdZoomHint">🔍 اضغطي على الصورة للتكبير</span>
+      <span class="pdZoomHint">🔍 اضغطي على الصورة لعرضها بملء الشاشة</span>
     </div>
     ${list.length>1?`<div class="thumbs pdThumbs">${list.map((u,i)=>
       `<button type="button" class="pdThumb ${i===idx?"on":""}" data-galidx="${i}"
         aria-label="صورة ${i+1}"><img src="${esc(u)}" alt="${esc(alt||"")}" loading="lazy"></button>`).join("")}</div>`:""}
   </div>`;
 }
-function bindGallery(scope,imgs,onPick){
-  const list=(imgs&&imgs.length)?imgs:["assets/logo.png"];
+/* عارض صور بملء الشاشة: ضغط الصورة الرئيسية يفتحه (أسهم/مصغرات/سحب/Escape) */
+function openImageViewer(imgs,startIdx,alt,onPick){
+  const list=(imgs&&imgs.length)?imgs:[EDITOR.identity.logo];
+  let idx=Math.max(0,Math.min(list.length-1,startIdx||0));
+  document.querySelectorAll(".imgViewer").forEach(x=>x.remove());
+  const box=document.createElement("div"); box.className="imgViewer";
+  box.setAttribute("role","dialog"); box.setAttribute("aria-modal","true");
+  box.setAttribute("aria-label","عارض صور المنتج بملء الشاشة");
+  const draw=()=>{ box.innerHTML=`
+    <button type="button" class="imgViewerClose" aria-label="إغلاق العارض">×</button>
+    <span class="imgViewerCounter" dir="ltr">${idx+1} / ${list.length}</span>
+    <img class="imgViewerImg" src="${esc(list[idx])}" alt="${esc(alt||"")}">
+    ${list.length>1?`<button type="button" class="imgViewerNav imgViewerPrev" aria-label="الصورة السابقة">›</button>
+    <button type="button" class="imgViewerNav imgViewerNext" aria-label="الصورة التالية">‹</button>
+    <div class="imgViewerThumbs">${list.map((u,i)=>`<button type="button" class="imgViewerThumb ${i===idx?"on":""}"
+      data-viewidx="${i}" aria-label="صورة ${i+1}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join("")}</div>`:""}`;
+    box.querySelector(".imgViewerClose").onclick=close;
+    const prev=box.querySelector(".imgViewerPrev"), next=box.querySelector(".imgViewerNext");
+    if(prev)prev.onclick=()=>go(idx-1); if(next)next.onclick=()=>go(idx+1);
+    box.querySelectorAll("[data-viewidx]").forEach(b=>b.onclick=()=>go(Number(b.dataset.viewidx))); };
+  const go=n=>{ idx=(n+list.length)%list.length; draw();
+    if(onPick)onPick(list[idx],true); };
+  const close=()=>{ box.remove(); document.removeEventListener("keydown",onKey);
+    document.body.classList.remove("viewerOpen"); };
+  const onKey=e=>{ if(e.key==="Escape")close();
+    else if(e.key==="ArrowLeft")go(idx+1); else if(e.key==="ArrowRight")go(idx-1); };
+  box.addEventListener("click",e=>{ if(e.target===box)close(); });
+  let tx=null;
+  box.addEventListener("touchstart",e=>{tx=e.changedTouches[0].clientX;},{passive:true});
+  box.addEventListener("touchend",e=>{ if(tx===null||list.length<2)return;
+    const dx=e.changedTouches[0].clientX-tx; tx=null;
+    if(Math.abs(dx)>=40)go(idx+(dx>0?-1:1)); },{passive:true});
+  document.addEventListener("keydown",onKey);
+  document.body.appendChild(box); document.body.classList.add("viewerOpen"); draw();
+  const c=box.querySelector(".imgViewerClose"); if(c&&c.focus)c.focus();
+  return box;
+}
+/* دليل المقاسات: من حقل مخصص في المنتج إن وُجد، وإلا جدول افتراضي تقريبي */
+const SIZE_GUIDE_DEFAULT={XS:[84,66,90,132],S:[88,70,94,134],M:[92,74,98,136],
+  L:[98,80,104,138],XL:[104,86,110,140],XXL:[112,94,118,142],
+  "36":[84,66,90,132],"38":[88,70,94,134],"40":[92,74,98,136],"42":[98,80,104,138],
+  "44":[104,86,110,140],"46":[112,94,118,142],"48":[120,102,126,144]};
+function sizeGuideRows(p,groups){
+  const field=productCustomFields(p).find(f=>/دليل المقاس|جدول المقاس|size guide/i.test(f.label));
+  if(field){
+    const rows=String(field.value).split(/\n|;/).map(x=>x.trim()).filter(Boolean)
+      .map(line=>{ const m=line.split(/[:|\-–]/).map(x=>x.trim()).filter(Boolean);
+        return m.length>=2?[m[0],m.slice(1).join(" — ")]:null; }).filter(Boolean);
+    return {custom:true,rows,text:field.value};
+  }
+  const sizeGroup=(groups||[]).find(g=>g.key==="size"||g.type==="size");
+  const values=(sizeGroup?sizeGroup.values:["S","M","L","XL"])
+    .filter(v=>SIZE_GUIDE_DEFAULT[String(v).trim().toUpperCase()]||SIZE_GUIDE_DEFAULT[v]);
+  return {custom:false,rows:(values.length?values:["S","M","L","XL"]).map(v=>{
+    const m=SIZE_GUIDE_DEFAULT[String(v).trim().toUpperCase()]||SIZE_GUIDE_DEFAULT[v];
+    return [v,m[0],m[1],m[2],m[3]];})};
+}
+function openSizeGuide(p,groups){
+  document.querySelectorAll(".sizeGuideOverlay").forEach(x=>x.remove());
+  const g=sizeGuideRows(p,groups);
+  const box=document.createElement("div"); box.className="sizeGuideOverlay popupOverlay";
+  box.innerHTML=`<div class="popupCard sizeGuideCard" role="dialog" aria-modal="true" aria-label="دليل المقاسات">
+    <button type="button" class="popupClose" aria-label="إغلاق دليل المقاسات">×</button>
+    <h2>📏 دليل المقاسات</h2>
+    ${g.custom?(g.rows.length?`<div class="sizeGuideTableWrap"><table class="sizeGuideTable">
+      <tr><th>المقاس</th><th>القياسات</th></tr>
+      ${g.rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join("")}</table></div>`
+      :`<p>${esc(g.text)}</p>`)
+    :`<div class="sizeGuideTableWrap"><table class="sizeGuideTable">
+      <tr><th>المقاس</th><th>الصدر (سم)</th><th>الخصر (سم)</th><th>الأرداف (سم)</th><th>الطول (سم)</th></tr>
+      ${g.rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join("")}
+      </table></div>
+      <p><small>قياسات تقريبية إرشادية قد تختلف بحسب القصّة والقماش — إذا كنتِ بين مقاسين اختاري الأكبر، أو اسألينا عبر واتساب قبل الطلب.</small></p>`}
+    <button type="button" class="btn sizeGuideOk">فهمت، شكراً</button></div>`;
+  document.body.appendChild(box);
+  const close=()=>{box.remove();document.removeEventListener("keydown",onKey);};
+  const onKey=e=>{if(e.key==="Escape")close();};
+  document.addEventListener("keydown",onKey);
+  box.querySelector(".popupClose").onclick=close;
+  box.querySelector(".sizeGuideOk").onclick=close;
+  box.onclick=e=>{if(e.target===box)close();};
+  return box;
+}
+function bindGallery(scope,imgs,onPick,alt){
+  const list=(imgs&&imgs.length)?imgs:[EDITOR.identity.logo];
   const wrap=scope.querySelector("[data-zoomwrap]");
   const img=wrap?wrap.querySelector(".pdMain"):null;
   const curIdx=()=>{ const on=scope.querySelector(".pdThumb.on");
@@ -793,7 +1186,8 @@ function bindGallery(scope,imgs,onPick){
   if(wrap&&img){
     wrap.addEventListener("click",e=>{
       if(e.target.closest("[data-galnav]")) return;
-      wrap.classList.toggle("zoomed"); });
+      openImageViewer(list,curIdx(),alt||(img?img.alt:""),
+        (u,fromViewer)=>{ if(onPick)onPick(u,fromViewer); }); });
     const move=e=>{ if(!wrap.classList.contains("zoomed")) return;
       const r=wrap.getBoundingClientRect();
       const x=((e.clientX-r.left)/r.width*100).toFixed(1);
@@ -830,13 +1224,13 @@ function optionSelectorHTML(groups, variants, sel, attr){
     <div class="${isSwatch?"pdSwatches":"pdPills"}">${vals.map(({value,stock,price})=>{
       const img=isSwatch?imgFor(value):"";
       const on=sel[g.key]===value, out=stock<=0;
-      const stockTxt=out?"نفد المخزون":"متوفر: "+stock;
+      const stockTxt=out?EDITOR.productLabels.soldOut:EDITOR.productLabels.available+": "+stock;
       if(isSwatch) return `<button type="button" class="variantBtn pdSwatch ${on?"on":""} ${out?"out":""}"
         ${attr}="${esc(g.key)}" data-optvalue="${esc(value)}" ${out||locked?"disabled":""}
         aria-pressed="${on}" title="${esc(g.name)}: ${esc(value)} — ${stockTxt}">
         ${img?`<img class="pdSwatchImg" src="${esc(img)}" alt="${esc(value)}" loading="lazy">`
              :`<span class="pdSwatchImg pdSwatchBlank">${esc(value.slice(0,1))}</span>`}
-        <span class="pdSwatchName">${esc(value)}</span>
+        <span class="pdSwatchName">${g.key==="color"||g.type==="color"?colorDotHTML(value):""}${esc(value)}</span>
         <small class="pdSwatchStock">${stockTxt}${Number(price)>0?" · "+fmt(price):""}</small>
         ${on?`<span class="pdCheck" aria-hidden="true">✓</span>`:""}</button>`;
       return `<button type="button" class="variantBtn pdPill ${on?"on":""} ${out?"out":""}"
@@ -848,11 +1242,64 @@ function optionSelectorHTML(groups, variants, sel, attr){
     (nextIdx>0?`<p class="err" id="variantHint">اختاري ${esc(groups[nextIdx].name)} لإتمام الطلب.</p>`:"") +
     `</div>`;
 }
+/* تبويبات صفحة المنتج: الوصف / معلومات إضافية / التوصيل والاسترجاع / الآراء */
+function productTabsHTML(p, vars, groups, reviewsCount){
+  const colors=[...new Set(vars.flatMap(v=>variantOptionEntries(v)
+    .filter(e=>e.key==="color").map(e=>e.value)))];
+  const sizes=[...new Set(vars.flatMap(v=>variantOptionEntries(v)
+    .filter(e=>e.key==="size").map(e=>e.value)))];
+  const otherGroups=groups.filter(g=>!["color","size"].includes(g.key));
+  const fabric=(productCustomFields(p).find(f=>/قماش|خامة|fabric/i.test(f.label))||{}).value;
+  const infoRows=[
+    colors.length?["الألوان المتوفرة",colors.join("، ")]:null,
+    sizes.length?["المقاسات المتوفرة",sizes.join("، ")]:null,
+    ...otherGroups.map(g=>[g.name,g.values.join("، ")]),
+    fabric?["القماش / الخامة",fabric]:null,
+    p.brand?["الماركة",p.brand]:null,
+    p.sku?["رمز المنتج (SKU)",p.sku]:null,
+    Number(p.weight)>0?["الوزن",p.weight+" كغ"]:null,
+    ...productCustomFields(p).filter(f=>f.value!==fabric).map(f=>[f.label,f.value]),
+  ].filter(Boolean);
+  const tabs=[
+    ["desc",EDITOR.productLabels.description,`<div class="richDesc">${richText(p.description||"لا يوجد وصف إضافي لهذا المنتج بعد.")}</div>
+      ${productFeatures(p).length?`<ul class="lpBenefits">${productFeatures(p).map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`:""}`],
+    ["info",EDITOR.productLabels.info,infoRows.length
+      ?`<div class="summary">${infoRows.map(([k,v])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>`
+      :`<p>لا توجد معلومات إضافية بعد — اسألينا عبر واتساب عن اللون والمقاس والقماش.</p>`],
+    ["ship",EDITOR.productLabels.shipping,`
+      <div class="richDesc">${richText(EDITOR.policies.delivery)}</div>
+      ${STORE_CFG.preparationTime?`<p>⏳ مدة تحضير الطلب قبل الإرسال: <b>${esc(STORE_CFG.preparationTime)}</b>، ثم تبدأ مدة التوصيل بحسب الولاية.</p>`:""}
+      <p>التوصيل إلى المكتب أو إلى المنزل بحسب الولاية والبلدية، ويظهر السعر الإجمالي قبل تأكيد الطلب.
+      ${STORE_CFG.freeThreshold>0?`التوصيل مجاني للطلبات ابتداءً من ${fmt(STORE_CFG.freeThreshold)}.`:""}</p>
+      ${STORE_CFG.inspectBeforePay?`<p>يمكنك معاينة المنتج عند الاستلام قبل الدفع.</p>`:""}
+      <div class="richDesc">${richText(EDITOR.policies.returns)}</div>`],
+    ["reviews",`${EDITOR.productLabels.reviews} (${reviewsCount})`,reviewsHTML(p)],
+  ];
+  return `<section class="infoBox pdTabsBox">
+    <div class="pdTabs" role="tablist">${tabs.map(([id,label],i)=>
+      `<button type="button" class="pdTab ${i===0?"on":""}" role="tab" aria-selected="${i===0}"
+        data-pdtab="${id}">${esc(label)}</button>`).join("")}</div>
+    ${tabs.map(([id,,body],i)=>`<div class="pdTabPanel" data-pdpanel="${id}" ${i?"hidden":""}>${body}</div>`).join("")}
+  </section>`;
+}
+function bindProductTabs(scope){
+  scope.querySelectorAll("[data-pdtab]").forEach(btn=>btn.onclick=()=>{
+    scope.querySelectorAll("[data-pdtab]").forEach(b=>{
+      b.classList.toggle("on",b===btn); b.setAttribute("aria-selected",b===btn);});
+    scope.querySelectorAll("[data-pdpanel]").forEach(panel=>
+      panel.hidden=panel.dataset.pdpanel!==btn.dataset.pdtab);
+  });
+  scope.querySelectorAll('a[href="#reviewsBox"]').forEach(a=>a.onclick=e=>{
+    e.preventDefault();
+    const t=scope.querySelector('[data-pdtab="reviews"]'); if(t)t.click();
+    const box=scope.querySelector(".pdTabsBox");
+    if(box&&box.scrollIntoView)box.scrollIntoView({behavior:"smooth",block:"start"});});
+}
 function viewProduct(id){
   const p = products.find(x=>x.id===id); if(!p){ app.innerHTML="<p>المنتج غير موجود</p>"; return; }
   pixel("ViewContent", {content_name:p.name, value:p.price, currency:"DZD"});
   trackEvent("product_view", p.id);
-  setSeoMeta((p.seo_title||p.name)+" — Lil Shopping",
+  setSeoMeta((p.seo_title||p.name)+" — "+EDITOR.identity.name,
     p.seo_description||String(p.description||"").replace(/[*#]/g,"").slice(0,160));
   const vars=(p.variants||[]).map(v=>({...v,...parseVariant(v)}));
   const groups=normalizeOptionGroups(p.option_groups, vars);
@@ -860,6 +1307,21 @@ function viewProduct(id){
   let sel={}, qty=1, gallerySel="";
   let pdWilaya=0, pdType="desk";
   try{ pdWilaya=Number(localStorage.getItem("lil_wilaya"))||0; }catch(e){}
+  /* استمارة الطلب السريع المدمجة: نحفظ ما كتبته الزبونة عند أي إعادة رسم
+     (تغيير لون/مقاس/كمية/صورة) حتى لا يضيع الاسم والهاتف والبلدية. */
+  let qfState={}, qfAB=null;
+  const captureQuickForm=()=>{ const f=document.getElementById("quickOrderForm"); if(!f)return;
+    qfState={}; f.querySelectorAll("input,select,textarea").forEach(el=>{
+      if(!el.name)return;
+      if(el.type==="radio"){ if(el.checked)qfState[el.name]=el.value; }
+      else if(el.type==="checkbox")qfState[el.name]=el.checked;
+      else qfState[el.name]=el.value; });
+    if(qfAB)qfAB.human=!!qfState.humanCheck; };
+  const restoreQuickForm=f=>{ Object.entries(qfState).forEach(([name,val])=>{
+    f.querySelectorAll(`[name="${name}"]`).forEach(el=>{
+      if(el.type==="radio")el.checked=el.value===val;
+      else if(el.type==="checkbox")el.checked=!!val;
+      else el.value=val; }); }); };
   const pick=()=>pickVariantByOptions(groups,vars,sel);
   const related = products.filter(x=>x.id!==p.id)
     .sort((a,b)=>((b.category===p.category)-(a.category===p.category))
@@ -867,6 +1329,182 @@ function viewProduct(id){
   const pReviews=REVIEWS.filter(r=>r.product_id===p.id);
   const ratingAvg=pReviews.length
     ?(pReviews.reduce((a,r)=>a+r.rating,0)/pReviews.length).toFixed(1):null;
+  function bindQuickOrder(ctx){
+    const f=document.getElementById("quickOrderForm"); if(!f)return;
+    const err=document.getElementById("qfErr");
+    const el=n=>f.querySelector(`[name="${n}"]`);
+    if(!qfState.wilaya&&pdWilaya)qfState.wilaya=String(pdWilaya);
+    if(!qfState.dtype)qfState.dtype=pdType;
+    restoreQuickForm(f);
+    qfAB=initAntiBot(f,qfAB);
+    let checkoutFired=false;
+    f.addEventListener("focusin",()=>{ if(checkoutFired)return; checkoutFired=true;
+      pixel("InitiateCheckout",{content_name:p.name,value:ctx.price*qty,currency:"DZD"});
+      trackEvent("checkout_start",p.id); });
+    const setErr=(name,msg)=>{ const box=f.querySelector(`[data-error-for="${name}"]`);
+      if(box)box.textContent=msg||"";
+      f.querySelectorAll(`[name="${name}"]`).forEach(x=>{
+        x.classList.toggle("invalid",!!msg);
+        if(msg)x.setAttribute("aria-invalid","true"); else x.removeAttribute("aria-invalid"); });
+      return msg||""; };
+    let communeNames=[];
+    function refresh(){
+      const wid=Number(el("wilaya").value)||0, fees=FEES[wid];
+      const deskOk=!!(fees&&fees[1]>0);
+      document.getElementById("qfFeeDesk").textContent=ctx.noShip?"":fees?(deskOk?"("+fmt(fees[1])+")":"(غير متوفر)"):"(يُؤكد عبر واتساب)";
+      document.getElementById("qfFeeHome").textContent=ctx.noShip?"":fees?"("+fmt(fees[0])+")":"(يُؤكد عبر واتساب)";
+      let dtype=(f.querySelector('input[name="dtype"]:checked')||{}).value;
+      f.querySelector('input[value="desk"]').disabled=!deskOk&&!ctx.noShip;
+      if(!ctx.noShip&&!deskOk&&dtype==="desk"){f.querySelector('input[value="home"]').checked=true;dtype="home";}
+      document.getElementById("qfLblDesk").className=deskOk||ctx.noShip?(dtype==="desk"?"on":""):"off";
+      document.getElementById("qfLblHome").className=dtype==="home"?"on":"";
+      const all=communes[String(wid)]||[];
+      communeNames=dtype==="desk"?all.filter(c=>c[1]===1).map(c=>c[0]):all.map(c=>c[0]);
+      const selC=el("commune"), prev=selC.value||qfState.commune||"";
+      selC.disabled=ctx.noShip||!wid||!dtype;
+      selC.innerHTML=`<option value="">${!wid?"اختاري الولاية أولاً":!dtype?"اختاري طريقة التوصيل":"— اختاري البلدية —"}</option>`+
+        communeNames.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("");
+      if(communeNames.includes(prev))selC.value=prev;
+      document.getElementById("qfCommuneHint").textContent=!ctx.noShip&&wid&&dtype&&all.length
+        ?(dtype==="desk"?communeNames.length+" بلدية يتوفر فيها مكتب توصيل في هذه الولاية"
+                        :communeNames.length+" بلدية في هذه الولاية")
+        :(!ctx.noShip&&wid&&!fees?"التوصيل إلى هذه الولاية يتم يدوياً، وسيُؤكد السعر معك عبر واتساب":"");
+      document.getElementById("qfAddressLabel").textContent=ctx.noShip
+        ?"العنوان (اختياري)":dtype==="home"
+        ?"العنوان الكامل * (إجباري للتوصيل إلى المنزل)"
+        :"العنوان (اختياري للتوصيل إلى المكتب)";
+      const sub=ctx.price*qty, oldSub=Number(p.old_price)>ctx.price?Number(p.old_price)*qty:0;
+      const feeCalc=deliveryFeeCalc(ctx.noShip?0:(fees&&dtype?(dtype==="desk"?fees[1]:fees[0]):null),
+        sub,(Number(p.weight)||0)*qty);
+      const fee=feeCalc.fee;
+      document.getElementById("qfSum").innerHTML=
+        `<div><span>${esc(p.name)}${ctx.chosen?" — "+esc(variantLabel(ctx.v)):" — لم يتم اختيار كل الخيارات بعد"} × ${qty}</span>
+           <b>${oldSub?`<span class="oldPrice">${fmt(oldSub)}</span> `:""}${fmt(sub)}</b></div>`+
+        (oldSub?`<div><span>توفيرك عن السعر القديم</span><b class="ok">−${fmt(oldSub-sub)} (${discountPct(p,ctx.price)}%)</b></div>`:"")+
+        `<div><span>التوصيل${!ctx.noShip&&wid?" إلى "+esc(WILAYAS[wid-1])+" ("+(dtype==="desk"?"المكتب":dtype==="home"?"المنزل":"—")+")":""}${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span>
+           <b>${ctx.noShip?"بلا توصيل":fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>`+
+        (STORE_CFG.freeThreshold>0&&!ctx.noShip&&!feeCalc.free&&sub<STORE_CFG.freeThreshold
+          ?`<div><span>أضيفي ${fmt(STORE_CFG.freeThreshold-sub)} ويصبح التوصيل مجانياً</span><b>🚚</b></div>`:"")+
+        `<div class="total"><span>${esc(EDITOR.checkoutLabels.total)}</span>
+           <b>${fee===null&&!ctx.noShip?fmt(sub)+" + التوصيل":fmt(sub+(fee||0))}</b></div>`;
+      return {wid,dtype,fee,sub,fees};
+    }
+    function fieldError(name){
+      const dtype=(f.querySelector('input[name="dtype"]:checked')||{}).value;
+      const val=n=>(el(n)?el(n).value:"").trim();
+      if(name==="phone")return phoneFakeReason(val("phone"));
+      if(name==="name"){const nm=val("name").replace(/\s+/g," ");
+        if(nm.length<3||!/[\p{L}]{2,}/u.test(nm))return "اكتبي الاسم الكامل";
+        if(/[0-9]/.test(nm)||/(https?:|www\.)/i.test(nm)||/(.)\1{4,}/u.test(nm))
+          return "الاسم غير صالح — اكتبي اسمك الحقيقي"; return "";}
+      if(name==="email")return emailOk(val("email"))?"":"البريد الإلكتروني غير صحيح — صححيه أو اتركيه فارغاً";
+      if(name==="wilaya")return ctx.noShip||val("wilaya")?"":"اختاري الولاية";
+      if(name==="dtype")return ctx.noShip||dtype?"":"اختاري التوصيل إلى المكتب أو إلى المنزل";
+      if(name==="commune")return ctx.noShip||(val("commune")&&(!communeNames.length||communeNames.includes(val("commune"))))
+        ?"":"اختاري بلدية من القائمة";
+      if(name==="address"){const ad=val("address");
+        if(!ctx.noShip&&dtype==="home"&&ad.length<8)
+          return "للتوصيل إلى المنزل اكتبي العنوان كاملاً (الحي/الشارع/معلم قريب)";
+        if(ad&&ad.length<5)return "العنوان قصير جداً";
+        if(ad&&/(https?:|www\.)/i.test(ad))return "احذفي الروابط من العنوان"; return "";}
+      if(name==="options")return !ctx.chosen
+        ?"اختاري "+groups.filter(g=>!sel[g.key]).map(g=>g.name).join(" ثم ")+" في الأعلى أولاً"
+        :(ctx.v.stock<qty?"نفد مخزون هذه التركيبة — اختاري تركيبة أخرى":"");
+      const cm=name.match(/^custom_(\d+)$/);
+      if(cm){const cf=STORE_CFG.checkoutFields[Number(cm[1])];
+        return cf&&cf.required&&!val(name)?"املئي حقل: "+cf.label:"";}
+      return "";
+    }
+    const validateOne=name=>setErr(name,fieldError(name));
+    ["phone","name","email","wilaya","commune","address"].forEach(name=>{
+      const x=el(name); if(!x)return;
+      x.addEventListener("blur",()=>validateOne(name));
+      x.addEventListener("input",()=>{captureQuickForm();
+        if(f.querySelector(`[data-error-for="${name}"]`).textContent)validateOne(name);});});
+    STORE_CFG.checkoutFields.forEach((cf,i)=>{const x=el("custom_"+i); if(!x)return;
+      x.addEventListener("blur",()=>validateOne("custom_"+i));
+      x.addEventListener("input",()=>captureQuickForm());});
+    const captureIncomplete=()=>saveIncomplete(el("name").value,el("phone").value,
+      [{product:p.name,variant:ctx.chosen?variantLabel(ctx.v):"",qty,price:ctx.price}],
+      ctx.price*qty,"product_quick");
+    el("phone").addEventListener("change",captureIncomplete);
+    el("name").addEventListener("change",captureIncomplete);
+    el("wilaya").onchange=()=>{captureQuickForm();pdWilaya=Number(el("wilaya").value)||0;
+      qfState.wilaya=String(pdWilaya||"");qfState.commune="";el("commune").value="";
+      try{localStorage.setItem("lil_wilaya",String(pdWilaya));}catch(e){}
+      refresh();validateOne("wilaya");validateOne("commune");};
+    f.querySelectorAll('input[name="dtype"]').forEach(r=>r.onchange=()=>{
+      captureQuickForm();pdType=r.value;qfState.dtype=r.value;qfState.commune="";
+      el("commune").value="";refresh();validateOne("dtype");validateOne("commune");validateOne("address");});
+    el("commune").onchange=()=>{captureQuickForm();validateOne("commune");};
+    refresh();
+    if(qfState.commune){el("commune").value=qfState.commune;refresh();}
+    f.onsubmit=async e=>{
+      e.preventDefault(); err.textContent=""; captureQuickForm();
+      const {wid,dtype,fee,sub}=refresh();
+      const names=["options","phone","name","email","wilaya","dtype","commune","address",
+        ...STORE_CFG.checkoutFields.map((cf,i)=>"custom_"+i)];
+      const errors=names.map(n=>[n,validateOne(n)]).filter(x=>x[1]);
+      if(errors.length){ err.textContent="صححي الحقول المحددة بالأحمر ثم أكدي الطلب.";
+        const first=f.querySelector(`[name="${errors[0][0]}"]`);
+        if(first&&first.focus)first.focus();
+        else {const h=document.getElementById("variantHint")||f;
+          if(h.scrollIntoView)h.scrollIntoView({behavior:"smooth",block:"center"});}
+        return; }
+      const name=el("name").value.trim(),phone=el("phone").value.replace(/[\s-]/g,""),
+        commune=el("commune").value,address=el("address").value.trim(),
+        email=el("email").value.trim(),custom=collectCustomFields(f);
+      const total=sub+(fee||0);
+      if(!await verifyAntiBot(f,err,phone+"|"+total))return;
+      const guard=await orderGuard(f,err,{name,phone,address,
+        delivery_type:ctx.noShip?productType(p):dtype,total,source:"product_quick"});
+      if(!guard.ok)return;
+      const btn=f.querySelector('button[type="submit"]');
+      if(btn){if(btn.dataset.submitting)return;btn.dataset.submitting="1";
+        btn.disabled=true;btn.textContent="جاري إرسال الطلب…";}
+      const x=parseVariant(ctx.v);
+      const item={product:p.name,product_type:productType(p),variant:optionsName(x.options),
+        options:x.options,color:x.color,size:x.size,variant_id:ctx.v.id,qty,price:ctx.price};
+      const risk=clientRisk(name,phone,address,dtype);
+      const order={customer_name:name,phone,customer_email:email||null,
+        wilaya_id:ctx.noShip?null:wid,wilaya_name:ctx.noShip?null:WILAYAS[wid-1],
+        commune:ctx.noShip?null:commune,
+        delivery_type:ctx.noShip?productType(p):dtype,address:address||null,
+        custom_fields:custom.fields,items:[item],subtotal:sub,delivery_fee:fee||0,
+        total,status:"new",utm:{...utmParams(),source:"product_quick",product_id:p.id},
+        risk_score:Math.max(risk.score,Number(guard.risk)||0),
+        risk_reasons:[...risk.reasons,...(guard.reasons||[])].join("، ")||null};
+      let saved=false;
+      if(sb){let {error}=await sb.from("orders").insert(order);
+        if(error){const o2={...order};delete o2.custom_fields;delete o2.risk_score;
+          delete o2.risk_reasons;delete o2.customer_email;
+          if(ctx.noShip){o2.wilaya_id=o2.wilaya_id||28;o2.wilaya_name=o2.wilaya_name||WILAYAS[27];
+            o2.commune=o2.commune||"رقمي/خدمة";o2.delivery_type="desk";}
+          ({error}=await sb.from("orders").insert(o2));}
+        saved=!error;if(error)console.error(error);}
+      abMarkOrdered(phone+"|"+total);
+      pixel("Purchase",{value:total,currency:"DZD"});trackEvent("order",p.id);
+      const msg=["طلب جديد — "+EDITOR.identity.name,
+        `• ${p.name} (${itemVariantText(item)}) × ${qty} — ${fmt(sub)}`,
+        `الاسم: ${name}`,`الهاتف: ${phone}`,email?`البريد: ${email}`:"",
+        ctx.noShip?"النوع: رقمي/خدمة — بلا توصيل":`الولاية: ${wid} ${order.wilaya_name}`,
+        ctx.noShip?"":`البلدية: ${commune}`,
+        ctx.noShip?"":`التوصيل: ${dtype==="desk"?"إلى المكتب":"إلى المنزل"}${fee===null?" (سيُؤكد السعر)":" — "+fmt(fee)}`,
+        ...custom.fields.map(c=>`${c.label}: ${c.value}`),
+        address?`العنوان: ${address}`:"",
+        STORE_CFG.preparationTime?`مدة التحضير: ${STORE_CFG.preparationTime}`:"",
+        `المجموع عند الاستلام: ${fee===null&&!ctx.noShip?fmt(sub)+" + التوصيل":fmt(total)}`]
+        .filter(Boolean).join("\n");
+      app.innerHTML=`<h1>وصلنا طلبك، شكراً لك ${esc(name)} 🌸</h1>
+        <div class="summary"><div><span>${esc(p.name)} — ${esc(itemVariantText(item))} × ${qty}</span><b>${fmt(sub)}</b></div>
+        <div class="total"><span>${esc(EDITOR.checkoutLabels.total)}</span><b>${fee===null&&!ctx.noShip?fmt(sub)+" + التوصيل":fmt(total)}</b></div></div>
+        <p>${saved?"تم تسجيل طلبك في منصتنا.":""} سنتصل بك للتأكيد قبل الإرسال، والدفع عند الاستلام.
+        ${STORE_CFG.preparationTime?`مدة التحضير قبل الإرسال: <b>${esc(STORE_CFG.preparationTime)}</b>.`:""}</p>
+        <p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/${WA}?text=${encodeURIComponent(msg)}">أكدي أيضاً عبر واتساب</a></p>
+        <p><a href="#/track">تتبعي طلبك من هنا</a> · <a href="#/product/${p.id}">عودي إلى المنتج</a> · <a href="#/">عودي إلى المتجر</a></p>`;
+      window.scrollTo(0,0);
+    };
+  }
   const render = () => {
     const v = pick();
     const chosen = !!(groups.every(g=>sel[g.key])&&v.id);
@@ -877,7 +1515,7 @@ function viewProduct(id){
     const galleryImgs=[...new Set([...(chosen&&v.image_url?[v.image_url]:[]),
       ...vars.map(x=>x.image_url),...productGallery(p)].filter(Boolean))];
     const mainImg=gallerySel&&galleryImgs.includes(gallerySel)?gallerySel
-      :(chosen&&v.image_url)||galleryImgs[0]||"assets/logo.png";
+      :(chosen&&v.image_url)||galleryImgs[0]||EDITOR.identity.logo;
     const noShip=!isShippable(p);
     const fees=FEES[pdWilaya], deskOk=!!(fees&&fees[1]>0);
     const effType=noShip?productType(p):(pdType==="desk"&&deskOk?"desk":"home");
@@ -889,7 +1527,11 @@ function viewProduct(id){
       :v.stock<=3?`<span class="badge riskMed">تبقّى ${v.stock} فقط من هذه التركيبة</span>`
       :`<span class="ok">متوفر: ${v.stock} قطعة</span>`;
     app.innerHTML = `<div class="gallery pdLayout">
-      ${galleryHTML(galleryImgs,mainImg,p.name)}
+      ${galleryHTML(galleryImgs,mainImg,p.name,discountBadgeHTML(p,price)+
+        (chosen?(v.stock<=0?`<span class="stockBadge out">نفد المخزون</span>`
+          :v.stock<=3?`<span class="stockBadge low">تبقّى ${v.stock} فقط</span>`
+          :`<span class="stockBadge">متوفر: ${v.stock}</span>`)
+        :(inStock(p)?`<span class="stockBadge">متوفر</span>`:`<span class="stockBadge out">نفد المخزون</span>`)))}
       <div class="pdInfo"><span class="badge">${esc(p.category||"أخرى")}</span>
       ${p.brand?`<span class="badge">${esc(p.brand)}</span>`:""}${noShip?`<span class="badge riskLow">${productTypeLabel(p)} — بلا توصيل</span>`:""}
       <h1>${esc(p.name)}</h1>
@@ -898,84 +1540,155 @@ function viewProduct(id){
       <div class="price pdPrice">${fmt(price)}${oldPriceHTML(p,price)}
         ${qty>1?`<small class="pdPriceQty">× ${qty} = ${fmt(subtotal)}</small>`:""}</div>
       <p>${stockBadge}</p>
-      <div class="richDesc">${richText(p.description||"")}</div>
-      ${productFeatures(p).length?`<ul class="lpBenefits">${productFeatures(p).map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`:""}
-      ${productCustomFields(p).length?`<div class="summary">${productCustomFields(p).map(f=>
-        `<div><span>${esc(f.label)}</span><b>${esc(f.value)}</b></div>`).join("")}</div>`:""}
+      ${p.description?`<p class="pdShortDesc">${esc(String(p.description).replace(/[*#]/g,"").slice(0,160))}</p>`:""}
       ${optionSelectorHTML(groups,vars,sel,"data-optgroup")}
+      ${groups.some(g=>g.key==="size"||g.type==="size")
+        ?`<p class="sizeGuideRow"><button type="button" class="btn small ghost" id="sizeGuideBtn">📏 دليل المقاسات — كيف تختارين مقاسك؟</button></p>`:""}
       ${chosen?`<p class="pdChosen ok">اخترتِ: ${esc(variantLabel(v))}</p>`
         :`<p class="pdChosen">اختاري ${groups.filter(g=>!sel[g.key]).map(g=>esc(g.name)).join(" ثم ")} لتفعيل زر الطلب.</p>`}
       <div class="pdBuyBox">
         ${qtyStepperHTML(qty,chosen?v.stock:0,{minus:"qMinus",plus:"qPlus",input:"qVal"})}
         <div class="pdTotals">
           <div><span>سعر القطعة</span><b>${fmt(price)}</b></div>
-          <div><span>الكمية</span><b>× ${qty}</b></div>
+          <div><span>${esc(EDITOR.productLabels.quantity)}</span><b>× ${qty}</b></div>
           <div class="pdTotalLine"><span>المجموع دون التوصيل</span><b>${fmt(subtotal)}</b></div>
         </div>
       </div>
       ${noShip?`<div class="pdDelivery"><h3>التسليم</h3>
         <p>منتج رقمي/خدمة — لا رسم توصيل، وسنؤكد معك بالهاتف طريقة التسليم أو الموعد.</p></div>`
-      :`<div class="pdDelivery"><h3>🚚 احسبي التوصيل لولايتك</h3>
+      :`<div class="pdDelivery"><h3>${esc(EDITOR.productLabels.deliveryTitle)}</h3>
         <select id="pdWilaya" aria-label="الولاية">
           <option value="">— اختاري الولاية لعرض سعر التوصيل —</option>
           ${WILAYAS.map((w,i)=>`<option value="${i+1}" ${pdWilaya===i+1?"selected":""}>${i+1} — ${w}</option>`).join("")}
         </select>
         ${pdWilaya?`<div class="pdDtype">
           <button type="button" class="pdDtypeBtn ${effType==="desk"?"on":""}" data-pdtype="desk" ${deskOk?"":"disabled"}>
-            إلى المكتب<small>${deskOk?fmt(fees[1]):"غير متوفر في هذه الولاية"}</small></button>
+            ${esc(EDITOR.checkoutLabels.desk)}<small>${deskOk?fmt(fees[1]):"غير متوفر في هذه الولاية"}</small></button>
           <button type="button" class="pdDtypeBtn ${effType==="home"?"on":""}" data-pdtype="home">
-            إلى المنزل<small>${fees?fmt(fees[0]):"يُؤكد عبر واتساب"}</small></button>
+            ${esc(EDITOR.checkoutLabels.home)}<small>${fees?fmt(fees[0]):"يُؤكد عبر واتساب"}</small></button>
         </div>
         <div class="pdTotals">
           <div><span>المنتج × ${qty}</span><b>${fmt(subtotal)}</b></div>
           <div><span>التوصيل إلى ${esc(WILAYAS[pdWilaya-1])} (${effType==="desk"?"المكتب":"المنزل"})${feeCalc.weightExtra?` — منه رسم وزن ${fmt(feeCalc.weightExtra)}`:""}</span>
             <b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>
-          <div class="pdTotalLine"><span>المجموع عند الاستلام</span>
+          <div class="pdTotalLine"><span>${esc(EDITOR.checkoutLabels.total)}</span>
             <b>${fee===null?fmt(subtotal)+" + التوصيل":fmt(grand)}</b></div>
         </div>
         ${!fees?`<small>التوصيل إلى هذه الولاية يتم يدوياً وسيُؤكد السعر معك عبر واتساب قبل الإرسال.</small>`:""}`
         :`<small>اختاري ولايتك وسنعرض لك سعر التوصيل إلى المكتب وإلى المنزل والمجموع النهائي قبل الطلب.</small>`}
       </div>`}
       ${trustBadgesHTML()}
+      ${inspectLineHTML()}
       <div class="pdActions">
-        <button class="btn buyBtn" ${(!chosen||v.stock<=0)?"disabled":""}>${chosen?"اطلبي الآن — الدفع عند الاستلام":"اختاري الخيارات أولاً"}</button>
+        <button class="btn buyBtn" data-buy="now" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(chosen?EDITOR.productLabels.buyNow:EDITOR.productLabels.chooseOptions)}</button>
+        <button class="btn ghost addCartBtn" data-buy="cart" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(EDITOR.productLabels.addCart)}</button>
         <button class="btn ghost" id="favBtn">${isFav(p.id)?"♥ في المفضلة":"♡ أضيفي إلى المفضلة"}</button>
       </div>
+      <p class="ok" id="addedMsg" hidden>تمت الإضافة إلى السلة ✓ <a href="#/cart">عرض السلة</a> · <a href="#/checkout">إتمام الطلب</a></p>
+      <form id="quickOrderForm" class="quickOrder" novalidate>
+        <h2>⚡ اطلبي الآن من هنا — الدفع عند الاستلام</h2>
+        <p class="quickOrderSub">استمارة سريعة بلا حساب: اكتبي هاتفك واسمك وولايتك،
+          وسنتصل بك للتأكيد قبل الإرسال.${STORE_CFG.preparationTime
+            ?` ⏳ مدة التحضير قبل الإرسال: <b>${esc(STORE_CFG.preparationTime)}</b>.`:""}</p>
+        <div class="quickChosen">${chosen
+          ?`اخترتِ: <b>${esc(variantLabel(v))}</b> — ${v.stock>0?`متوفر: ${v.stock} قطعة`:"نفد مخزون هذه التركيبة"}`
+          :`اختاري ${groups.filter(g=>!sel[g.key]).map(g=>esc(g.name)).join(" ثم ")} في الأعلى أولاً، ثم أكملي الاستمارة.`}
+          <small class="fieldErr" data-error-for="options" role="alert"></small></div>
+        <div class="row"><label>${esc(EDITOR.checkoutLabels.phone)} *</label>
+          <input name="phone" required inputmode="tel" autocomplete="tel"
+            placeholder="مثال: 0550 12 34 56" dir="ltr" style="text-align:left">
+          <small class="fieldErr" data-error-for="phone" role="alert"></small></div>
+        <div class="row"><label>${esc(EDITOR.checkoutLabels.name)} *</label>
+          <input name="name" required autocomplete="name" placeholder="مثال: فاطمة بن أحمد">
+          <small class="fieldErr" data-error-for="name" role="alert"></small></div>
+        ${emailFieldHTML()}
+        <div class="row" ${noShip?'style="display:none"':""}><label>${esc(EDITOR.checkoutLabels.wilaya)} *</label>
+          <select name="wilaya"><option value="">— اختاري الولاية —</option>
+          ${WILAYAS.map((w,i)=>`<option value="${i+1}">${i+1} — ${w}</option>`).join("")}</select>
+          <small class="fieldErr" data-error-for="wilaya" role="alert"></small></div>
+        <div class="row" ${noShip?'style="display:none"':""}><label>${esc(EDITOR.checkoutLabels.deliveryType)} *</label>
+          <div class="radioRow">
+            <label id="qfLblDesk"><input type="radio" name="dtype" value="desk">${esc(EDITOR.checkoutLabels.desk)} <span id="qfFeeDesk"></span></label>
+            <label id="qfLblHome"><input type="radio" name="dtype" value="home">${esc(EDITOR.checkoutLabels.home)} <span id="qfFeeHome"></span></label>
+          </div>
+          <small class="fieldErr" data-error-for="dtype" role="alert"></small></div>
+        <div class="row" ${noShip?'style="display:none"':""}><label>${esc(EDITOR.checkoutLabels.commune)} *</label>
+          <select name="commune" disabled><option value="">اختاري الولاية وطريقة التوصيل أولاً</option></select>
+          <small id="qfCommuneHint"></small>
+          <small class="fieldErr" data-error-for="commune" role="alert"></small></div>
+        <div class="row"><label id="qfAddressLabel">العنوان (اختياري للتوصيل إلى المكتب)</label>
+          <input name="address" autocomplete="street-address" placeholder="الحي / الشارع / معلم قريب">
+          <small class="fieldErr" data-error-for="address" role="alert"></small></div>
+        ${checkoutFieldsHTML()}
+        <h3 class="sumTitle">${esc(EDITOR.checkoutLabels.summary)}</h3>
+        <div class="summary liveSummary" id="qfSum" aria-live="polite"></div>
+        ${inspectLineHTML()}
+        ${antiBotHTML()}
+        <p class="err" id="qfErr"></p>
+        <div class="quickBottom">
+          ${qtyStepperHTML(qty,chosen?v.stock:0,{minus:"qfMinus",plus:"qfPlus",input:"qfQty"})}
+          <button class="btn quickSubmit" type="submit">${esc(EDITOR.checkoutLabels.submit)}</button>
+        </div>
+        <p class="quickAlt">تفضلين السلة؟ زرّا «اشتري الآن» و«أضيفي إلى السلة» في الأعلى يبقيان متاحين،
+          وإتمام الطلب العادي من <a href="#/checkout">صفحة إتمام الطلب</a>.</p>
+      </form>
       <p><a href="#/track">تتبعي طلبك بعد الشراء</a> · تُحسب رسوم التوصيل النهائية بحسب البلدية وتظهر في استمارة الطلب قبل التأكيد.</p>
       </div></div>
       ${videoEmbed(p.video_url)}
-      ${reviewsHTML(p)}
-      ${related.length?`<section><h2>أكملي طلبك — قد يعجبك أيضاً</h2><div class="grid">${related.map(productCard).join("")}</div></section>`:""}
-      ${FAQ_HTML}
+      ${productTabsHTML(p,vars,groups,pReviews.length)}
+      ${related.length?`<section><h2>${esc(EDITOR.productLabels.related)}</h2><div class="grid">${related.map(productCard).join("")}</div></section>`:""}
+      ${faqSectionHTML()}
       <div class="pdSticky" role="region" aria-label="طلب سريع">
         <div class="pdStickyInfo"><b>${fmt(pdWilaya&&fee!==null?grand:subtotal)}</b>
           <small>${chosen?esc(variantLabel(v))+" × "+qty+(pdWilaya&&fee!==null?" — مع التوصيل":" — دون التوصيل")
             :"اختاري اللون والمقاس أولاً"}</small></div>
-        <button class="btn buyBtn" ${(!chosen||v.stock<=0)?"disabled":""}>اطلبي الآن</button>
+        <button class="btn buyBtn" data-buy="now" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(EDITOR.productLabels.buyNowShort)}</button>
       </div>`;
-    bindGallery(app,galleryImgs,u=>{gallerySel=u;render();});
-    app.querySelectorAll("[data-optgroup]").forEach(el=>el.onclick=()=>{
+    bindGallery(app,galleryImgs,(u,fromViewer)=>{captureQuickForm();gallerySel=u;
+      if(fromViewer){ const im=app.querySelector(".pdMain");
+        if(im)im.src=u;
+        app.querySelectorAll("[data-galidx]").forEach(b=>
+          b.classList.toggle("on",galleryImgs[Number(b.dataset.galidx)]===u));
+        const c=app.querySelector(".pdCounter");
+        if(c)c.textContent=(galleryImgs.indexOf(u)+1)+" / "+galleryImgs.length;
+        return; }
+      render(); },p.name);
+    const sgBtn=document.getElementById("sizeGuideBtn");
+    if(sgBtn)sgBtn.onclick=()=>openSizeGuide(p,groups);
+    app.querySelectorAll("[data-optgroup]").forEach(el=>el.onclick=()=>{captureQuickForm();
       const key=el.dataset.optgroup, gi=groups.findIndex(g=>g.key===key);
       sel[key]=el.dataset.optvalue;
       groups.slice(gi+1).forEach(g=>delete sel[g.key]);
       qty=1; gallerySel=""; render(); });
     const qMax=chosen?v.stock:10;
-    document.getElementById("qMinus").onclick=()=>{qty=Math.max(1,qty-1);render();};
-    document.getElementById("qPlus").onclick=()=>{qty=Math.min(qMax,qty+1);render();};
-    document.getElementById("qVal").onchange=e=>{
-      qty=Math.max(1,Math.min(qMax,parseInt(e.target.value,10)||1));render();};
+    const setQtyBoth=n=>{captureQuickForm();qty=Math.max(1,Math.min(qMax,n));render();};
+    document.getElementById("qMinus").onclick=()=>setQtyBoth(qty-1);
+    document.getElementById("qPlus").onclick=()=>setQtyBoth(qty+1);
+    document.getElementById("qVal").onchange=e=>setQtyBoth(parseInt(e.target.value,10)||1);
+    const qfMinus=document.getElementById("qfMinus"),qfPlus=document.getElementById("qfPlus"),
+      qfQty=document.getElementById("qfQty");
+    if(qfMinus)qfMinus.onclick=()=>setQtyBoth(qty-1);
+    if(qfPlus)qfPlus.onclick=()=>setQtyBoth(qty+1);
+    if(qfQty)qfQty.onchange=()=>setQtyBoth(parseInt(qfQty.value,10)||1);
     const wil=document.getElementById("pdWilaya");
-    if(wil) wil.onchange=()=>{ pdWilaya=Number(wil.value)||0;
+    if(wil) wil.onchange=()=>{ captureQuickForm(); pdWilaya=Number(wil.value)||0;
+      qfState.wilaya=String(pdWilaya||""); qfState.commune="";
       try{ localStorage.setItem("lil_wilaya",String(pdWilaya)); }catch(e){}
       render(); };
     app.querySelectorAll("[data-pdtype]").forEach(b=>b.onclick=()=>{
-      pdType=b.dataset.pdtype; render(); });
-    document.getElementById("favBtn").onclick=()=>{toggleFav(p.id);render();};
+      captureQuickForm(); pdType=b.dataset.pdtype;
+      qfState.dtype=pdType; qfState.commune=""; render(); });
+    document.getElementById("favBtn").onclick=()=>{captureQuickForm();toggleFav(p.id);render();};
     bindFavs(app, render);
-    app.querySelectorAll(".buyBtn").forEach(b=>b.onclick=()=>{
+    app.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>{
       if(!chosen){ alert("اختاري كل الخيارات أولاً"); return; }
-      addToCart(v.id,qty); });
+      if(b.dataset.buy==="now"){ addToCart(v.id,qty,"checkout"); return; }
+      if(addToCart(v.id,qty,"stay")){
+        const m=document.getElementById("addedMsg"); if(m)m.hidden=false;
+        b.textContent="تمت الإضافة ✓"; setTimeout(()=>{b.textContent=EDITOR.productLabels.addCart;},2000); } });
+    bindProductTabs(app);
     bindReviewForm(p);
+    bindQuickOrder({v,chosen,price,noShip});
   };
   render();
 }
@@ -1038,32 +1751,35 @@ function viewCheckout(){
   const noShip = lines.every(l=>!isShippable(l.p));
   const noShipType = lines.some(l=>productType(l.p)==="service")&&
     !lines.some(l=>productType(l.p)==="digital") ? "service" : "digital";
-  app.innerHTML = `<h1>إتمام الطلب — الدفع عند الاستلام</h1>
+  app.innerHTML = `<h1>${esc(EDITOR.checkoutLabels.title)}</h1>
   ${noShip?`<p class="ok">طلبك رقمي/خدمة — لا يوجد توصيل ولا رسم شحن، وسنؤكد معك بالهاتف طريقة التسليم أو الموعد.</p>`:""}
   ${STORE_CFG.freeThreshold>0&&!noShip?`<p><span class="badge riskLow">التوصيل مجاني للطلبات من ${fmt(STORE_CFG.freeThreshold)}</span></p>`:""}
   <form id="co">
-    <div class="row"><label>الاسم الكامل</label><input name="name" required></div>
-    <div class="row"><label>رقم الهاتف</label><input name="phone" required inputmode="tel" placeholder="05 / 06 / 07 ........"></div>
-    <div class="row" ${noShip?'style="display:none"':""}><label>الولاية</label><select name="wilaya">
+    <div class="row"><label>${esc(EDITOR.checkoutLabels.name)}</label><input name="name" required></div>
+    <div class="row"><label>${esc(EDITOR.checkoutLabels.phone)}</label><input name="phone" required inputmode="tel" placeholder="مثال: 0550 12 34 56" dir="ltr" style="text-align:left"></div>
+    ${emailFieldHTML()}
+    <div class="row" ${noShip?'style="display:none"':""}><label>${esc(EDITOR.checkoutLabels.wilaya)}</label><select name="wilaya">
       <option value="">— اختاري الولاية —</option>
       ${WILAYAS.map((w,i)=>`<option value="${i+1}">${i+1} — ${w}</option>`).join("")}</select></div>
-    <div class="row" ${noShip?'style="display:none"':""}><label>طريقة التوصيل</label><div class="radioRow">
-      <label id="lblDesk"><input type="radio" name="dtype" value="desk">إلى المكتب <span id="feeDesk"></span></label>
-      <label id="lblHome"><input type="radio" name="dtype" value="home">إلى المنزل <span id="feeHome"></span></label></div></div>
-    <div class="row" ${noShip?'style="display:none"':""}><label>البلدية</label>
+    <div class="row" ${noShip?'style="display:none"':""}><label>${esc(EDITOR.checkoutLabels.deliveryType)}</label><div class="radioRow">
+      <label id="lblDesk"><input type="radio" name="dtype" value="desk">${esc(EDITOR.checkoutLabels.desk)} <span id="feeDesk"></span></label>
+      <label id="lblHome"><input type="radio" name="dtype" value="home">${esc(EDITOR.checkoutLabels.home)} <span id="feeHome"></span></label></div></div>
+    <div class="row" ${noShip?'style="display:none"':""}><label>${esc(EDITOR.checkoutLabels.commune)}</label>
       <select name="communeSearch" disabled>
         <option value="">اختاري الولاية وطريقة التوصيل أولاً</option></select>
       <small id="communeHint"></small></div>
-    <div class="row"><label>العنوان (اختياري، وهو مهم للتوصيل إلى المنزل)</label><input name="address"></div>
+    <div class="row"><label>${esc(EDITOR.checkoutLabels.address)}</label><input name="address"></div>
     ${checkoutFieldsHTML()}
-    <div class="row"><label>كود التخفيض (اختياري)</label>
+    <details class="couponBox" id="couponBox"><summary>${esc(EDITOR.checkoutLabels.coupon)}</summary>
       <div class="toolbar"><input id="discCode" placeholder="مثال: LIL10" style="text-transform:uppercase">
       <button class="btn small ghost" type="button" id="applyDisc">تطبيق الكود</button></div>
-      <small id="discMsg"></small></div>
-    <div class="summary" id="sum"></div>
+      <small id="discMsg"></small></details>
+    <h2 class="sumTitle">${esc(EDITOR.checkoutLabels.summary)}</h2>
+    <div class="summary liveSummary" id="sum" aria-live="polite"></div>
+    ${inspectLineHTML()}
     ${antiBotHTML()}
     <p class="err" id="coErr"></p>
-    <button class="btn" type="submit" style="width:100%">أكدي الطلب — الدفع عند الاستلام</button>
+    <button class="btn" type="submit" style="width:100%">${esc(EDITOR.checkoutLabels.submit)}</button>
   </form>`;
   const f = document.getElementById("co"), err = document.getElementById("coErr");
   initAntiBot(f);
@@ -1108,8 +1824,10 @@ function viewCheckout(){
     document.getElementById("sum").innerHTML =
       lines.map(l=>`<div><span>${esc(l.p.name)} — ${esc(variantLabel(l.v))} × ${l.qty}</span><b>${fmt(variantPrice(l.p,l.v)*l.qty)}</b></div>`).join("") +
       (appliedDiscount?`<div><span>تخفيض ${esc(appliedDiscount.code)}</span><b>−${fmt(discountAmount(sub))}</b></div>`:"") +
-      `<div><span>التوصيل${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span><b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>` +
-      `<div class="total"><span>المجموع عند الاستلام</span><b>${fee===null?fmt(sub-discountAmount(sub))+" + التوصيل":fmt(sub-discountAmount(sub)+fee)}</b></div>`;
+      `<div><span>${esc(EDITOR.checkoutLabels.delivery)}${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span><b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>` +
+      (STORE_CFG.freeThreshold>0&&!noShip&&!feeCalc.free&&sub-discountAmount(sub)<STORE_CFG.freeThreshold
+        ?`<div><span>أضيفي ${fmt(STORE_CFG.freeThreshold-(sub-discountAmount(sub)))} ويصبح التوصيل مجانياً</span><b>🚚</b></div>`:"") +
+      `<div class="total"><span>${esc(EDITOR.checkoutLabels.total)}</span><b>${fee===null?fmt(sub-discountAmount(sub))+" + التوصيل":fmt(sub-discountAmount(sub)+fee)}</b></div>`;
     return {wid, fees, dtype, fee, feeCalc};
   }
   const captureIncomplete=()=>saveIncomplete(el("name").value, el("phone").value,
@@ -1130,6 +1848,8 @@ function viewCheckout(){
     if (!noShip && !commune){ err.textContent="اختاري البلدية"; return; }
     const custom=collectCustomFields(f);
     if (custom.missing){ err.textContent="املئي حقل: "+custom.missing; return; }
+    const email=el("email").value.trim();
+    if(!emailOk(email)){ err.textContent="البريد الإلكتروني غير صحيح — صححيه أو اتركيه فارغاً"; return; }
     const badLine=lines.find(l=>l.v.stock<l.qty);
     if (badLine){ err.innerHTML='نفد مخزون إحدى التركيبات — عدّلي الخيارات من <a href="#/cart">السلة</a> قبل إتمام الطلب.'; return; }
     if (!noShip && communeNames.length && !communeNames.includes(commune)){ err.textContent="اختاري بلدية من القائمة"; return; }
@@ -1144,7 +1864,7 @@ function viewCheckout(){
       submitBtn.textContent="جاري إرسال الطلب…"; }
     const discAmt = discAmt0;
     const total = sub - discAmt + (fee || 0);
-    const order = { customer_name:name, phone,
+    const order = { customer_name:name, phone, customer_email:email||null,
       wilaya_id:noShip?null:wid, wilaya_name:noShip?null:WILAYAS[wid-1],
       commune:noShip?null:commune,
       delivery_type:noShip?noShipType:dtype, address:el("address").value.trim()||null,
@@ -1156,7 +1876,7 @@ function viewCheckout(){
       ...(appliedDiscount?{discount_code:appliedDiscount.code,discount_amount:discAmt}:{}) };
     let saved = false;
     if (sb){ let {error} = await sb.from("orders").insert(order);
-      if (error){ const o2={...order}; delete o2.custom_fields; delete o2.risk_score; delete o2.risk_reasons;
+      if (error){ const o2={...order}; delete o2.custom_fields; delete o2.risk_score; delete o2.risk_reasons; delete o2.customer_email;
         if (o2.discount_code){ delete o2.discount_code; delete o2.discount_amount; }
         // قبل schema v13: رقمي/خدمة يُحفظ كتوصيل مكتب بلا رسم حتى لا يضيع الطلب
         if (noShip){ o2.wilaya_id=o2.wilaya_id||28; o2.wilaya_name=o2.wilaya_name||WILAYAS[27];
@@ -1166,9 +1886,9 @@ function viewCheckout(){
     abMarkOrdered(phone+"|"+total);
     pixel("Purchase", {value:total, currency:"DZD"});
     trackEvent("order");
-    const msg = ["طلب جديد — Lil Shopping",
+    const msg = ["طلب جديد — "+EDITOR.identity.name,
       ...order.items.map(i=>`• ${i.product} (${itemVariantText(i)}) × ${i.qty} — ${fmt(i.price*i.qty)}`),
-      `الاسم: ${name}`, `الهاتف: ${phone}`,
+      `الاسم: ${name}`, `الهاتف: ${phone}`, email?`البريد: ${email}`:"",
       noShip?"النوع: رقمي/خدمة — بلا توصيل":`الولاية: ${wid} ${order.wilaya_name}`,
       noShip?"":`البلدية: ${commune}`,
       noShip?"":`التوصيل: ${dtype==="desk"?"إلى المكتب":"إلى المنزل"}${fee===null?" (سيُؤكد السعر)":" — "+fmt(fee)}`,
@@ -1188,7 +1908,7 @@ function viewCheckout(){
 const pageSlug=pg=>pg.slug||pg.id;
 function viewBlog(){
   const posts=PAGES.filter(pg=>(pg.kind||"page")==="blog");
-  setSeoMeta("المدونة — Lil Shopping","مقالات ونصائح من متجر Lil Shopping");
+  setSeoMeta("المدونة — "+EDITOR.identity.name,"مقالات ونصائح من متجر "+EDITOR.identity.name);
   app.innerHTML=`<h1>المدونة</h1>${posts.length?`<div class="grid">${posts.map(pg=>
     `<article class="card"><div class="pad"><h3>${esc(pg.title)}</h3>
     <small>${pg.created_at?new Date(pg.created_at).toLocaleDateString("fr-DZ"):""}</small>
@@ -1200,7 +1920,7 @@ function viewBlog(){
 function viewPage(slug){
   const pg=PAGES.find(x=>String(pageSlug(x))===String(slug));
   if(!pg){app.innerHTML=`<h1>هذه الصفحة غير موجودة</h1><p><a class="btn" href="#/">عودي إلى المتجر</a></p>`;return;}
-  setSeoMeta(pg.title+" — Lil Shopping",String(pg.body||"").replace(/[*#]/g,"").slice(0,160));
+  setSeoMeta(pg.title+" — "+EDITOR.identity.name,String(pg.body||"").replace(/[*#]/g,"").slice(0,160));
   app.innerHTML=`<article class="infoBox"><h1>${esc(pg.title)}</h1>
     <div class="richDesc">${richText(pg.body||"")}</div></article>
     <p><a href="#/blog">المدونة</a> · <a href="#/">عودي إلى المتجر</a></p>`;
@@ -1232,8 +1952,8 @@ function viewTrack(){
   app.innerHTML = `<h1>تتبعي طلبك</h1>
   <p>اكتبي رقم الهاتف الذي طلبتِ به ورقم التتبع الذي أرسلناه إليك، لتعرفي أين وصل طلبك دون الحاجة إلى الاتصال بنا.</p>
   <form id="trackForm">
-    <div class="row"><label>رقم الهاتف</label>
-      <input name="phone" required inputmode="tel" placeholder="05 / 06 / 07 ........"></div>
+    <div class="row"><label>${esc(EDITOR.checkoutLabels.phone)}</label>
+      <input name="phone" required inputmode="tel" placeholder="مثال: 0550 12 34 56" dir="ltr" style="text-align:left"></div>
     <div class="row"><label>رقم التتبع (أو رقم الطلب)</label>
       <input name="code" required placeholder="مثال: DHD........"></div>
     <p class="err" id="trackErr"></p>
@@ -1263,7 +1983,7 @@ function viewTrack(){
         <div><span>المنتجات</span><b>${o.products.map(esc).join("<br>")}</b></div>
         <div><span>الوجهة</span><b>${o.wilaya_id} ${esc(o.wilaya_name||"")} — ${esc(o.commune||"")}</b></div>
         <div><span>طريقة التوصيل</span><b>${esc(o.delivery_label||"")}</b></div>
-        <div><span>المجموع عند الاستلام</span><b>${fmt(o.total)}</b></div>
+        <div><span>${esc(EDITOR.checkoutLabels.total)}</span><b>${fmt(o.total)}</b></div>
         ${o.tracking?`<div><span>رقم التتبع</span><b>${esc(o.tracking)}</b></div>`:""}
         <div><span>آخر تحديث</span><b>${o.updated_at?new Date(o.updated_at).toLocaleString("fr-DZ"):"—"}</b></div>
       </div>
@@ -1338,7 +2058,7 @@ const NAV_TREE = [
   {key:"products", label:"المنتجات", children:[["collections","المجموعات"],["categories","التصنيفات"],["offers","العروض"],["inventory","المخزون"],["reviews","آراء الزبائن"],["transfers","تحويلات المخزون"],["gift-cards","بطاقات الهدايا"]]},
   {key:"landings", label:"صفحات الهبوط"},
   {key:"content", label:"المحتوى", children:[["pages","المدونة والصفحات"],["menus","القوائم"]]},
-  {key:"appearance", label:"السمات", children:[["abtest","اختيار A/B"]]},
+  {key:"appearance", label:"السمات", children:[["store-editor","محرر المتجر"],["abtest","اختيار A/B"]]},
   {key:"stats", label:"التحليلات", children:[["reports","التقارير"],["team-performance","أداء الفريق"],["marketing","التسويق"]]},
   {key:"marketing-hub", label:"التسويق والحملات", children:[["campaigns","روابط الحملات UTM"],["automations","الأتمتة"]]},
   {key:"discounts", label:"التخفيضات"},
@@ -1363,12 +2083,12 @@ async function sbAll(table, orderCol){
   } catch(e){ return []; }
 }
 async function loadAdmin(){
-  const [orders, prods, vars, costs, expenses, blacklist, notes, events, settings, landings, discounts, pages, reviews, incomplete, activity] = await Promise.all([
+  const [orders, prods, vars, costs, expenses, blacklist, notes, events, settings, landings, discounts, pages, reviews, incomplete, activity, newsletter] = await Promise.all([
     sbAll("orders","created_at"), sbAll("products","created_at"), sbAll("variants"),
     sbAll("product_costs"), sbAll("expenses","spent_at"), sbAll("blacklist","created_at"),
     sbAll("customer_notes"), sbAll("events","created_at"), sbAll("settings"),
     sbAll("landings","created_at"), sbAll("discounts","created_at"), sbAll("pages","created_at"),
-    sbAll("reviews","created_at"), sbAll("incomplete_orders","created_at"), sbAll("activity_log","created_at")]);
+    sbAll("reviews","created_at"), sbAll("incomplete_orders","created_at"), sbAll("activity_log","created_at"), sbAll("newsletter_subscribers","created_at")]);
   const settingsMap = Object.fromEntries(settings.map(s=>[s.key,s.value||""]));
   // مفتاح DHD: نخليو غير علم «محفوظ/لا» في الذاكرة، القيمة ما تبقاش ولا تظهر في الصفحة
   const dhdTokenSaved = !!(settingsMap.dhd_api_token||"").trim();
@@ -1378,7 +2098,7 @@ async function loadAdmin(){
   delete settingsMap.ai_api_key;
   const waApiTokenSaved = !!(settingsMap.wa_api_token||"").trim();
   delete settingsMap.wa_api_token;
-  A = {orders, prods, vars, expenses, blacklist, notes, events, landings, reviews:reviews||[], discounts:discounts||[], pages:pages||[], incomplete:incomplete||[], activity:activity||[], dhdTokenSaved, aiKeySaved, waApiTokenSaved, autoValidateDhd,
+  A = {orders, prods, vars, expenses, blacklist, notes, events, landings, reviews:reviews||[], discounts:discounts||[], pages:pages||[], incomplete:incomplete||[], activity:activity||[], newsletter:newsletter||[], dhdTokenSaved, aiKeySaved, waApiTokenSaved, autoValidateDhd,
     costs:Object.fromEntries(costs.map(c=>[c.product_id,c.cost])),
     settings:settingsMap,
     v2: settings.length>0 || costs.length>0};
@@ -1873,7 +2593,7 @@ function adminShell(tab, body){
     <button class="btn small ghost navBurger" id="navBurger" aria-expanded="false"
       aria-controls="sideNav">☰ القائمة</button>
     <aside class="sideNav" id="sideNav">
-      <div class="sideBrand"><img src="assets/logo.png" alt=""><div><b>${esc(A.settings.store_name||"Lil Shopping")}</b>
+      <div class="sideBrand"><img src="${esc(EDITOR.identity.logo)}" alt=""><div><b>${esc(EDITOR.identity.name)}</b>
         <small>لوحة التحكم</small></div></div>
       <nav aria-label="أقسام لوحة التحكم">${navHtml}</nav>
       <div class="sideFoot">
@@ -2556,7 +3276,7 @@ function bindProductEditor(){
     const t=document.getElementById("peSeoTitle"), d=document.getElementById("peSeoDesc");
     const tp=document.getElementById("seoTitlePrev"), dp=document.getElementById("seoDescPrev");
     const name=document.getElementById("peName"), desc=document.getElementById("peDesc");
-    if(tp) tp.textContent=((t&&t.value.trim())||(name&&name.value.trim())||"عنوان المنتج")+" — Lil Shopping";
+    if(tp) tp.textContent=((t&&t.value.trim())||(name&&name.value.trim())||"عنوان المنتج")+" — "+EDITOR.identity.name;
     if(dp) dp.textContent=((d&&d.value.trim())||(desc&&desc.value.replace(/[*#]/g,"").trim())
       ||"وصف المنتج يظهر هنا في نتائج البحث…").slice(0,160); };
   ["peSeoTitle","peSeoDesc","peName","peDesc"].forEach(id=>{
@@ -3108,6 +3828,316 @@ function themePreviewHTML(t){
       <button class="tpBtn" style="background:var(--pink);border-radius:var(--btn-radius)" tabindex="-1">اطلبي الآن</button>
     </div></div>`;
 }
+/* ===== محرر المتجر (v17): تعديل كل الواجهة + معاينة حية ===== */
+let editorDraft=null;
+const SE_PRODUCT_LABEL_NAMES={buyNow:"زر الشراء الرئيسي",buyNowShort:"زر الشراء اللاصق",
+  addCart:"زر السلة",chooseOptions:"قبل اختيار الخيارات",quantity:"الكمية",
+  deliveryTitle:"عنوان حساب التوصيل",related:"المنتجات المقترحة",description:"تبويب الوصف",
+  info:"تبويب المعلومات",shipping:"تبويب التوصيل",reviews:"تبويب الآراء",
+  available:"متوفر",soldOut:"نفد المخزون",orderNow:"زر بطاقة المنتج",details:"عرض التفاصيل"};
+const SE_CHECKOUT_LABEL_NAMES={title:"عنوان إتمام الطلب",name:"الاسم",phone:"الهاتف",
+  email:"البريد",wilaya:"الولاية",deliveryType:"طريقة التوصيل",desk:"المكتب",home:"المنزل",
+  commune:"البلدية",address:"العنوان",coupon:"كود التخفيض",summary:"ملخص الطلب",
+  submit:"زر تأكيد الطلب",total:"المجموع",delivery:"سطر التوصيل"};
+function seField(label,path,value,opts){
+  const o=opts||{};
+  const input=o.textarea
+    ?`<textarea data-se="${path}" rows="${o.rows||3}" ${o.placeholder?`placeholder="${esc(o.placeholder)}"`:""}>${esc(value||"")}</textarea>`
+    :`<input data-se="${path}" type="${o.type||"text"}" value="${esc(value||"")}"
+        ${o.placeholder?`placeholder="${esc(o.placeholder)}"`:""} ${o.dir?`dir="${o.dir}"`:""}>`;
+  return `<div class="row"><label>${esc(label)}</label>${input}
+    ${o.hint?`<small>${esc(o.hint)}</small>`:""}</div>`;
+}
+function seImageField(label,path,value){
+  const id="seImg"+path.replace(/[^a-z0-9]/gi,"");
+  return `<div class="row"><label>${esc(label)}</label>
+    <div class="seImageRow"><img id="${id}Preview" src="${esc(value||EDITOR.identity.logo)}" alt="">
+      <input id="${id}" data-se="${path}" value="${esc(value||"")}" dir="ltr"
+        placeholder="رابط صورة أو ارفع من الجهاز">
+      <label class="btn small ghost seUpload">رفع صورة
+        <input type="file" accept="image/*" data-se-upload="${id}" hidden></label></div></div>`;
+}
+function seLines(a,fn){ return (a||[]).map(fn).join("\n"); }
+function storeEditorPreviewHTML(cfg){
+  const c=normalizeStoreEditor(cfg);
+  const theme=THEMES.find(t=>t.id===(c.appearance.theme||STORE_THEME))||THEMES[0];
+  const primary=c.appearance.primary||theme.vars["--pink"];
+  const accent=c.appearance.accent||theme.vars["--gold"];
+  const bg=c.appearance.bg||theme.vars["--cream"];
+  const font=c.appearance.font?EDITOR_FONTS[c.appearance.font]:theme.vars["--font"]||"inherit";
+  const money=n=>Number(n||0).toLocaleString("fr-DZ")+" "+c.currency;
+  const sample=(A&&A.prods?A.prods:products).slice(0,3);
+  const cats=["الكل",...new Set((A&&A.prods?A.prods:products).map(p=>p.category||"أخرى"))];
+  const sectionSample={
+    hero:`<div class="sePrevHero">${c.hero.image?`<img src="${esc(c.hero.image)}" alt="">`:""}
+      <h3>${esc(c.hero.title||c.identity.name)}</h3><p>${esc(c.hero.subtitle)}</p>
+      ${c.hero.buttonText?`<span class="sePrevBtn">${esc(c.hero.buttonText)}</span>`:""}
+      <div>${c.hero.badges.map(b=>`<span class="badge">${esc(b)}</span>`).join("")}</div></div>`,
+    categories:`<div class="chips">${cats.map(x=>`<span class="chip">${esc(x)}</span>`).join("")}</div>`,
+    featured:`<div class="sePrevGrid">${sample.map(p=>`<div class="sePrevCard">
+      <b>${esc(p.name)}</b><span>${money(p.price)}</span>
+      <small>${esc(c.productLabels.orderNow)}</small></div>`).join("")||"<p>لا منتجات بعد</p>"}</div>`,
+    offers:`<div class="sePrevGrid">${sample.map(p=>`<div class="sePrevCard">
+      <b>${esc(p.name)}</b><span>${money(p.price)}</span></div>`).join("")}</div>`,
+    reviews:`<p>${REVIEWS.length?REVIEWS.length+" رأي منشور — آخرها: "+esc(REVIEWS[0].name)
+      :"لا آراء منشورة بعد"}</p>`,
+    blog:`<p>${PAGES.filter(pg=>(pg.kind||"page")==="blog").slice(0,3)
+      .map(pg=>esc(pg.title)).join(" · ")||"لا مقالات منشورة بعد"}</p>`,
+    faq:`<p>${c.faq.slice(0,3).map(f=>esc(f.q)).join(" · ")}</p>`,
+    newsletter:`<p>${esc(c.newsletter.text)}</p><div class="toolbar">
+      <input disabled placeholder="${esc(c.newsletter.placeholder)}">
+      <span class="sePrevBtn">${esc(c.newsletter.button)}</span></div>`};
+  return `<div class="sePreview" style="--pink:${esc(primary)};--gold:${esc(accent)};
+      --cream:${esc(bg)};font-family:${esc(font)}">
+    ${c.announcement.visible?`<div class="sePrevAnnounce">${esc(c.announcement.text)}
+      ${c.preparationTime?" • ⏳ "+esc(c.preparationTime):""}</div>`:""}
+    <div class="sePrevHeader"><span><img src="${esc(c.identity.logo)}" alt="">
+      <b>${esc(c.identity.name)}</b></span><small>${Object.values(c.nav).map(esc).join(" · ")}</small></div>
+    ${c.sections.filter(s=>s.visible).map(s=>`<section class="sePrevSection">
+      ${s.title?`<h4>${esc(s.title)}</h4>`:""}${sectionSample[s.id]||""}</section>`).join("")}
+    <section class="sePrevSection"><h4>صفحة المنتج وإتمام الطلب</h4>
+      <div class="pdTrust">${c.trust.map(t=>`<div><span>${esc(t.icon)}</span>
+        <b>${esc(t.title)}</b><small>${esc(t.subtitle)}</small></div>`).join("")}</div>
+      <p><span class="sePrevBtn">${esc(c.productLabels.buyNow)}</span>
+         <span class="badge">${esc(c.productLabels.addCart)}</span>
+         <span class="badge">${esc(c.productLabels.quantity)}</span></p>
+      <p class="sePrevCheckout"><b>${esc(c.checkoutLabels.title)}</b><br>
+        ${[c.checkoutLabels.name,c.checkoutLabels.phone,c.checkoutLabels.wilaya,
+           c.checkoutLabels.deliveryType,c.checkoutLabels.commune,c.checkoutLabels.address]
+          .map(esc).join(" · ")}<br><span class="sePrevBtn">${esc(c.checkoutLabels.submit)}</span></p>
+    </section>
+    <footer class="sePrevFooter"><b>${esc(c.identity.name)}</b>
+      <p>${esc(c.footer.text)}</p>
+      <p>${[c.contact.phone,c.contact.email,c.contact.address].filter(Boolean).map(esc).join(" · ")}</p>
+      <p>${c.footer.links.concat(c.footer.social).map(x=>esc(x.label)).join(" · ")}</p>
+      <small>${esc(c.footer.copyright.replace(/\{year\}/g,new Date().getFullYear())
+        .replace(/\{store\}/g,c.identity.name))}</small></footer>
+  </div>`;
+}
+function collectStoreEditorDraft(){
+  const form=document.getElementById("storeEditorForm");
+  if(!form)return editorDraft||normalizeStoreEditor(EDITOR);
+  const draft=editorClone(editorDraft||EDITOR);
+  form.querySelectorAll("[data-se]").forEach(el=>{
+    const parts=el.dataset.se.split("."); let obj=draft;
+    parts.slice(0,-1).forEach(k=>obj=obj[k]);
+    obj[parts[parts.length-1]]=el.type==="checkbox"?el.checked:el.value.trim();
+  });
+  const lines=id=>String((document.getElementById(id)||{}).value||"")
+    .split(/\n/).map(x=>x.trim()).filter(Boolean);
+  draft.hero.badges=lines("seHeroBadges");
+  const parseLinks=id=>lines(id).map(line=>{
+    const i=line.indexOf("|"); return i<0?null:
+      {label:line.slice(0,i).trim(),url:line.slice(i+1).trim()};}).filter(Boolean);
+  draft.footer.links=parseLinks("seFooterLinks");
+  draft.footer.social=parseLinks("seFooterSocial");
+  draft.faq=lines("seFaq").map(line=>{const i=line.indexOf("|");
+    return i<0?null:{q:line.slice(0,i).trim(),a:line.slice(i+1).trim()};}).filter(Boolean);
+  draft.trust=lines("seTrust").map(line=>{const a=line.split("|").map(x=>x.trim());
+    return {icon:a[0]||"",title:a[1]||"",subtitle:a[2]||""};}).filter(x=>x.title);
+  draft.sections=[...form.querySelectorAll("[data-se-section]")].map((row,i)=>({
+    id:row.dataset.seSection,
+    title:row.querySelector("[data-se-section-title]").value.trim(),
+    visible:row.querySelector("[data-se-section-visible]").checked,order:i}));
+  const custom=document.getElementById("seCustomColors");
+  if(custom&&!custom.checked){
+    draft.appearance.primary=draft.appearance.accent=draft.appearance.bg="";
+  }
+  editorDraft=normalizeStoreEditor(draft);
+  return editorDraft;
+}
+function tabStoreEditor(draftIn){
+  const cfg=normalizeStoreEditor(draftIn||
+    editorFromSettingsMap(A.settings));
+  editorDraft=cfg;
+  const themeId=cfg.appearance.theme||A.settings.store_theme||STORE_THEME;
+  const theme=THEMES.find(t=>t.id===themeId)||THEMES[0];
+  const customOn=!!(cfg.appearance.primary||cfg.appearance.accent||cfg.appearance.bg);
+  const subs=A.newsletter||[];
+  adminShell("store-editor",`<h1 class="adminH">محرر المتجر</h1>
+  <p>بدّل أي حاجة هنا وتظهر في المتجر بعد الحفظ: الهوية، الواجهة، ترتيب الأقسام،
+  التذييل، السياسات، الأسئلة، الثقة، تسميات المنتج والطلب، الألوان والخطوط والعملة.</p>
+  <div class="seLayout"><form id="storeEditorForm" class="seForm">
+    <div class="opCard"><h2>الهوية والتنقل</h2>
+      ${seField("اسم المتجر","identity.name",cfg.identity.name)}
+      ${seImageField("الشعار","identity.logo",cfg.identity.logo)}
+      ${seImageField("أيقونة المتصفح (favicon)","identity.favicon",cfg.identity.favicon)}
+      <div class="seGrid2">
+      ${seField("رابط المتجر","nav.shop",cfg.nav.shop)}
+      ${seField("رابط المفضلة","nav.favorites",cfg.nav.favorites)}
+      ${seField("رابط المدونة","nav.blog",cfg.nav.blog)}
+      ${seField("رابط التتبع","nav.track",cfg.nav.track)}
+      ${seField("رابط السلة","nav.cart",cfg.nav.cart)}
+      ${seField("رمز/اسم العملة","currency",cfg.currency)}
+      ${seField("مدة التحضير قبل الإرسال","preparationTime",cfg.preparationTime,
+        {placeholder:"مثال: 24–48 ساعة",hint:"تظهر في الشريط العلوي وصفحة المنتج والطلب."})}
+      </div></div>
+    <div class="opCard"><h2>شريط الإعلان والواجهة الرئيسية</h2>
+      <label class="checkRow"><input type="checkbox" data-se="announcement.visible"
+        ${cfg.announcement.visible?"checked":""}> إظهار شريط الإعلان</label>
+      ${seField("نص الإعلان","announcement.text",cfg.announcement.text,{textarea:true,rows:2})}
+      ${seField("عنوان الواجهة","hero.title",cfg.hero.title)}
+      ${seField("النص تحت العنوان","hero.subtitle",cfg.hero.subtitle,{textarea:true,rows:2})}
+      ${seImageField("صورة الواجهة","hero.image",cfg.hero.image)}
+      <div class="seGrid2">
+      ${seField("نص زر الواجهة","hero.buttonText",cfg.hero.buttonText)}
+      ${seField("رابط زر الواجهة","hero.buttonLink",cfg.hero.buttonLink,
+        {dir:"ltr",hint:"مثال: #/featured أو #/offers أو رابط منتج #/product/…"})}
+      </div>
+      <div class="row"><label>شارات الواجهة (سطر لكل شارة)</label>
+        <textarea id="seHeroBadges" rows="4">${esc(cfg.hero.badges.join("\n"))}</textarea></div>
+    </div>
+    <div class="opCard"><h2>أقسام الصفحة الرئيسية: العنوان والظهور والترتيب</h2>
+      ${cfg.sections.map((sec,i)=>`<div class="seSectionRow" data-se-section="${sec.id}">
+        <b>${esc((EDITOR_SECTION_DEFS.find(([id])=>id===sec.id)||[])[1]||sec.id)}</b>
+        <input data-se-section-title value="${esc(sec.title)}" placeholder="عنوان القسم">
+        <label><input type="checkbox" data-se-section-visible ${sec.visible?"checked":""}> ظاهر</label>
+        <button type="button" class="btn small ghost" data-se-move="-1" ${i===0?"disabled":""}>↑</button>
+        <button type="button" class="btn small ghost" data-se-move="1"
+          ${i===cfg.sections.length-1?"disabled":""}>↓</button></div>`).join("")}
+      <small>قسم العروض يعرض المنتجات المخفضة بسعر قديم حقيقي إن وُجدت، وإلا المتوفرة.</small>
+    </div>
+    <div class="opCard"><h2>المظهر: قالب وألوان وخطوط</h2>
+      <div class="row"><label>قالب المتجر</label><select data-se="appearance.theme">
+        ${THEMES.map(t=>`<option value="${t.id}" ${t.id===themeId?"selected":""}>${esc(t.name)}</option>`).join("")}
+      </select></div>
+      <label class="checkRow"><input type="checkbox" id="seCustomColors" ${customOn?"checked":""}>
+        استعمال ألوان مخصصة فوق القالب</label>
+      <div class="colorPickRow">
+        ${seField("اللون الأساسي","appearance.primary",cfg.appearance.primary||theme.vars["--pink"],{type:"color"})}
+        ${seField("اللون المميز","appearance.accent",cfg.appearance.accent||theme.vars["--gold"],{type:"color"})}
+        ${seField("لون الخلفية","appearance.bg",cfg.appearance.bg||theme.vars["--cream"],{type:"color"})}
+      </div>
+      <div class="seGrid2">
+      <div class="row"><label>خط النصوص</label><select data-se="appearance.font">
+        ${Object.keys(EDITOR_FONTS).map(k=>`<option value="${k}"
+          ${cfg.appearance.font===k?"selected":""}>${esc(k?k:EDITOR_FONTS[k])}</option>`).join("")}
+      </select></div>
+      <div class="row"><label>خط العناوين</label><select data-se="appearance.headingFont">
+        ${Object.keys(EDITOR_FONTS).map(k=>`<option value="${k}"
+          ${cfg.appearance.headingFont===k?"selected":""}>${esc(k?k:EDITOR_FONTS[k])}</option>`).join("")}
+      </select></div></div>
+    </div>
+    <div class="opCard"><h2>التواصل والتذييل</h2>
+      <p><small>بيانات التواصل هنا عامة وتظهر للزبونات في التذييل — لا تكتب أي مفتاح سري.</small></p>
+      <div class="seGrid2">
+      ${seField("الهاتف","contact.phone",cfg.contact.phone,{dir:"ltr"})}
+      ${seField("البريد","contact.email",cfg.contact.email,{type:"email",dir:"ltr"})}
+      ${seField("العنوان / المدينة","contact.address",cfg.contact.address)}
+      ${seField("واتساب (دولي بلا +)","contact.whatsapp",cfg.contact.whatsapp||WA,{dir:"ltr"})}
+      ${seField("نص رابط واتساب","contact.whatsappLabel",cfg.contact.whatsappLabel)}
+      </div>
+      ${seField("نص التذييل","footer.text",cfg.footer.text,{textarea:true,rows:2})}
+      <div class="row"><label>روابط التذييل (الاسم | الرابط — سطر لكل رابط)</label>
+        <textarea id="seFooterLinks" rows="4" dir="ltr">${esc(seLines(cfg.footer.links,
+          x=>x.label+" | "+x.url))}</textarea></div>
+      <div class="row"><label>روابط التواصل الاجتماعي (الاسم | الرابط)</label>
+        <textarea id="seFooterSocial" rows="3" dir="ltr" placeholder="Facebook | https://facebook.com/…">${esc(
+          seLines(cfg.footer.social,x=>x.label+" | "+x.url))}</textarea></div>
+      ${seField("حقوق النشر","footer.copyright",cfg.footer.copyright,
+        {hint:"{year} = السنة، {store} = اسم المتجر"})}
+    </div>
+    <div class="opCard"><h2>السياسات والأسئلة وشارات الثقة</h2>
+      ${seField("سياسة التوصيل","policies.delivery",cfg.policies.delivery,{textarea:true,rows:4})}
+      ${seField("سياسة التبديل/الاسترجاع","policies.returns",cfg.policies.returns,{textarea:true,rows:3})}
+      ${seField("سياسة الخصوصية","policies.privacy",cfg.policies.privacy,{textarea:true,rows:3})}
+      <div class="row"><label>الأسئلة الشائعة (السؤال | الجواب — سطر لكل سؤال)</label>
+        <textarea id="seFaq" rows="7">${esc(seLines(cfg.faq,x=>x.q+" | "+x.a))}</textarea></div>
+      <div class="row"><label>شارات الثقة (الأيقونة | العنوان | النص الصغير)</label>
+        <textarea id="seTrust" rows="5">${esc(seLines(cfg.trust,
+          x=>[x.icon,x.title,x.subtitle].join(" | ")))}</textarea></div>
+    </div>
+    <div class="opCard"><h2>تسميات صفحة المنتج</h2><div class="seGrid2">
+      ${Object.keys(SE_PRODUCT_LABEL_NAMES).map(k=>
+        seField(SE_PRODUCT_LABEL_NAMES[k],"productLabels."+k,cfg.productLabels[k])).join("")}
+    </div></div>
+    <div class="opCard"><h2>تسميات إتمام الطلب والطلب السريع والهبوط</h2><div class="seGrid2">
+      ${Object.keys(SE_CHECKOUT_LABEL_NAMES).map(k=>
+        seField(SE_CHECKOUT_LABEL_NAMES[k],"checkoutLabels."+k,cfg.checkoutLabels[k])).join("")}
+    </div></div>
+    <div class="opCard"><h2>النشرة البريدية</h2>
+      ${seField("العنوان","newsletter.title",cfg.newsletter.title)}
+      ${seField("النص","newsletter.text",cfg.newsletter.text,{textarea:true,rows:2})}
+      <div class="seGrid2">
+      ${seField("نص حقل البريد","newsletter.placeholder",cfg.newsletter.placeholder)}
+      ${seField("نص زر الاشتراك","newsletter.button",cfg.newsletter.button)}
+      </div>
+      <p>المشتركات المسجلات: <b>${subs.length}</b>
+      ${subs.length?`<br><small>${subs.slice(0,10).map(x=>esc(x.email)).join(" · ")}</small>`:""}</p>
+    </div>
+    <div class="seSaveBar">
+      <button class="btn" type="submit" id="seSave">حفظ ونشر في المتجر</button>
+      <a class="btn ghost" href="#/" target="_blank" rel="noopener">فتح المتجر</a>
+      <button class="btn ghost" type="button" id="seReset">رجوع للافتراضي</button>
+      <span id="seMsg" role="status"></span>
+    </div>
+  </form>
+  <aside class="sePreviewWrap"><h2>معاينة حية</h2>
+    <div id="sePreview">${storeEditorPreviewHTML(cfg)}</div>
+    <small>المعاينة تتحدث أثناء الكتابة؛ الحفظ ينشرها للزبونات.</small>
+  </aside></div>`);
+  const form=document.getElementById("storeEditorForm");
+  const refreshPreview=()=>{
+    const draft=collectStoreEditorDraft();
+    document.getElementById("sePreview").innerHTML=storeEditorPreviewHTML(draft);
+    form.querySelectorAll("[data-se-upload]").forEach(inp=>{
+      const target=document.getElementById(inp.dataset.seUpload);
+      const img=document.getElementById(inp.dataset.seUpload+"Preview");
+      if(target&&img&&target.value)img.src=target.value; });
+  };
+  form.addEventListener("input",refreshPreview);
+  form.addEventListener("change",refreshPreview);
+  form.querySelectorAll("[data-se-move]").forEach(btn=>btn.onclick=()=>{
+    const draft=collectStoreEditorDraft();
+    const row=btn.closest("[data-se-section]");
+    const i=draft.sections.findIndex(x=>x.id===row.dataset.seSection);
+    const j=i+Number(btn.dataset.seMove);
+    if(j<0||j>=draft.sections.length)return;
+    [draft.sections[i],draft.sections[j]]=[draft.sections[j],draft.sections[i]];
+    draft.sections.forEach((x,n)=>x.order=n);
+    tabStoreEditor(draft); });
+  form.querySelectorAll("[data-se-upload]").forEach(inp=>inp.onchange=async()=>{
+    const file=inp.files&&inp.files[0]; if(!file)return;
+    const target=document.getElementById(inp.dataset.seUpload);
+    const msg=document.getElementById("seMsg"); msg.textContent="جاري رفع الصورة…";
+    try{ target.value=await uploadMedia(file,"image");
+      msg.textContent="ترفعت الصورة ✓ احفظ للنشر"; refreshPreview();
+    }catch(e){ msg.textContent=e.message||"لم تُرفع الصورة"; } });
+  document.getElementById("seReset").onclick=()=>{
+    if(confirm("ترجع كل نصوص وشكل المتجر للافتراضي؟ لا يُحفظ إلا بعد ضغط الحفظ."))
+      tabStoreEditor(normalizeStoreEditor(null)); };
+  form.onsubmit=async e=>{ e.preventDefault();
+    const draft=collectStoreEditorDraft();
+    const btn=document.getElementById("seSave"), msg=document.getElementById("seMsg");
+    btn.disabled=true; msg.textContent="جاري الحفظ…";
+    const rows=[
+      {key:"store_editor",value:JSON.stringify(draft)},
+      {key:"store_name",value:draft.identity.name},
+      {key:"announcement",value:draft.announcement.text},
+      {key:"preparation_time",value:draft.preparationTime},
+      {key:"whatsapp",value:draft.contact.whatsapp||WA},
+      {key:"store_theme",value:draft.appearance.theme||themeId},
+      {key:"theme_primary",value:draft.appearance.primary},
+      {key:"theme_accent",value:draft.appearance.accent},
+      {key:"theme_bg",value:draft.appearance.bg}];
+    let {error}=await sb.from("settings").upsert(rows);
+    if(error){
+      // قبل v17 قد يفشل مفتاح/صف جديد: نحفظ المرآة وننبه بصراحة
+      const retry=await sb.from("settings").upsert(rows.slice(1));
+      btn.disabled=false;
+      if(retry.error){ msg.textContent="لم يُحفظ — شغّل supabase-schema-v17.sql أولاً"; return; }
+      msg.textContent="حُفظت الإعدادات الأساسية فقط — شغّل schema v17 لنشر المحرر كاملاً";
+      return;
+    }
+    rows.forEach(r=>A.settings[r.key]=r.value);
+    editorDraft=draft;
+    applyStoreEditor(draft);
+    btn.disabled=false;
+    msg.className="ok"; msg.textContent="تحفظ وتنشر في المتجر ✓";
+    refreshPreview();
+  };
+}
+
 function tabAppearance(){
   const current = THEME_IDS.includes(A.settings.store_theme) ? A.settings.store_theme : STORE_THEME;
   const custom = {primary:A.settings.theme_primary||"", accent:A.settings.theme_accent||"",
@@ -3500,7 +4530,7 @@ async function viewLanding(slug){
     else qty=Math.max(1,Math.min(qty,10));
     const unitPrice=chosen&&Number(v.price)>0?Number(v.price):price;
     const hero = (lpGallerySel&&images.includes(lpGallerySel)?lpGallerySel:"")
-      || (chosen&&v.image_url) || images[0] || "assets/logo.png";
+      || (chosen&&v.image_url) || images[0] || EDITOR.identity.logo;
     app.innerHTML = `<div class="lpWrap">
       ${galleryHTML(images,hero,lp.title)}
       <h1>${esc(lp.title)}</h1>
@@ -3517,28 +4547,31 @@ async function viewLanding(slug){
         ${qtyStepperHTML(qty,chosen?v.stock:0,{minus:"lpMinus",plus:"lpPlus",input:"lpQty"})}
         <div class="pdTotals">
           <div><span>سعر القطعة</span><b>${fmt(unitPrice)}</b></div>
-          <div><span>الكمية</span><b>× ${qty}</b></div>
+          <div><span>${esc(EDITOR.productLabels.quantity)}</span><b>× ${qty}</b></div>
           <div class="pdTotalLine"><span>المجموع دون التوصيل</span><b>${fmt(unitPrice*qty)}</b></div>
         </div>
       </div>`:""}
-      <form id="lpForm" class="infoBox"><h2>اطلبي الآن — الدفع عند الاستلام</h2>
-        <div class="row"><label>الاسم الكامل</label><input name="name" required></div>
-        <div class="row"><label>رقم الهاتف</label><input name="phone" required inputmode="tel" placeholder="05 / 06 / 07 ........"></div>
-        <div class="row" ${noShip?'style="display:none"':""}><label>الولاية</label><select name="wilaya">
+      <form id="lpForm" class="infoBox"><h2>${esc(EDITOR.productLabels.orderNow)} — الدفع عند الاستلام</h2>
+        <div class="row"><label>${esc(EDITOR.checkoutLabels.name)}</label><input name="name" required></div>
+        <div class="row"><label>${esc(EDITOR.checkoutLabels.phone)}</label><input name="phone" required inputmode="tel" placeholder="مثال: 0550 12 34 56" dir="ltr" style="text-align:left"></div>
+        ${emailFieldHTML()}
+        <div class="row" ${noShip?'style="display:none"':""}><label>${esc(EDITOR.checkoutLabels.wilaya)}</label><select name="wilaya">
           <option value="">— اختاري الولاية —</option>
           ${WILAYAS.map((w,i)=>`<option value="${i+1}">${i+1} — ${w}</option>`).join("")}</select></div>
-        <div class="row" ${noShip?'style="display:none"':""}><label>طريقة التوصيل</label><div class="radioRow">
-          <label id="lpLblDesk"><input type="radio" name="dtype" value="desk">إلى المكتب <span id="lpFeeDesk"></span></label>
-          <label id="lpLblHome"><input type="radio" name="dtype" value="home">إلى المنزل <span id="lpFeeHome"></span></label></div></div>
-        <div class="row" ${noShip?'style="display:none"':""}><label>البلدية</label>
+        <div class="row" ${noShip?'style="display:none"':""}><label>${esc(EDITOR.checkoutLabels.deliveryType)}</label><div class="radioRow">
+          <label id="lpLblDesk"><input type="radio" name="dtype" value="desk">${esc(EDITOR.checkoutLabels.desk)} <span id="lpFeeDesk"></span></label>
+          <label id="lpLblHome"><input type="radio" name="dtype" value="home">${esc(EDITOR.checkoutLabels.home)} <span id="lpFeeHome"></span></label></div></div>
+        <div class="row" ${noShip?'style="display:none"':""}><label>${esc(EDITOR.checkoutLabels.commune)}</label>
           <select name="commune" disabled><option value="">اختاري الولاية وطريقة التوصيل أولاً</option></select>
           <small id="lpHint"></small></div>
-        <div class="row"><label>العنوان (اختياري، وهو مهم للتوصيل إلى المنزل)</label><input name="address"></div>
+        <div class="row"><label>${esc(EDITOR.checkoutLabels.address)}</label><input name="address"></div>
         ${checkoutFieldsHTML()}
-        <div class="summary" id="lpSum"></div>
+        <h3 class="sumTitle">${esc(EDITOR.checkoutLabels.summary)}</h3>
+        <div class="summary liveSummary" id="lpSum" aria-live="polite"></div>
+        ${inspectLineHTML()}
         ${antiBotHTML()}
         <p class="err" id="lpErr"></p>
-        <button class="btn" type="submit" style="width:100%">أكدي الطلب — الدفع عند الاستلام</button>
+        <button class="btn" type="submit" style="width:100%">${esc(EDITOR.checkoutLabels.submit)}</button>
         <p style="text-align:center"><a target="_blank" rel="noopener"
           href="https://wa.me/${esc(waNum)}?text=${encodeURIComponent("مرحباً، أود الاستفسار عن: "+lp.title)}">استفسري عبر واتساب</a></p>
       </form>
@@ -3597,8 +4630,8 @@ async function viewLanding(slug){
       const fee=feeCalc.fee;
       document.getElementById("lpSum").innerHTML=
         `<div><span>${esc(lp.title)}${chosen?" — "+esc(variantLabel(v)):" — لم يتم اختيار كل الخيارات بعد"} × ${qty}</span><b>${fmt(sub)}</b></div>
-         <div><span>التوصيل${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span><b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>
-         <div class="total"><span>المجموع عند الاستلام</span><b>${fee===null?fmt(sub)+" + التوصيل":fmt(sub+fee)}</b></div>`;
+         <div><span>${esc(EDITOR.checkoutLabels.delivery)}${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span><b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>
+         <div class="total"><span>${esc(EDITOR.checkoutLabels.total)}</span><b>${fee===null?fmt(sub)+" + التوصيل":fmt(sub+fee)}</b></div>`;
       return {wid,dtype:dtype2,fee,sub};
     }
     const captureLp=()=>saveIncomplete(el("name").value,el("phone").value,
@@ -3623,6 +4656,8 @@ async function viewLanding(slug){
         err.textContent="اختاري بلدية من القائمة";return;}
       const custom=collectCustomFields(f);
       if(custom.missing){err.textContent="املئي حقل: "+custom.missing;return;}
+      const email=el("email").value.trim();
+      if(!emailOk(email)){err.textContent="البريد الإلكتروني غير صحيح — صححيه أو اتركيه فارغاً";return;}
       if(variants.length&&!chosen){err.textContent="اختاري كل الخيارات أولاً قبل إتمام الطلب";
         const h=document.getElementById("variantHint"); if(h)h.scrollIntoView({behavior:"smooth",block:"center"}); return;}
       if(variants.length&&v.stock<qty){err.textContent="نفد مخزون هذه التركيبة";return;}
@@ -3634,7 +4669,7 @@ async function viewLanding(slug){
       if(lpBtn){if(lpBtn.dataset.submitting)return;lpBtn.dataset.submitting="1";
         lpBtn.disabled=true;lpBtn.textContent="جاري إرسال الطلب…";}
       const total=sub+(fee||0);
-      const order={customer_name:name,phone,wilaya_id:noShip?null:wid,
+      const order={customer_name:name,phone,customer_email:email||null,wilaya_id:noShip?null:wid,
         wilaya_name:noShip?null:WILAYAS[wid-1],commune:noShip?null:commune,
         delivery_type:noShip?productType(prod):dtype,address:el("address").value.trim()||null,
         custom_fields:custom.fields,
@@ -3645,7 +4680,7 @@ async function viewLanding(slug){
         utm:{...utmParams(),landing:slug}};
       let saved=false;
       if(sb){let {error}=await sb.from("orders").insert(order);
-        if(error){const o2={...order};delete o2.custom_fields;delete o2.risk_score;delete o2.risk_reasons;
+        if(error){const o2={...order};delete o2.custom_fields;delete o2.risk_score;delete o2.risk_reasons;delete o2.customer_email;
           if(noShip){o2.wilaya_id=28;o2.wilaya_name=WILAYAS[27];o2.commune="رقمي/خدمة";o2.delivery_type="desk";}
           ({error}=await sb.from("orders").insert(o2));}
         saved=!error; if(error)console.error(error);}
@@ -4241,7 +5276,7 @@ function tabDrafts(){
    <div class="row"><label>المنتج</label><select id="drProd">${A.prods.map(p=>`<option value="${p.id}">${esc(p.name)} — ${fmt(p.price)}</option>`).join("")}</select></div>
    <div class="row"><label>التركيبة (اللون/المقاس/كل الخيارات)</label><select id="drVariant"></select></div>
    <div class="row"><label>الولاية (رقم)</label><input id="drWilaya" type="number" min="1" max="58" value="28"></div>
-   <div class="row"><label>البلدية</label><input id="drCommune"></div>
+   <div class="row"><label>${esc(EDITOR.checkoutLabels.commune)}</label><input id="drCommune"></div>
    <div class="row"><label>وسوم (tags، مفصولة بفاصلة)</label><input id="drTags" placeholder="واتساب، زبونة قديمة"></div>
    <button class="btn" id="drSave">حفظ كمسودة</button> <button class="btn ghost" id="drSaveNew">حفظ كطلبية جديدة</button>
    <p id="drMsg"></p></div>
@@ -4597,6 +5632,14 @@ function tabCheckoutSettings(){
     <span style="flex:1;min-width:180px"><label>رسم كل كغ إضافي فوق 1كغ (دج، 0 = مطفي)</label>
       <input id="csWeight" type="number" min="0" value="${Number(A.settings.weight_fee_per_kg)||0}"></span>
    </div>
+   <div class="row"><label>مدة تحضير الطلب قبل الإرسال (اختياري)</label>
+     <input id="csPrep" value="${esc(A.settings.preparation_time||"")}"
+       placeholder="مثال: 24–48 ساعة">
+     <small>تظهر في شريط الإعلان وصفحة المنتج واستمارة الطلب السريع وتبويب التوصيل — اكتب مدة حقيقية فقط، واتركها فارغة لإخفائها.</small></div>
+   <label class="checkRow"><input type="checkbox" id="csInspect"
+     ${["1","true","on","yes"].includes(String(A.settings.inspect_before_pay||"").toLowerCase())?"checked":""}>
+     <span class="checkText"><b>المعاينة قبل الدفع</b>
+     <small>فعّلها فقط إذا كنت تسمح فعلاً للزبونة بفحص المنتج عند الاستلام قبل الدفع — تظهر في صفحة المنتج وإتمام الطلب وصفحات الهبوط.</small></span></label>
    <p><small>يُحسب الوزن من وزن المنتج في محرر المنتج × الكمية، ويظهر للزبونة في ملخص الطلب.
    التوصيل المجاني يلغي رسم DHD ورسم الوزن معاً فوق العتبة.</small></p></div>
   <div class="opCard"><h2>حقول مخصصة في استمارة الطلب</h2>
@@ -4645,13 +5688,17 @@ function tabCheckoutSettings(){
       {key:"popup_enabled",value:document.getElementById("csPopupOn").checked?"1":"0"},
       {key:"popup_title",value:document.getElementById("csPopupTitle").value.trim()},
       {key:"popup_text",value:document.getElementById("csPopupText").value.trim()},
-      {key:"popup_code",value:document.getElementById("csPopupCode").value.trim().toUpperCase()}];
+      {key:"popup_code",value:document.getElementById("csPopupCode").value.trim().toUpperCase()},
+      {key:"inspect_before_pay",value:document.getElementById("csInspect").checked?"1":"0"},
+      {key:"preparation_time",value:document.getElementById("csPrep").value.trim().slice(0,60)}];
     const {error}=await sb.from("settings").upsert(rows);
     const msg=document.getElementById("csMsg");
-    if(error){msg.textContent="ما تحفظش — شغّل supabase-schema-v13.sql أولاً";msg.className="err";return;}
+    if(error){msg.textContent="ما تحفظش — شغّل supabase-schema-v18.sql أولاً";msg.className="err";return;}
     rows.forEach(r=>A.settings[r.key]=r.value);
     STORE_CFG.freeThreshold=Number(rows[0].value);STORE_CFG.weightFeePerKg=Number(rows[1].value);
     STORE_CFG.checkoutFields=parseCheckoutFields(rows[2].value);
+    STORE_CFG.inspectBeforePay=rows[7].value==="1";
+    STORE_CFG.preparationTime=rows[8].value; EDITOR.preparationTime=rows[8].value; updateAnnouncementBar();
     msg.textContent="تحفظت إعدادات الطلب ✓";msg.className="ok"; };
 }
 function tabNotifications(){
@@ -4912,7 +5959,7 @@ function tabUsers(){
 function tabPolicies(){
   settingsCard("policies","السياسات",`<div class="opCard"><h2>سياسة التوصيل والتبديل الحالية</h2>
    <p>الدفع عند الاستلام. يتم تأكيد كل طلب عبر الهاتف قبل الإرسال. يُستبدل المنتج إذا وصل بلون خاطئ أو به عيب في الصنع خلال 24 ساعة من الاستلام مع إرفاق صورة عبر واتساب.</p>
-   <p>عدّل نصوص السياسات والأسئلة من <a href="#/admin/pages">الصفحات والأسئلة ›</a></p></div>`);
+   <p>عدّل نصوص السياسات والأسئلة من <a href="#/admin/store-editor">محرر المتجر ›</a> (وتظهر للزبونات بعد الحفظ).</p></div>`);
 }
 
 
@@ -5184,7 +6231,7 @@ async function viewAdmin(tab){
   }
   ({"":tabToday, orders:tabOrders, tracking:tabTracking, customers:tabCustomers,
     spam:tabSpam, products:tabProducts, categories:tabCategories, offers:tabOffers,
-    appearance:tabAppearance, abtest:tabAbTest, inventory:()=>tabInventory("inventory"),
+    appearance:tabAppearance, "store-editor":()=>tabStoreEditor(), abtest:tabAbTest, inventory:()=>tabInventory("inventory"),
     "settings-inventory":()=>tabInventory("settings-inventory"),
     finance:tabFinance, stats:tabStats, "team-performance":tabTeamPerformance,
     marketing:tabMarketing, team:tabTeam, shipping:tabShipping,
