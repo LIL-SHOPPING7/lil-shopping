@@ -660,36 +660,77 @@ function hvFail(form,msg){
 const HV_NUM_WORDS=["صفر","واحد","اثنان","ثلاثة","أربعة","خمسة","ستة","سبعة","ثمانية","تسعة","عشرة","أحد عشر","اثنا عشر","ثلاثة عشر","أربعة عشر","خمسة عشر","ستة عشر","سبعة عشر","ثمانية عشر","تسعة عشر","عشرون"];
 function hvAudioQuestion(ab){
  const opWord=ab.op==="-"?"ناقص":"زائد";
- return {spoken:"كم يساوي "+(HV_NUM_WORDS[ab.a]||ab.a)+" "+opWord+" "+(HV_NUM_WORDS[ab.b]||ab.b)+"؟ اكتب الإجابة بالأرقام.",
-  written:"كم يساوي "+ab.a+" "+opWord+" "+ab.b+"؟"};
+ return {spoken:"كم يساوي "+(HV_NUM_WORDS[ab.a]||ab.a)+" "+opWord+" "+(HV_NUM_WORDS[ab.b]||ab.b)+"؟",
+  written:ab.a+ab.op+ab.b+"=؟"};
 }
 function hvTextQuestion(form,ab){
  const q=hvAudioQuestion(ab), box=form.querySelector("[data-hv-audio-fallback]"), m=form.querySelector("[data-hv-msg]");
- if(box){box.hidden=false; box.textContent="تعذّر تشغيل الصوت في هذا المتصفح. أجب عن السؤال المكتوب: "+q.written;}
- if(m)m.textContent="اكتب إجابة سؤال الجمع أو الطرح المكتوب ثم أكّد الإجابة.";
+ if(box){box.hidden=false; box.innerHTML='تعذّر تشغيل الصوت. أجب عن السؤال المكتوب: <b dir="ltr">'+q.written+'</b>';}
+ if(m)m.textContent="اكتب الإجابة ثم أكّد الإجابة.";
  const input=form.querySelector('[name="captchaAnswer"]'); if(input)input.focus();
  return false;
 }
+/* تشغيل سؤال الجمع/الطرح صوتياً، خصوصاً داخل متصفح Messenger الداخلي
+ حيث speechSynthesis غالباً صامت أو بلا أصوات عربية:
+ 1) ملف صوت عبر عنصر Audio (يُشغَّل كوسائط داخل WebView)،
+ 2) قارئ المتصفح speechSynthesis مع إبقاء مرجع للعبارة ومهلة كافية،
+ 3) السؤال المكتوب 8-3=؟ فقط إذا فشل الاثنان فعلاً. */
 function hvSpeakQuestion(form,ab){
  const m=form.querySelector("[data-hv-msg]"), box=form.querySelector("[data-hv-audio-fallback]");
  if(box)box.hidden=true;
- let fellBack=false;
- const fallback=()=>{if(!fellBack){fellBack=true;hvTextQuestion(form,ab);}};
- try{ if(!("speechSynthesis" in window)||typeof SpeechSynthesisUtterance==="undefined")return fallback();
-  const speak=()=>{ try{ speechSynthesis.cancel(); speechSynthesis.resume&&speechSynthesis.resume();
-   const u=new SpeechSynthesisUtterance(hvAudioQuestion(ab).spoken);
-   u.lang="ar"; u.rate=.8; u.volume=1;
-   const v=(speechSynthesis.getVoices()||[]).find(x=>/^ar/i.test(x.lang)); if(v)u.voice=v;
-   let started=false; u.onstart=()=>{started=true; if(m)m.textContent="يُقرأ سؤال الجمع أو الطرح الآن صوتياً…";};
-   u.onerror=()=>{if(!started)fallback();};
-   speechSynthesis.speak(u);
-   setTimeout(()=>{if(!started&&!speechSynthesis.speaking)fallback();},900);
-  }catch(e){fallback();} };
-  if(!(speechSynthesis.getVoices()||[]).length){ let done=false;
-   speechSynthesis.onvoiceschanged=()=>{if(!done){done=true;speak();}};
-   setTimeout(()=>{if(!done){done=true;speak();}},600);
-  } else speak();
- }catch(e){fallback();}
+ const seq=(ab._speakSeq=(ab._speakSeq||0)+1);
+ const live=()=>ab._speakSeq===seq&&ab.audioMode&&!ab.done;
+ let settled=false;
+ const ok=()=>{if(!live()||settled)return;settled=true;
+  if(m)m.textContent="يُقرأ السؤال الآن صوتياً… اكتب الإجابة بالأرقام.";};
+ const fallback=()=>{if(!live()||settled)return;settled=true;hvTextQuestion(form,ab);};
+ if(m)m.textContent="جارٍ تشغيل السؤال صوتياً…";
+ const q=hvAudioQuestion(ab);
+ const tryNative=()=>{
+  if(!live()||settled)return;
+  try{
+   if(!("speechSynthesis" in window)||typeof SpeechSynthesisUtterance==="undefined")return fallback();
+   const speak=()=>{
+    if(!live()||settled)return;
+    try{
+     speechSynthesis.cancel();
+     /* إلغاء ثم نطق فوري يقتل النطق في بعض WebView؛ مهلة قصيرة بينهما */
+     setTimeout(()=>{
+      if(!live()||settled)return;
+      try{
+       speechSynthesis.resume&&speechSynthesis.resume();
+       const u=new SpeechSynthesisUtterance(q.spoken);
+       window.__lilHvUtterance=u; /* مرجع حي حتى لا تُجمع العبارة قبل نطقها */
+       u.lang="ar"; u.rate=.8; u.volume=1;
+       const v=(speechSynthesis.getVoices()||[]).find(x=>/^ar/i.test(x.lang)); if(v)u.voice=v;
+       let started=false;
+       u.onstart=()=>{started=true;ok();};
+       u.onerror=()=>{if(!started)fallback();};
+       speechSynthesis.speak(u);
+       setTimeout(()=>{if(!started&&!speechSynthesis.speaking&&!speechSynthesis.pending)fallback();},3000);
+      }catch(e){fallback();}
+     },60);
+    }catch(e){fallback();}
+   };
+   if((speechSynthesis.getVoices()||[]).length)speak();
+   else{
+    let done=false; const go=()=>{if(!done){done=true;speak();}};
+    if(speechSynthesis.addEventListener)speechSynthesis.addEventListener("voiceschanged",go,{once:true});
+    setTimeout(go,800);
+   }
+  }catch(e){fallback();}
+ };
+ try{
+  if(window.__lilHvAudio){window.__lilHvAudio.pause();window.__lilHvAudio.removeAttribute("src");}
+  const audio=new Audio("https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q="+encodeURIComponent(q.spoken));
+  window.__lilHvAudio=audio; audio.preload="auto"; audio.volume=1;
+  let playing=false;
+  audio.onplaying=()=>{playing=true;ok();};
+  audio.onerror=()=>{if(!playing)tryNative();};
+  const pr=audio.play();
+  if(pr&&pr.catch)pr.catch(()=>{if(!playing)tryNative();});
+  setTimeout(()=>{if(!playing&&!settled){try{audio.pause();}catch(e){}tryNative();}},4000);
+ }catch(e){tryNative();}
 }
 function hvComplete(form,method){
  const ab=form._ab; ab.done=true;
