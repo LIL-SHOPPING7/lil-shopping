@@ -9220,3 +9220,33 @@ async function syncSheets(order){
  document.addEventListener("DOMContentLoaded",syncNav);
  setTimeout(syncNav,300);
 })();
+
+/* v73: splash entrance (in app.js — CSP blocks inline scripts) */
+(function(){
+ var sp=document.getElementById("lilSplash");
+ if(!sp)return;
+ try{
+  if(sessionStorage.getItem("lil_splash")==="1"||
+     location.hash.indexOf("#/admin")===0){sp.remove();return;}
+ }catch(e){}
+ var done=false;
+ var enter=function(){
+  if(done)return; done=true;
+  try{
+   var ctx=new (window.AudioContext||window.webkitAudioContext)();
+   [523.25,659.25,783.99,1046.5].forEach(function(f,i){
+    var o=ctx.createOscillator(),g=ctx.createGain();
+    o.type="sine";o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,ctx.currentTime+i*0.16);
+    g.gain.exponentialRampToValueAtTime(0.14,ctx.currentTime+i*0.16+0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+i*0.16+0.55);
+    o.connect(g);g.connect(ctx.destination);
+    o.start(ctx.currentTime+i*0.16);o.stop(ctx.currentTime+i*0.16+0.6);});
+  }catch(e){}
+  try{sessionStorage.setItem("lil_splash","1");}catch(e){}
+  sp.classList.add("splashOut");
+  setTimeout(function(){sp.remove();},650);
+ };
+ sp.addEventListener("click",enter);
+ setTimeout(enter,7000);
+})();
