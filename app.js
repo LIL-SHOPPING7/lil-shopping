@@ -6596,18 +6596,21 @@ async function generateExtraImages(prod,imageUrl,msg){
 }
 function lpLongSectionsHTML(lp,images,design,feats){
  const imgs=(images||[]).filter(Boolean);
- const imgBlock=(src,cap)=>src?`<figure style="margin:18px 0">
-  <img src="${esc(src)}" alt="" style="width:100%;border-radius:16px;display:block">
-  ${cap?`<figcaption style="text-align:center;padding:8px"><small>${esc(cap)}</small></figcaption>`:""}</figure>`:"";
+ const caps=["المنتج أثناء الاستعمال","تفاصيل قريبة","عرض أنيق","لون آخر متوفر","زاوية أخرى"];
+ const imgBlock=(src,i)=>src?`<section class="infoBox" style="padding:0;overflow:hidden">
+  <img src="${esc(src)}" alt="" style="width:100%;display:block;aspect-ratio:4/5;object-fit:cover">
+  <div style="padding:16px"><h3 class="lpSectionTitle" style="margin:0 0 8px">${esc(caps[i-1]||"المنتج")}</h3>
+  ${feats[i]?`<p style="line-height:2;margin:0">✔ ${esc(feats[i])}</p>`:""}</div></section>`:"";
  return `
  ${design.story?`<section class="infoBox"><h2 class="lpSectionTitle">عن <span>المنتج</span></h2>
   <p style="line-height:2">${esc(design.story)}</p></section>`:""}
- ${imgBlock(imgs[1],"المنتج أثناء الاستعمال")}
+ ${imgBlock(imgs[1],1)}
  ${feats.length>5?`<section class="infoBox"><h2 class="lpSectionTitle">كل <span>المميزات</span></h2>
   <ul class="lpFeatures">${feats.map(b=>`<li>${esc(b)}</li>`).join("")}</ul></section>`:""}
- ${imgBlock(imgs[2],"تفاصيل قريبة")}
- ${imgBlock(imgs[3],"عرض أنيق")}
- ${imgBlock(imgs[4],"لون آخر متوفر")}
+ ${imgBlock(imgs[2],2)}
+ ${imgBlock(imgs[3],3)}
+ ${imgBlock(imgs[4],4)}
+ ${imgBlock(imgs[5],5)}
  <section class="infoBox"><h2 class="lpSectionTitle">لماذا <span>الطلب الآن؟</span></h2>
   <div class="lpCards">
    <div class="lpCard"><div class="lpCardIcon">📦</div><h3>الدفع عند الاستلام</h3><p>لا دفع مسبق — الدفع يكون عند وصول الطلب.</p></div>
@@ -6626,9 +6629,7 @@ function landingPreviewHTML(lp){
  <section class="lpHero">
  <div class="lpImgBox"><span class="lpBadge">${esc(design.badge||"الدفع عند الاستلام ✨")}</span>
  ${imgs.length?`<img src="${esc(imgs[0])}" alt="" style="width:100%;display:block">`:""}
- ${imgs.length>1?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;margin-top:8px">
-  ${imgs.slice(1).map(src=>`<img src="${esc(src)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block">`).join("")}
- </div><p style="text-align:center"><small>صور الصفحة: ${imgs.length} (الأصلية + ${imgs.length-1} مولّدة)</small></p>`:""}</div>
+ </div>${imgs.length>1?`<p style="text-align:center"><small>صور الصفحة: ${imgs.length} (الأصلية + ${imgs.length-1} مولّدة) — تظهر كاملة في أقسام الصفحة الطويلة بالأسفل</small></p>`:""}</div>
  <div class="lpHeroInfo">
  <h1>${esc(lp.title||"")}</h1>
  ${lp.subtitle?`<p class="lpSub">${esc(lp.subtitle)}</p>`:""}
