@@ -1155,3 +1155,15 @@ body.adminMode main{max-width:none;margin:0;padding:0;min-height:100dvh}
 }
 
 .lpCard h3{margin:0 0 8px;color:var(--lp-primary,#8d4325)}
+
+/* v55: product page must stack on phones — no overlap */
+@media(max-width:900px){
+ .gallery.pdLayout,.pdLayout,.productLayout,.productGrid{
+  grid-template-columns:minmax(0,1fr)!important;gap:16px}
+ .gallery{position:static!important}
+ .pdInfo,.pdTabsBox,.quickOrder{min-width:0;max-width:100%}
+ .pdTabs{display:flex;overflow-x:auto;white-space:nowrap;
+  -webkit-overflow-scrolling:touch}
+ .pdTabs button{flex:0 0 auto}
+ img{max-width:100%}
+}
