@@ -960,3 +960,31 @@ tbody tr:hover td{background:var(--blush)}
 }
 .sePrevCollage{display:flex}
 .sePrevCollage img{flex:1 1 0;min-width:0}
+
+/* ===== v31: مجموعات/حزم/استمارة اهتمام/محرر جماعي/سرعة ===== */
+.collectionGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.collectionCard{position:relative;display:block;border-radius:20px;overflow:hidden;min-height:210px;color:#fff;text-decoration:none;isolation:isolate}
+.collectionCard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 28%;z-index:-2;transition:transform .5s ease}
+.collectionCard:hover img{transform:scale(1.05)}
+.collectionCard::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,transparent 35%,rgba(40,22,18,.78))}
+.collectionCard span{position:absolute;inset-inline:16px;bottom:14px;display:flex;flex-direction:column;gap:2px}
+.collectionCard b{font-size:22px}.collectionCard small{opacity:.92}
+.collectionHero{position:relative;border-radius:24px;overflow:hidden;min-height:220px;display:flex;align-items:flex-end;margin-bottom:20px;isolation:isolate;color:#fff}
+.collectionHero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 28%;z-index:-2}
+.collectionHero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,transparent 30%,rgba(40,22,18,.8))}
+.collectionHero div{padding:22px}.collectionHero h1{margin:0 0 6px;color:#fff}
+.bundleCard .bundleItems{font-weight:700;line-height:1.7}
+.bundleCard .price s{opacity:.55;font-size:.72em}
+.leadFormBox form input,.leadFormBox form select{flex:1;min-width:160px}
+.hpField{position:absolute!important;left:-9999px!important;width:1px;height:1px;opacity:0}
+.coSteps{display:flex;gap:8px;list-style:none;padding:0;margin:0 0 16px;flex-wrap:wrap}
+.coSteps li{flex:1;min-width:110px;text-align:center;padding:10px;border:1px solid var(--line);border-radius:999px;font-weight:700;background:var(--surface)}
+.coSteps li.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.bulkTable input{width:110px;min-height:40px}
+.bulkTable td,.bulkTable th{vertical-align:middle;white-space:nowrap}
+/* سرعة: تأجيل رسم الأقسام البعيدة دون إخفاء المحتوى */
+.homeSection,.infoBox{content-visibility:auto;contain-intrinsic-size:auto 480px}
+.card img,.collectionCard img{content-visibility:auto}
+@media(max-width:760px){.collectionGrid{grid-template-columns:repeat(2,1fr);gap:10px}
+.collectionCard{min-height:170px}.collectionCard b{font-size:17px}}
+@media(prefers-reduced-motion:reduce){.collectionCard img{transition:none}}
