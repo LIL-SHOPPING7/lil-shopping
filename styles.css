@@ -1271,3 +1271,19 @@ main>*{animation:lilFadeUp .5s ease both}
 .mobileBottomNav a{font-size:11px;letter-spacing:.1px}
 .mobileBottomNav a.navActive .navIcon{transform:translateY(-24px)}
 .mobileBottomNav a.navActive .navIcon svg{width:26px;height:26px}
+
+/* v63: editorial clean UI inspired by top fashion stores */
+:root{--radius:18px}
+body{letter-spacing:.1px}
+#topbar{backdrop-filter:blur(14px);background:rgba(255,255,255,.86)}
+.hero,.bannerCarousel{border-radius:22px;overflow:hidden}
+.card,.productCard{border:0;border-radius:20px;overflow:hidden;
+ box-shadow:0 6px 24px rgba(60,30,45,.07)}
+.card img,.productCard img{aspect-ratio:4/5;object-fit:cover}
+.card .price,.productCard .price{font-weight:800;letter-spacing:.2px}
+.btn{border-radius:999px;padding:14px 22px;font-weight:800}
+input,select,textarea{border-radius:14px}
+.sectionTitle,.section h2{font-size:22px;font-weight:900;
+ letter-spacing:-.2px;margin:26px 0 14px}
+.mobileBottomNav{border-top:0;
+ box-shadow:0 -8px 30px rgba(60,30,45,.10)}
