@@ -6312,7 +6312,14 @@ async function aiGenerateLanding(prod, imageUrl){
  const provider=cfg.ai_provider||(/^(AIza|AQ\.)/.test(key)?"gemini":"openai");
  const model=cfg.ai_model||(provider==="gemini"?"gemini-3.8-flash":"gpt-4o-mini");
  const variants=(prod.variants||[]).map(v=>v.name).filter(Boolean).join("، ");
- const prompt="اكتب صفحة هبوط بالعربية الفصحى وبصيغة أمر محايدة دون تمييز بين الجنسين لمنتج: "+prod.name+
+ const fw={PAS:"استعمل إطار PAS: حدّد المشكلة، ضخّم ألمها، ثم قدّم المنتج كحل.",
+  AIDA:"استعمل إطار AIDA: انتباه، اهتمام، رغبة، ثم دعوة للطلب.",
+  BAB:"استعمل إطار BAB: حالة العميل قبل المنتج، حالته بعده، والجسر بينهما."}[prod._framework]||"";
+ const len={long:"صفحة طويلة ومفصلة بست بطاقات وفقرة غنية وست فوائد وخمسة أسئلة.",
+  medium:"صفحة متوسطة بأربع بطاقات وأربع فوائد وثلاثة أسئلة.",
+  short:"صفحة قصيرة بثلاث بطاقات وثلاث فوائد وسؤالين."}[prod._length]||"";
+ const prompt=fw+" "+len+" "+(prod._notes?"مواصفات صاحب المتجر: "+prod._notes+". ":"")+
+  "اكتب صفحة هبوط بالعربية الفصحى وبصيغة أمر محايدة دون تمييز بين الجنسين لمنتج: "+prod.name+
  (prod.price>0?"، السعر "+prod.price+" دج":"، السعر غير محدد: اقترح سعر بيع مناسباً في الجزائر في suggested_price")+
  "، الوصف: "+(prod.description||"")+
  (variants?"، الخيارات المتوفرة: "+variants:"")+
@@ -6414,6 +6421,16 @@ function tabLandings(){
  <input type="file" id="aiImage" accept="image/*" multiple>
  <div id="aiImagePreview" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div></div>
  <div class="row"><label>أو رابط صورة</label><input id="aiImageUrl" placeholder="https://..."></div>
+ <div class="row"><label>أسلوب الإقناع</label><select id="aiFramework">
+  <option value="PAS">PAS — المشكلة ثم الحل (الأقوى للبيع)</option>
+  <option value="AIDA">AIDA — انتباه، اهتمام، رغبة، طلب</option>
+  <option value="BAB">BAB — قبل المنتج وبعده</option></select></div>
+ <div class="row"><label>طول الصفحة</label><select id="aiLength">
+  <option value="long">طويلة ومفصلة (احترافية)</option>
+  <option value="medium">متوسطة</option>
+  <option value="short">قصيرة وسريعة</option></select></div>
+ <div class="row"><label>مواصفات إضافية (اختياري)</label>
+ <textarea id="aiNotes" rows="2" placeholder="مثال: ركّز على الراحة، التوصيل 58 ولاية، الدفع عند الاستلام"></textarea></div>
  <label style="display:flex;gap:8px;align-items:center;margin:10px 0">
  <input type="checkbox" id="aiGenImages" ${A.cfSaved?"checked":"disabled"}>
  ولّد صوراً إضافية من صورة المنتج (Cloudflare مجاناً)${A.cfSaved?"":" — أضف مفاتيح Cloudflare من الإعدادات أولاً"}</label>
@@ -6543,6 +6560,9 @@ async function generateExtraImages(prod,imageUrl,msg){
  const options="الألوان: "+colors+" — المقاسات: "+sizes;
  const prod={_free:true,id:"",name,price,category:"",variants:[],
  _colors:colors,_sizes:sizes,
+ _framework:document.getElementById("aiFramework").value,
+ _length:document.getElementById("aiLength").value,
+ _notes:document.getElementById("aiNotes").value.trim(),
  description:[desc,options?"الخيارات المتوفرة: "+options:""].filter(Boolean).join("\n")};
  runAiGenerate(prod,document.getElementById("aiGenerate"),msg); };
  const existingBtn=document.getElementById("aiGenerateExisting");
