@@ -28,7 +28,7 @@ const STORE_CFG={freeThreshold:0,weightFeePerKg:0,checkoutFields:[],
  وينعكس في الرئيسية/المنتج/الهبوط/إتمام الطلب/التذييل. المفاتيح القديمة
  (store_name/announcement/store_theme/theme colors/whatsapp) تبقى مرآة متوافقة. */
 const EDITOR_SECTION_DEFS=[
- ["hero","الواجهة الرئيسية"],["categories","التصنيفات"],["featured","المنتجات"],
+ ["hero","الواجهة الرئيسية"],["featured","المنتجات"],
  ["offers","العروض / المتوفر"],["reviews","آراء العملاء"],["blog","المدونة"],
  ["faq","الأسئلة والسياسات"],["newsletter","النشرة البريدية"]];
 const EDITOR_FONTS={
@@ -47,7 +47,7 @@ const EDITOR_DEFAULTS={
  image:"assets/logo.png",buttonText:"تسوق الآن",buttonLink:"#/featured",
  badges:["الدفع عند الاستلام","تأكيد بالهاتف قبل الإرسال","السعر الإجمالي يظهر قبل الطلب","التوصيل إلى المكتب أو إلى المنزل"]},
  sections:EDITOR_SECTION_DEFS.map(([id],i)=>({id,
- title:{hero:"",categories:"التصنيفات",featured:"كل المنتجات",offers:"متوفر الآن",
+ title:{hero:"",featured:"كل المنتجات",offers:"متوفر الآن",
  reviews:"آراء العملاء",blog:"من المدونة",faq:"أسئلة شائعة",newsletter:"النشرة البريدية"}[id],
  visible:true,order:i})),
  footer:{text:"الدفع عند الاستلام، تأكيد بالهاتف قبل الإرسال.",
@@ -147,7 +147,7 @@ function normalizeStoreEditor(raw){
  ["primary","accent","bg"].forEach(k=>c.appearance[k]=
  /^#[0-9a-fA-F]{6}$/.test(String(c.appearance[k]||""))?c.appearance[k]:"");
  ["font","headingFont"].forEach(k=>{ if(!(c.appearance[k] in EDITOR_FONTS))c.appearance[k]=""; });
- c.currency=editorText(c.currency,12)||"دج";
+ c.currency="دج";
  c.preparationTime=editorText(c.preparationTime,80);
  ["title","text","placeholder","button"].forEach(k=>c.newsletter[k]=editorText(c.newsletter[k],300));
  return c;
@@ -266,11 +266,12 @@ function updateAnnouncementBar(){
  a.hidden=EDITOR.announcement.visible===false;
  const parts=[];
  if(STORE_CFG.freeThreshold>0)
- parts.push("🚚 توصيل مجاني للطلبات ابتداءً من "+fmt(STORE_CFG.freeThreshold));
+ parts.push("🚚 توصيل مجاني للطلبات ابتداءً من "+Number(STORE_CFG.freeThreshold).toLocaleString("fr-DZ"));
  const prepTime=EDITOR.preparationTime||STORE_CFG.preparationTime;
  if(prepTime) parts.push("⏳ مدة التحضير: "+prepTime);
  if(EDITOR.announcement.text) parts.push(EDITOR.announcement.text);
- a.textContent=parts.join(" • ");
+ /* لا علامة عملة في الشريط العلوي؛ تبقى في أسعار المنتجات والطلب فقط */
+ a.textContent=parts.join(" • ").replace(/\s*دج(?=\s|•|$)/g,"");
 }
 /* سطر ثقة اختياري: يفعّله المالك من إعدادات الطلب فقط إذا كان يسمح فعلاً بالمعاينة */
 const inspectLineHTML=()=>STORE_CFG.inspectBeforePay
@@ -459,10 +460,7 @@ let products = SEED, communes = {}, REVIEWS = [], PAGES = []; // آراء موا
 let cart = JSON.parse(localStorage.getItem("lil_cart") || "[]");
 let favs = JSON.parse(localStorage.getItem("lil_favs") || "[]");
 const app = document.getElementById("app");
-const fmt = n => Number(n||0).toLocaleString("fr-DZ") + " " + (EDITOR.currency||"دج");
-const fmtAlt = n => { const code=localStorage.getItem("lil_currency")||"DZD";
- const c=(STORE_CFG.currencies||[]).find(x=>x.code===code&&Number(x.rate)>0);
- return c&&code!=="DZD" ? " ≈ "+(Number(n||0)*Number(c.rate)).toLocaleString("fr-DZ",{maximumFractionDigits:2})+" "+esc(c.symbol||c.code) : ""; };
+const fmt = n => Number(n||0).toLocaleString("fr-DZ") + " دج"; // الأسعار بالدينار فقط، الدفع عند الاستلام
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 applyStoreEditor(EDITOR,{appearance:false});
 const normPhone = p => String(p||"").replace(/[\s-]/g,"").replace(/^\+213/,"0");
@@ -1049,7 +1047,7 @@ function productCard(p){
  ${avg?`<span class="cardRating">★ ${avg.toFixed(1)} (${rating.length})</span>`:""}</div>
  <h3><a href="#/product/${p.id}">${esc(p.name)}</a></h3>${p.brand?`<p class="brandLine">${esc(p.brand)}</p>`:""}
  ${colors.length?`<div class="colorDots" aria-label="الألوان المتوفرة">${colors.slice(0,6).map(c=>`<span title="${esc(c)}"></span>`).join("")}<small>${colors.map(esc).join("، ")}</small></div>`:""}
- <div class="price">${fmt(p.price)}${oldPriceHTML(p)}<small>${fmtAlt(p.price)}</small></div>
+ <div class="price">${fmt(p.price)}${oldPriceHTML(p)}</div>
  <p class="codLine">الدفع عند الاستلام · تأكيد بالهاتف</p>
  <div class="cardActions"><a class="btn cardBtn" href="#/product/${p.id}">${esc(inStock(p)?EDITOR.productLabels.orderNow:EDITOR.productLabels.details)}</a>
  ${inStock(p)?`<button class="btn ghost cardQuick" data-quickadd="${p.id}" aria-label="إضافة سريعة">+ سلة</button>`:""}</div></div></article>`;
@@ -1124,6 +1122,7 @@ function viewHome(){
  EDITOR.hero.buttonLink.replace(/^#\/?/,"")||"featured")}">${esc(EDITOR.hero.buttonText)}</button>`):"";
  const sectionHTML={
  hero:`<section class="hero" id="section-hero"><div class="heroCopy">
+ <img class="heroLogo" src="${esc(EDITOR.identity.logo)}" alt="${esc(EDITOR.identity.name)}">
  <span class="heroKicker">الدفع عند الاستلام · التوصيل إلى جميع الولايات</span>
  <h1>${esc(EDITOR.hero.title||EDITOR.identity.name)}</h1>
  ${EDITOR.hero.subtitle?`<p>${esc(EDITOR.hero.subtitle)}</p>`:""}
@@ -1135,13 +1134,8 @@ function viewHome(){
  <div class="heroBadges">${EDITOR.hero.badges.map(b=>`<span class="badge">${esc(b)}</span>`).join("")}
  ${EDITOR.preparationTime?`<span class="badge">⏳ مدة التحضير: ${esc(EDITOR.preparationTime)}</span>`:""}</div>
  </section>`,
- categories:`<section class="homeSection" id="section-categories"><div class="sectionHead"><h2>${esc(editorSection("categories").title)}</h2><p>اختر قسمًا لتصفح المنتجات</p></div>
- <div class="categoryCircles">${cats.map(c=>{const prod=c==="الكل"?products[0]:products.find(x=>(x.category||"أخرى")===c);
- const img=prod&&prod.variants&&prod.variants[0]?prod.variants[0].image_url:EDITOR.identity.logo;
- return `<button class="catCircle ${shopState.cat===c?"on":""}" data-cat="${esc(c)}">
- <span><img src="${esc(img||EDITOR.identity.logo)}" alt=""></span><b>${esc(c)}</b>
- <small>${c==="الكل"?products.length:products.filter(p=>(p.category||"أخرى")===c).length} منتج</small></button>`;}).join("")}</div></section>`,
  featured:`<section class="homeSection" id="section-featured"><div class="sectionHead"><h2>${esc(editorSection("featured").title)}</h2><p>${list.length} منتج · الأسعار بالدينار والدفع عند الاستلام</p></div>
+ <div class="categoryChips" aria-label="تصنيفات المنتجات">${cats.map(c=>`<button type="button" class="catChip ${shopState.cat===c?"on":""}" data-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div>
  <div class="toolbar shopToolbar">
  <input id="q" type="search" list="searchSuggest" placeholder="ابحث عن منتج…" value="${esc(shopState.q)}"><datalist id="searchSuggest">${products.map(prod=>`<option value="${esc(prod.name)}">`).join("")}${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
  <select id="sort"><option value="new">الأحدث</option>
@@ -2274,7 +2268,7 @@ const NAV_TREE = [
  {key:"apps", label:"التكاملات والتطبيقات"},
  {key:"import", label:"الاستيراد"},
  {key:"settings", label:"الإعدادات", children:[["store-details","تفاصيل المتجر"],["locations","المواقع"],["shipping-zones","مناطق وأسعار الشحن"],["taxes","الضرائب"],["checkout-settings","إعدادات الطلب"],["notifications","الإشعارات"],["account","حسابي"],["users","المستعملون والصلاحيات"],["general","الإعدادات العامة"],["policies","السياسات"],["pixels","البكسلات والتتبع"],["domains","رابط المتجر والنطاق"],
- ["plan","الاشتراك والخطة"],["payment-methods","طرق الدفع"],["delivery-companies","شركات التوصيل"],["currencies","العملات"],["redirects","إعادة التوجيه SEO"],["statuses","تخصيص الحالات"],["settings-inventory","المخزون"],
+ ["plan","الاشتراك والخطة"],["payment-methods","طرق الدفع"],["delivery-companies","شركات التوصيل"],["redirects","إعادة التوجيه SEO"],["statuses","تخصيص الحالات"],["settings-inventory","المخزون"],
  ["spam-protection","الحماية من السبام"],["security","الأمان والتحقق"],["seo","SEO وخريطة الموقع"],["activity","سجل النشاط"]]}];
 const navHref = k => "#/admin" + (k ? "/"+k : "");
 let navOpen = null; // مجموعات مفتوحة في الشريط (null = الكل مفتوح افتراضياً)
@@ -4236,7 +4230,7 @@ function tabStoreEditor(draftIn){
  const subs=A.newsletter||[];
  adminShell("store-editor",`<h1 class="adminH">محرر المتجر</h1>
  <p>بدّل أي حاجة هنا وتظهر في المتجر بعد الحفظ: الهوية، الواجهة، ترتيب الأقسام،
- التذييل، السياسات، الأسئلة، الثقة، تسميات المنتج والطلب، الألوان والخطوط والعملة.</p>
+ التذييل، السياسات، الأسئلة، الثقة، تسميات المنتج والطلب، الألوان والخطوط.</p>
  <div class="seLayout"><form id="storeEditorForm" class="seForm">
  <div class="opCard"><h2>الهوية والتنقل</h2>
  ${seField("اسم المتجر","identity.name",cfg.identity.name)}
@@ -4248,7 +4242,6 @@ function tabStoreEditor(draftIn){
  ${seField("رابط المدونة","nav.blog",cfg.nav.blog)}
  ${seField("رابط التتبع","nav.track",cfg.nav.track)}
  ${seField("رابط السلة","nav.cart",cfg.nav.cart)}
- ${seField("رمز/اسم العملة","currency",cfg.currency)}
  ${seField("مدة التحضير قبل الإرسال","preparationTime",cfg.preparationTime,
  {placeholder:"مثال: 24–48 ساعة",hint:"تظهر في الشريط العلوي وصفحة المنتج والطلب."})}
  </div></div>
@@ -4649,7 +4642,6 @@ function tabApps(){
  ${row(paymentMethodsCfg().bank,"تحويل بنكي / CCP","يظهر للعميل ويُؤكد عبر واتساب","#/admin/payment-methods","الإعداد")}
  ${row((parseJsonSetting("delivery_companies",[])).length>0,"شركات توصيل يدوية",
  (parseJsonSetting("delivery_companies",[])).length+" شركة مسجلة دون API","#/admin/delivery-companies","الشركات")}
- ${row((parseJsonSetting("currencies",[])).length>1,"عملات العرض","تحويل تقريبي بسعر صرف يدخله المالك","#/admin/currencies","العملات")}
  ${row((parseJsonSetting("seo_redirects",[])).length>0,"إعادة توجيه SEO","روابط قديمة إلى روابط جديدة","#/admin/redirects","الإعداد")}
  </div>
  <div class="opCard"><h2>Webhooks ومفاتيح API</h2>
@@ -6782,7 +6774,7 @@ async function viewAdmin(tab){
  automations:tabAutomations, discounts:tabDiscounts, "store-details":tabStoreDetails,
  locations:tabLocations, "shipping-zones":tabShippingZones, taxes:tabTaxes,
  "checkout-settings":tabCheckoutSettings, notifications:tabNotifications,
- users:tabUsers, account:tabAccount, "payment-methods":tabPaymentMethods, "delivery-companies":tabDeliveryCompanies, currencies:tabCurrencies, redirects:tabRedirects, policies:tabPolicies, general:tabGeneral, pos:tabPos, activity:tabActivity, seo:tabSeo, reviews:tabReviews}[tab] || tabToday)();
+ users:tabUsers, account:tabAccount, "payment-methods":tabPaymentMethods, "delivery-companies":tabDeliveryCompanies, redirects:tabRedirects, policies:tabPolicies, general:tabGeneral, pos:tabPos, activity:tabActivity, seo:tabSeo, reviews:tabReviews}[tab] || tabToday)();
 }
 
 /* ===== لغات المتجر: عربي / Français / English =====
@@ -6939,10 +6931,5 @@ document.addEventListener("DOMContentLoaded", ()=>{
  deferredInstall.prompt(); await deferredInstall.userChoice;
  deferredInstall=null; b.hidden=true; }; });
 loadData().then(()=>{ saveCart(); initI18n();
- const cs=document.getElementById("currencySelect");
- if(cs){(STORE_CFG.currencies||[]).filter(c=>c.code&&c.code!=="DZD").forEach(c=>{
- const o=document.createElement("option");o.value=c.code;o.textContent=c.symbol||c.code;cs.appendChild(o);});
- cs.value=localStorage.getItem("lil_currency")||"DZD";
- cs.onchange=()=>{localStorage.setItem("lil_currency",cs.value);route();};}
  route(); maybeShowPopup();
  if(!sessionStorage.getItem("lil_visited")){ sessionStorage.setItem("lil_visited","1"); trackEvent("visit"); } });
