@@ -1419,3 +1419,12 @@ body::after{inset-inline-end:-12vw;top:48vh;
 #splashEnter{position:relative;z-index:2;margin-top:auto;margin-bottom:6vh;
  background:linear-gradient(135deg,#c2185b,#e75480);color:#fff;
  box-shadow:0 18px 38px rgba(194,24,91,.4)}
+
+/* v80: background behind logo */
+.brand img,#storeLogo{
+ background:radial-gradient(circle at 50% 40%,#fff,#ffe3ec 65%,#f8bbd0);
+ border-radius:18px;padding:4px;
+ box-shadow:0 8px 22px rgba(194,24,91,.25)}
+#lilSplash .splashLogo{
+ background:radial-gradient(circle at 50% 40%,#fff,#ffe3ec 70%,transparent);
+ border-radius:28px;padding:8px}
