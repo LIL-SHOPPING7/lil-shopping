@@ -9237,6 +9237,27 @@ window.addEventListener("hashchange", route);
 /* PWA: تثبيت المنصة كتطبيق + Service Worker للإشعارات والسرعة */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
  navigator.serviceWorker.register("sw.js").catch(()=>{});
+/* v89: زر تثبيت المتجر في هاتف الزبون */
+(function(){
+ if(location.hash.startsWith("#/admin"))return;
+ if(localStorage.getItem("lil_install_dismissed"))return;
+ if(window.matchMedia("(display-mode: standalone)").matches)return;
+ const bar=document.createElement("div");
+ bar.className="installBar";
+ bar.innerHTML=`<img src="assets/icon-192.png" alt="">
+  <span><b>ثبّت Lil Shopping في هاتفك</b>
+  <small>يفتح كتطبيق بأيقونة في الشاشة الرئيسية</small></span>
+  <button type="button" id="installStore">تثبيت</button>
+  <button type="button" id="installClose" aria-label="إغلاق">×</button>`;
+ document.body.appendChild(bar);
+ bar.querySelector("#installClose").onclick=()=>{
+  localStorage.setItem("lil_install_dismissed","1");bar.remove();};
+ bar.querySelector("#installStore").onclick=async()=>{
+  if(deferredInstall){deferredInstall.prompt();
+   await deferredInstall.userChoice;deferredInstall=null;bar.remove();}
+  else alert("من قائمة المتصفح اختر: إضافة إلى الشاشة الرئيسية");
+ };
+})();
 window.addEventListener("beforeinstallprompt", e=>{
  e.preventDefault(); deferredInstall=e;
  const b=document.getElementById("installApp"); if(b) b.hidden=false;
