@@ -1435,10 +1435,8 @@ function optionSelectorHTML(groups, variants, sel, attr){
  `</div>`;
 }
 /* تبويبات صفحة المنتج: الوصف / معلومات إضافية / التوصيل والاسترجاع / الآراء */
-${productTabsHTML(p,vars,groups,pReviews.length)}
-${related.length?`<section><h2>${esc(EDITOR.productLabels.related)}</h2><div class="grid">${related.map(productCard).join("")}</div></section>`:""}
-${faqSectionHTML()}
- const colors=[...new Set(vars.flatMap(v=>variantOptionEntries(v)
+function productTabsHTML(p,vars,groups,reviewsCount){
+const colors=[...new Set(vars.flatMap(v=>variantOptionEntries(v)
  .filter(e=>e.key==="color").map(e=>e.value)))];
  const sizes=[...new Set(vars.flatMap(v=>variantOptionEntries(v)
  .filter(e=>e.key==="size").map(e=>e.value)))];
@@ -1573,7 +1571,7 @@ function viewProduct(id){
  sub,(Number(p.weight)||0)*qty);
  const fee=feeCalc.fee;
  document.getElementById("qfSum").innerHTML=
-${chosen?`<p class="pdChosen ok">اخترت: ${esc(variantLabel(v))}</p>`
+<div><span>${esc(p.name)}${ctx.chosen?" — "+esc(variantLabel(ctx.v)):" — لم يتم اختيار كل الخيارات بعد"}× ${qty}</span>
  <b>${oldSub?`<span class="oldPrice">${fmt(oldSub)}</span> `:""}${fmt(sub)}</b></div>`+
  (oldSub?`<div><span>توفيرك عن السعر القديم</span><b class="ok">−${fmt(oldSub-sub)} (${discountPct(p,ctx.price)}%)</b></div>`:"")+
  `<div><span>التوصيل${!ctx.noShip&&wid?" إلى "+esc(WILAYAS[wid-1])+" ("+(dtype==="desk"?"المكتب":dtype==="home"?"المنزل":"—")+")":""}${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span>
@@ -1775,7 +1773,7 @@ ${!fees?`<small>التوصيل إلى هذه الولاية يتم يدوياً 
 ${trustBadgesHTML()}
 ${inspectLineHTML()}
 <div class="pdActions">
-<button class="btn buyBtn" data-buy="now" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(chosen?EDITOR.productLabels.buyNow:EDITOR.productLabels.chooseOptions)}</button>
+<button class="btn buyBtn" data-buy="now" ${(!chosen||v.stock<=0)?"disabled":""}${esc(chosen?EDITOR.productLabels.buyNow:EDITOR.productLabels.chooseOptions)}</button>
 <button class="btn ghost addCartBtn" data-buy="cart" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(EDITOR.productLabels.addCart)}</button>
 <button class="btn ghost" id="favBtn">${isFav(p.id)?"♥ في المفضلة":"♡ أضف إلى المفضلة"}</button>
 
@@ -4179,7 +4177,7 @@ function storeEditorPreviewHTML(cfg){
  <section class="sePrevSection"><h4>صفحة المنتج وإتمام الطلب</h4>
  <div class="pdTrust">${c.trust.map(t=>`<div><span>${esc(t.icon)}</span>
  <b>${esc(t.title)}</b><small>${esc(t.subtitle)}</small></div>`).join("")}</div>
-<button class="btn buyBtn" data-buy="now" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(EDITOR.productLabels.buyNowShort)}</button>
+<p><span class="sePrevBtn">${esc(c.productLabels.buyNow)}</span>
  <span class="badge">${esc(c.productLabels.addCart)}</span>
  <span class="badge">${esc(c.productLabels.quantity)}</span></p>
  <p class="sePrevCheckout"><b>${esc(c.checkoutLabels.title)}</b><br>
@@ -4862,39 +4860,7 @@ async function viewLanding(slug){
  ${chosen?`<p class="pdChosen ok">اخترت: ${esc(variantLabel(v))} — متوفر: ${v.stock} قطعة</p>`
  :`<p class="pdChosen">اختر ${groups.filter(g=>!sel[g.key]).map(g=>esc(g.name)).join(" ثم ")} قبل إتمام الطلب.</p>`}
  <div class="pdBuyBox">
-${qtyStepperHTML(qty,chosen?v.stock:0,{minus:"qMinus",plus:"qPlus",input:"qVal"})}
-<div class="pdTotals">
-<div><span>سعر القطعة</span><b>${fmt(price)}</b></div>
-<div><span>${esc(EDITOR.productLabels.quantity)}</span><b>× ${qty}</b></div>
-<div class="pdTotalLine"><span>المجموع دون التوصيل</span><b>${fmt(subtotal)}</b></div>
-</div>
-</div>
-${noShip?`<div class="pdDelivery"><h3>التسليم</h3>
-<p>منتج رقمي/خدمة — لا رسم توصيل، وسنؤكد معك بالهاتف طريقة التسليم أو الموعد.</p></div>`
-:`<div class="pdDelivery"><h3>${esc(EDITOR.productLabels.deliveryTitle)}</h3>
-<select id="pdWilaya" aria-label="الولاية">
-<option value="">— اختر الولاية لعرض سعر التوصيل —</option>
-${WILAYAS.map((w,i)=>`<option value="${i+1}" ${pdWilaya===i+1?"selected":""}>${i+1} — ${w}</option>`).join("")}
-</select>
-${pdWilaya?`<div class="pdDtype">
-<button type="button" class="pdDtypeBtn ${effType==="desk"?"on":""}" data-pdtype="desk" ${deskOk?"":"disabled"}>
-${esc(EDITOR.checkoutLabels.desk)}<small>${deskOk?fmt(fees[1]):"غير متوفر في هذه الولاية"}</small></button>
-<button type="button" class="pdDtypeBtn ${effType==="home"?"on":""}" data-pdtype="home">
-${esc(EDITOR.checkoutLabels.home)}<small>${fees?fmt(fees[0]):"يُؤكد عبر واتساب"}</small></button>
-</div>
-<div class="pdTotals">
-<div><span>المنتج × ${qty}</span><b>${fmt(subtotal)}</b></div>
-<div><span>التوصيل إلى ${esc(WILAYAS[pdWilaya-1])} (${effType==="desk"?"المكتب":"المنزل"})${feeCalc.weightExtra?` — منه رسم وزن ${fmt(feeCalc.weightExtra)}`:""}</span>
-<b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>
-<div class="pdTotalLine"><span>${esc(EDITOR.checkoutLabels.total)}</span>
-<b>${fee===null?fmt(subtotal)+" + التوصيل":fmt(grand)}</b></div>
-</div>
-${!fees?`<small>التوصيل إلى هذه الولاية يتم يدوياً وسيُؤكد السعر معك عبر واتساب قبل الإرسال.</small>`
-:`<small>اختر ولايتك وسنعرض لك سعر التوصيل إلى المكتب وإلى المنزل والمجموع النهائي قبل الطلب.</small>`
-</div>`}
-${trustBadgesHTML()}
-${inspectLineHTML()}
- ${qtyStepperHTML(qty,chosen?v.stock:0,{minus:"lpMinus",plus:"lpPlus",input:"lpQty"})}
+${qtyStepperHTML(qty,chosen?v.stock:0,{minus:"lpMinus",plus:"lpPlus",input:"lpQty"})}
  <div class="pdTotals">
  <div><span>سعر القطعة</span><b>${fmt(unitPrice)}</b></div>
  <div><span>${esc(EDITOR.productLabels.quantity)}</span><b>× ${qty}</b></div>
@@ -4979,7 +4945,7 @@ ${inspectLineHTML()}
  sub,(Number(prod&&prod.weight)||0)*qty);
  const fee=feeCalc.fee;
  document.getElementById("lpSum").innerHTML=
-${chosen?`<p class="pdChosen ok">اخترت: ${esc(variantLabel(v))}</p>`
+<div><span>${esc(lp.title)}${chosen?" — "+esc(variantLabel(v)):" — لم يتم اختيار كل الخيارات بعد"}× ${qty}</span><b>${fmt(sub)}</b></div>
  <div><span>${esc(EDITOR.checkoutLabels.delivery)}${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span><b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>
  <div class="total"><span>${esc(EDITOR.checkoutLabels.total)}</span><b>${fee===null?fmt(sub)+" + التوصيل":fmt(sub+fee)}</b></div>`;
  return {wid,dtype:dtype2,fee,sub};
@@ -6852,7 +6818,7 @@ const I18N={
 <h2>⚡ اطلب الآن من هنا — الدفع عند الاستلام</h2>
 "أضف إلى المفضلة":["Ajouter aux favoris","Add to favorites"],
 "في المفضلة":["Dans les favoris","In favorites"],
-${chosen?`<p class="pdChosen ok">اخترت: ${esc(variantLabel(v))}</p>`
+"لم يتم اختيار كل الخيارات بعد.":["Toutes les options ne sont pas encore choisies.","Not all options are chosen yet."],
 "أكمل طلبك — قد يعجبك أيضاً":["Complétez votre commande — vous aimerez aussi","Complete your order — you may also like"],
 "آراء العملاء":["Avis des clientes","Customer reviews"],
 "السلة فارغة":["Panier vide","Your cart is empty"],
