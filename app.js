@@ -1435,7 +1435,7 @@ function optionSelectorHTML(groups, variants, sel, attr){
  `</div>`;
 }
 /* تبويبات صفحة المنتج: الوصف / معلومات إضافية / التوصيل والاسترجاع / الآراء */
-function productTabsHTML(p,vars,groups,reviewsCount){
+function productTabsHTML(p, vars, groups, reviewsCount){
 const colors=[...new Set(vars.flatMap(v=>variantOptionEntries(v)
  .filter(e=>e.key==="color").map(e=>e.value)))];
  const sizes=[...new Set(vars.flatMap(v=>variantOptionEntries(v)
@@ -1571,7 +1571,7 @@ function viewProduct(id){
  sub,(Number(p.weight)||0)*qty);
  const fee=feeCalc.fee;
  document.getElementById("qfSum").innerHTML=
-<div><span>${esc(p.name)}${ctx.chosen?" — "+esc(variantLabel(ctx.v)):" — لم يتم اختيار كل الخيارات بعد"}× ${qty}</span>
+`<div><span>${esc(p.name)}${ctx.chosen?" — "+esc(variantLabel(ctx.v)):" — لم يتم اختيار كل الخيارات بعد"}× ${qty}</span>
  <b>${oldSub?`<span class="oldPrice">${fmt(oldSub)}</span> `:""}${fmt(sub)}</b></div>`+
  (oldSub?`<div><span>توفيرك عن السعر القديم</span><b class="ok">−${fmt(oldSub-sub)} (${discountPct(p,ctx.price)}%)</b></div>`:"")+
  `<div><span>التوصيل${!ctx.noShip&&wid?" إلى "+esc(WILAYAS[wid-1])+" ("+(dtype==="desk"?"المكتب":dtype==="home"?"المنزل":"—")+")":""}${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span>
@@ -1773,7 +1773,7 @@ ${!fees?`<small>التوصيل إلى هذه الولاية يتم يدوياً 
 ${trustBadgesHTML()}
 ${inspectLineHTML()}
 <div class="pdActions">
-<button class="btn buyBtn" data-buy="now" ${(!chosen||v.stock<=0)?"disabled":""}${esc(chosen?EDITOR.productLabels.buyNow:EDITOR.productLabels.chooseOptions)}</button>
+<button class="btn buyBtn" data-buy="now" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(chosen?EDITOR.productLabels.buyNow:EDITOR.productLabels.chooseOptions)}</button>
 <button class="btn ghost addCartBtn" data-buy="cart" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(EDITOR.productLabels.addCart)}</button>
 <button class="btn ghost" id="favBtn">${isFav(p.id)?"♥ في المفضلة":"♡ أضف إلى المفضلة"}</button>
 
@@ -1826,9 +1826,10 @@ ${qtyStepperHTML(qty,chosen?v.stock:0,{minus:"qfMinus",plus:"qfPlus",input:"qfQt
 </div>
 <p class="quickAlt">تفضلن السلة؟ زرّا «اشترِ الآن» و«أضف إلى السلة» في الأعلى يبقىان متاحين،
 وإتمام الطلب العادي من <a href="#/checkout">صفحة إتمام الطلب</a>.</p>
-<p><a href="#/track">تتبع طلبك بعد الشراء</a> · تُحسب رسوم التوصيل النهائية بحسب البلدية وتظهر في استمارة الطلب قبل التأكيد.</p>
+
  </form>
  </div></div>
+<p><a href="#/track">تتبع طلبك بعد الشراء</a> · تُحسب رسوم التوصيل النهائية بحسب البلدية وتظهر في استمارة الطلب قبل التأكيد.</p>
 ${videoEmbed(p.video_url)}
 
 ${productTabsHTML(p,vars,groups,pReviews.length)}
@@ -4945,7 +4946,7 @@ ${qtyStepperHTML(qty,chosen?v.stock:0,{minus:"lpMinus",plus:"lpPlus",input:"lpQt
  sub,(Number(prod&&prod.weight)||0)*qty);
  const fee=feeCalc.fee;
  document.getElementById("lpSum").innerHTML=
-<div><span>${esc(lp.title)}${chosen?" — "+esc(variantLabel(v)):" — لم يتم اختيار كل الخيارات بعد"}× ${qty}</span><b>${fmt(sub)}</b></div>
+`<div><span>${esc(lp.title)}${chosen?" — "+esc(variantLabel(v)):" — لم يتم اختيار كل الخيارات بعد"}× ${qty}</span><b>${fmt(sub)}</b></div>
  <div><span>${esc(EDITOR.checkoutLabels.delivery)}${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span><b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>
  <div class="total"><span>${esc(EDITOR.checkoutLabels.total)}</span><b>${fee===null?fmt(sub)+" + التوصيل":fmt(sub+fee)}</b></div>`;
  return {wid,dtype:dtype2,fee,sub};
@@ -6815,7 +6816,7 @@ const I18N={
 "سياسة التوصيل والتبديل":["Politique de livraison et d'échange","Delivery & exchange policy"],
 "الكمية":["Quantité","Quantity"],
 "اختر الخيارات أولاً":["Choisissez d'abord les options","Choose options first"],
-<h2>⚡ اطلب الآن من هنا — الدفع عند الاستلام</h2>
+"⚡ اطلب الآن — الدفع عند الاستلام":["Commander — paiement à la livraison","Order now — cash on delivery"],
 "أضف إلى المفضلة":["Ajouter aux favoris","Add to favorites"],
 "في المفضلة":["Dans les favoris","In favorites"],
 "لم يتم اختيار كل الخيارات بعد.":["Toutes les options ne sont pas encore choisies.","Not all options are chosen yet."],
