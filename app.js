@@ -1719,31 +1719,56 @@ function viewProduct(id){
  :v.stock<=0?`<span class="soldout">نفد مخزون هذه التركيبة</span>`
  :v.stock<=3?`<span class="badge riskMed">تبقّى ${v.stock} فقط من هذه التركيبة</span>`
  :`<span class="ok">متوفر: ${v.stock} قطعة</span>`;
- app.innerHTML = `<div class="gallery pdLayout pdClean">
- ${galleryHTML(galleryImgs,mainImg,p.name,discountBadgeHTML(p,price))}
- <div class="pdInfo">
+ app.innerHTML = `<div class="gallery pdLayout">
+ ${galleryHTML(galleryImgs,mainImg,p.name,discountBadgeHTML(p,price)+
+(chosen?(v.stock<=0?`<span class="stockBadge out">نفد المخزون</span>`
+:v.stock<=3?`<span class="stockBadge low">تبقّى ${v.stock} فقط</span>`
+:`<span class="stockBadge">متوفر: ${v.stock}</span>`)
+:(inStock(p)?`<span class="stockBadge">متوفر</span>`:`<span class="stockBadge out">نفد المخزون</span>`)}
+ <div class="pdInfo"><span class="badge">${esc(p.category||"أخرى")}</span>
+${p.brand?`<span class="badge">${esc(p.brand)}</span>`:""}${noShip?`<span class="badge riskLow">${productTypeLabel(p)} — دون توصيل</span>`:""}
  <h1>${esc(p.name)}</h1>
  <div class="price pdPrice">${fmt(price)}${oldPriceHTML(p,price)}</div>
- ${ratingAvg?`<p class="pdRating"><a href="#reviewsBox">${stars(Math.round(ratingAvg))} ${ratingAvg} · ${pReviews.length} رأي</a></p>`:""}
- <p class="pdStockLine">${stockBadge}</p>
+ ${ratingAvg?`<p class="pdRating"><a href="#reviewsBox">${stars(Math.round(ratingAvg))} ${ratingAvg} — ${pReviews.length} رأي من العملاء</a></p>`:""}
+ <p>${stockBadge}</p>
+${p.description?`<p class="pdShortDesc">${esc(String(p.description).replace(/[*#]/g,"").slice(0,160))}</p>`:""}
  ${optionSelectorHTML(groups,vars,sel,"data-optgroup")}
  ${groups.some(g=>g.key==="size"||g.type==="size")
  ?`<p class="sizeGuideRow"><button type="button" class="btn small ghost" id="sizeGuideBtn">📏 دليل المقاسات</button></p>`:""}
- <div class="pdQtyOffers">
- <div class="pdOffers" role="group" aria-label="عروض الكمية">
- <button type="button" class="pdOffer ${qty===1?"on":""}" data-offerqty="1">
- <b>قطعة واحدة</b><span>${fmt(price)}</span></button>
- <button type="button" class="pdOffer ${qty===2?"on":""}" data-offerqty="2" ${chosen&&v.stock<2?"disabled":""}>
- <b>قطعتان</b><span>${Number(p.old_price)>price?`<span class="oldPrice">${fmt(Number(p.old_price)*2)}</span> `:""}${fmt(price*2)}</span></button>
+ ${chosen?`<p class="pdChosen">تم اختيار: <b>${esc(variantLabel(v))}</b> — المخزون: ${v.stock} قطعة</p>`
+:`<p class="pdChosen">اختر ${groups.filter(g=>!sel[g.key]).map(g=>esc(g.name)).join(" ثم ")} لتفعيل زر الشراء</p>`}
+<div class="pdBuyBox">
+<div class="pdDtype" role="group" aria-label="طريقة الاستلام">
+<button type="button" class="pdDtypeBtn ${effType==="home"?"on":""}" data-pdtype="home">
+${esc(EDITOR.checkoutLabels.home)}<small>${fmt(fees?fees[0]:0)}</small></button>
+<button type="button" class="pdDtypeBtn ${effType==="desk"?"on":""}" data-pdtype="desk" ${deskOk?"":"disabled"}>
+${esc(EDITOR.checkoutLabels.desk)}<small>${deskOk?fmt(fees[1]):"غير متوفر في هذه الولاية"}</small></button>
+</div>
+${noShip?`<p class="pdNoShip">منتج رقمي — التوصيل إلكتروني فور الدفع، دون رسوم توصيل.</p>`
+ :`<div class="pdDelivery">
+<label>${esc(EDITOR.checkoutLabels.wilaya)}
+<select id="pdWilaya">${WILAYAS.map((w,i)=>`<option value="${i+1}" ${pdWilaya===i+1?"selected":""}>${i+1} — ${w}</option>`).join("")}</select></label>
+<div><span>التوصيل إلى ${esc(WILAYAS[pdWilaya-1])} (${effType==="desk"?"المكتب":"المنزل"})${feeCalc.weightExtra?` — منه رسم وزن ${fmt(feeCalc.weightExtra)}`:""}</span>
+<b>${fee!==null?fmt(grand):"—"}</b></div>
+<div class="pdTotalLine"><span>${esc(EDITOR.checkoutLabels.total)}</span><b>${fmt(grand)}</b></div>
+${!fees?`<small>اختر الولاية أولاً لحساب رسوم التوصيل قبل الإرسال.</small>`:`<small>تُحسب رسوم التوصيل النهائية بحسب البلدية وتظهر في استمارة الطلب قبل التأكيد.</small>`}
+</div>
+
+
+
+
  </div>
  ${qtyStepperHTML(qty,chosen?v.stock:0,{minus:"qMinus",plus:"qPlus",input:"qVal"})}
  </div>
- <button type="button" class="btn pdOrderBtn" id="pdOrderBtn">${chosen?esc(EDITOR.productLabels.orderNow):"اختر "+groups.filter(g=>!sel[g.key]).map(g=>esc(g.name)).join(" ثم ")} — الدفع عند الاستلام</button>
- <p class="pdTrustLine">الدفع عند الاستلام · تأكيد بالهاتف قبل الإرسال${STORE_CFG.preparationTime?` · التحضير: ${esc(STORE_CFG.preparationTime)}`:""}${STORE_CFG.inspectBeforePay?" · معاينة قبل الدفع":""}</p>
- <div class="pdSecondary">
- <button class="btn small ghost" data-buy="cart" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(EDITOR.productLabels.addCart)}</button>
+<p class="pdTrustLine">الدفع عند الاستلام · تأكيد بالهاتف قبل الإرسال${STORE_CFG.preparationTime?` · مدة التحضير: ${esc(STORE_CFG.preparationTime)}`:""}</p>
+<div class="pdActions">
+<button class="btn buyBtn" data-buy="now" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(chosen?EDITOR.productLabels.buyNow:EDITOR.productLabels.chooseOptions)}</button>
+<button class="btn ghost" data-buy="cart" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(EDITOR.productLabels.addCart)}</button>
+
+
+
  <button class="btn small ghost" id="favBtn">${isFav(p.id)?"♥ في المفضلة":"♡ المفضلة"}</button>
- <a class="btn small ghost" href="#/track">تتبع طلبك</a>
+
  </div>
  <p class="ok" id="addedMsg" hidden>تمت الإضافة إلى السلة ✓ <a href="#/cart">عرض السلة</a> · <a href="#/checkout">إتمام الطلب</a></p>
  <form id="quickOrderForm" class="quickOrder" novalidate>
@@ -1793,7 +1818,10 @@ function viewProduct(id){
  <div class="pdSticky" role="region" aria-label="طلب سريع">
  <div class="pdStickyInfo"><b>${fmt(subtotal)}</b>
  <small>${chosen?esc(variantLabel(v))+" × "+qty:"اختر "+groups.map(g=>esc(g.name)).join(" ثم ")+" أولاً"}</small></div>
- <button type="button" class="btn pdOrderBtnSticky" id="pdStickyBtn">${esc(EDITOR.productLabels.orderNow)}</button>
+<p class="pdTrustLine">الدفع عند الاستلام · تأكيد بالهاتف قبل الإرسال${STORE_CFG.preparationTime?` · مدة التحضير: ${esc(STORE_CFG.preparationTime)}`:""}</p>
+<div class="pdActions">
+<button class="btn buyBtn" data-buy="now" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(chosen?EDITOR.productLabels.buyNow:EDITOR.productLabels.chooseOptions)}</button>
+<button class="btn ghost" data-buy="cart" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(EDITOR.productLabels.addCart)}</button>
  </div>`;
  bindGallery(app,galleryImgs,(u,fromViewer)=>{captureQuickForm();gallerySel=u;
  if(fromViewer){ const im=app.querySelector(".pdMain");
@@ -1823,7 +1851,10 @@ function viewProduct(id){
  if(f&&f.scrollIntoView)f.scrollIntoView({behavior:"smooth",block:"start"});
  const ph=f?f.querySelector('[name="phone"]'):null;
  if(ph)setTimeout(()=>ph.focus({preventScroll:true}),450); };
- const ob=document.getElementById("pdOrderBtn"); if(ob)ob.onclick=scrollToForm;
+<p class="pdTrustLine">الدفع عند الاستلام · تأكيد بالهاتف قبل الإرسال${STORE_CFG.preparationTime?` · مدة التحضير: ${esc(STORE_CFG.preparationTime)}`:""}</p>
+<div class="pdActions">
+<button class="btn buyBtn" data-buy="now" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(chosen?EDITOR.productLabels.buyNow:EDITOR.productLabels.chooseOptions)}</button>
+<button class="btn ghost" data-buy="cart" ${(!chosen||v.stock<=0)?"disabled":""}>${esc(EDITOR.productLabels.addCart)}</button>
  const sb2=document.getElementById("pdStickyBtn"); if(sb2)sb2.onclick=scrollToForm;
  const qfMinus=document.getElementById("qfMinus"),qfPlus=document.getElementById("qfPlus"),
  qfQty=document.getElementById("qfQty");
