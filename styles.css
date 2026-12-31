@@ -1221,3 +1221,22 @@ main>*{animation:lilFadeUp .5s ease both}
   margin-top:-30px;animation:lilFloat 3s ease-in-out infinite}
  .mobileBottomNav a.navCenter:hover{background:transparent}
 }
+
+/* v60: icons float/bounce when touched */
+@keyframes lilTouchFloat{
+ 0%{transform:translateY(0) scale(1)}
+ 40%{transform:translateY(-10px) scale(1.18)}
+ 70%{transform:translateY(-4px) scale(1.08)}
+ 100%{transform:translateY(0) scale(1)}}
+.mobileBottomNav a span,.iconBtn,.favBtn,
+#topbar nav a,#storeFloat img{
+ display:inline-block;will-change:transform}
+.mobileBottomNav a:active span,
+.mobileBottomNav a:focus-visible span,
+.iconBtn:active,.favBtn:active,
+#topbar nav a:active,#storeFloat:active img{
+ animation:lilTouchFloat .55s ease}
+.mobileBottomNav a.navCenter:active span{
+ animation:lilTouchFloat .55s ease}
+.card:active,.productCard:active{transform:translateY(-3px) scale(.99)}
+.btn:active{animation:lilTouchFloat .45s ease}
