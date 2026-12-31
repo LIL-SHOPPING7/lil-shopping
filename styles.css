@@ -1173,3 +1173,35 @@ body.adminMode main{max-width:none;margin:0;padding:0;min-height:100dvh}
  border-radius:12px;padding:10px 12px}
 .qfMore summary{cursor:pointer;font-weight:600}
 .quickOrder .row input,.quickOrder .row select{min-height:48px;font-size:16px}
+
+/* v58: UI motion — floating icons, card lift, fade-in */
+@keyframes lilFloat{0%,100%{transform:translateY(0)}
+ 50%{transform:translateY(-6px)}}
+@keyframes lilFadeUp{from{opacity:0;transform:translateY(14px)}
+ to{opacity:1;transform:none}}
+@keyframes lilPulse{0%,100%{transform:scale(1)}
+ 50%{transform:scale(1.04)}}
+@keyframes lilWiggle{0%,100%{transform:rotate(0)}
+ 25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}
+.floatStoreBtn,.waFloat{animation:lilFloat 3s ease-in-out infinite}
+.waFloat{animation-delay:1.2s}
+.card,.productCard{transition:transform .25s ease,box-shadow .25s ease}
+.card:hover,.productCard:hover{transform:translateY(-5px);
+ box-shadow:0 14px 30px rgba(0,0,0,.14)}
+.card img,.productCard img{transition:transform .35s ease}
+.card:hover img,.productCard:hover img{transform:scale(1.05)}
+main>*{animation:lilFadeUp .5s ease both}
+.btn{transition:transform .15s ease,filter .15s ease}
+.btn:hover{filter:brightness(1.06)}
+.btn:active{transform:scale(.97)}
+.quickSubmit,.lpCta{animation:lilPulse 2.4s ease-in-out infinite}
+.bottomNav a,.bottomNav button{transition:transform .2s ease}
+.bottomNav a:active,.bottomNav button:active{transform:scale(.9)}
+.trustBar span,.lpCardIcon{display:inline-block;
+ animation:lilFloat 3.4s ease-in-out infinite}
+.lpCard:nth-child(2) .lpCardIcon{animation-delay:.6s}
+.lpCard:nth-child(3) .lpCardIcon{animation-delay:1.2s}
+.favBtn:hover,.iconBtn:hover{animation:lilWiggle .4s ease}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation:none!important;
+  transition:none!important}}
