@@ -1316,3 +1316,18 @@ footer a{color:#e6c25a}
 input:focus,select:focus,textarea:focus{
  outline:2px solid rgba(184,134,11,.45);border-color:var(--gold)}
 .chip,.badge{border-radius:999px}
+
+/* v66: replace gold with elegant rose */
+:root{--gold:#c2185b;--gold-l:#e75480}
+.mobileBottomNav a{color:#8e5a6b}
+.mobileBottomNav .navIcon{color:#c2185b}
+.mobileBottomNav .navBubble{
+ background:linear-gradient(145deg,#e75480,#c2185b)}
+.mobileBottomNav a.navActive{color:#c2185b}
+.price{color:#c2185b}
+.btnPrimary,.btn.primary,button[type=submit]{
+ background:linear-gradient(135deg,#e75480,#c2185b);
+ box-shadow:0 10px 24px rgba(194,24,91,.28)}
+footer a{color:#f2a7c3}
+input:focus,select:focus,textarea:focus{
+ outline:2px solid rgba(194,24,91,.4);border-color:#c2185b}
