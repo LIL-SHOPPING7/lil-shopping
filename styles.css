@@ -704,3 +704,35 @@ footer{background:var(--surface);margin-top:56px;padding:42px 20px 96px}
  #topbar .modeToggle{width:33px;height:33px}
  .langToggle button{padding:3px 6px;font-size:11px}
 }
+
+/* ===== v24: أيقونة متجر عائمة + عنوان متجر احترافي =====
+   الزر العائم في الجهة المقابلة لواتساب وفوق الشريط السفلي،
+   فلا يغطي واتساب ولا التنقل السفلي. */
+#storeFloat{position:fixed;bottom:18px;inset-inline-end:18px;z-index:25;
+ display:flex;align-items:center;gap:8px;background:var(--surface);color:var(--brown);
+ border:1.5px solid var(--gold);border-radius:999px;padding:7px 16px 7px 8px;
+ font-weight:900;font-size:15px;box-shadow:0 10px 28px rgba(74,50,38,.22);
+ transition:transform .18s,box-shadow .18s}
+#storeFloat:hover{transform:translateY(-3px);box-shadow:0 16px 34px rgba(74,50,38,.28)}
+#storeFloat img{width:38px;height:38px;object-fit:contain;border-radius:50%;
+ background:var(--blush);padding:2px}
+body:has(.adminLayout) #storeFloat{display:none}
+/* عنوان المتجر: اسم واحد في سطر واحد بتدرج لوني وخط ذهبي وسطر تعريفي صغير */
+.brand span{font-weight:900;letter-spacing:.3px;line-height:1.05;white-space:nowrap;
+ background:linear-gradient(90deg,var(--pink-d),var(--pink) 55%,#b8860b);
+ -webkit-background-clip:text;background-clip:text;color:transparent}
+.brand span::after{content:"الدفع عند الاستلام";display:block;font-size:11px;
+ font-weight:800;letter-spacing:.6px;color:var(--muted,#8a6d5c);
+ -webkit-text-fill-color:var(--muted,#8a6d5c);margin-top:2px}
+.brand{position:relative}
+@media(max-width:760px){
+ #storeFloat{bottom:calc(86px + env(safe-area-inset-bottom));inset-inline-end:12px;
+  padding:6px 13px 6px 6px;font-size:14px}
+ #storeFloat img{width:34px;height:34px}
+ .brand span::after{font-size:9.5px;letter-spacing:.2px}
+}
+@media(max-width:380px){
+ .brand span::after{display:none}
+ #storeFloat span{display:none}
+ #storeFloat{padding:6px;border-radius:50%}
+}
