@@ -1428,3 +1428,7 @@ body::after{inset-inline-end:-12vw;top:48vh;
 #lilSplash .splashLogo{
  background:radial-gradient(circle at 50% 40%,#fff,#ffe3ec 70%,transparent);
  border-radius:28px;padding:8px}
+
+/* v81: transparent logo, no white box */
+.brand img,#storeLogo,#lilSplash .splashLogo{
+ background:transparent;box-shadow:none;padding:0}
