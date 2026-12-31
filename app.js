@@ -6304,11 +6304,10 @@ async function aiGenerateLanding(prod, imageUrl){
   const parts=[{text:prompt}];
   const imagePart=await imagePartForGemini(imageUrl);
   if(imagePart) parts.push(imagePart);
-  const models=[model];
-  if(!/-lite$/.test(model)) models.push(model+"-lite");
+  const models=[model.replace(/-lite$/,"")];
   let res=null,data={},lastStatus=0;
   for(const m of models){
-   for(let attempt=0;attempt<2;attempt++){
+   for(let attempt=0;attempt<3;attempt++){
     res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+
      encodeURIComponent(m)+":generateContent",{method:"POST",
      headers:{"Content-Type":"application/json","x-goog-api-key":key},
@@ -6452,8 +6451,14 @@ async function generateExtraImages(prod,imageUrl,msg){
   if(msg) msg.textContent="جارٍ توليد الصور الإضافية… "+(i+1)+" من "+scenes.length;
   const {data,error}=await sb.functions.invoke("ai-images",
    {body:{prompt:scenes[i],image:small}});
-  if(error||!data||!data.ok)
-   throw new Error((data&&data.error)||(error&&error.message)||"فشل توليد الصور");
+  if(error||!data||!data.ok){
+   let detail=(data&&data.error)||"";
+   if(!detail&&error&&error.context){
+    try{ const body=await error.context.clone().json();
+     detail=body.error||""; }catch(_){}
+   }
+   throw new Error(detail||(error&&error.message)||"فشل توليد الصور");
+  }
   out.push("data:image/jpeg;base64,"+data.image);
  }
  return out;
