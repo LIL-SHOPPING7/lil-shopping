@@ -6025,6 +6025,7 @@ async function viewLanding(slug){
  <div class="lpCardIcon">${esc(c.icon)}</div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></div>`).join("")
  :lpFeatureList.slice(0,3).map((b,i)=>`<div class="lpCard">
  <div class="lpCardIcon">${["✨","🛍️","📦"][i]||"✓"}</div><p>${esc(b)}</p></div>`).join("")}</div>`:""}
+ ${lpLongSectionsHTML(lp,images,lpDesign,lpFeatureList)}
  ${variants.length?`${optionSelectorHTML(groups,variants,sel,"data-lpoptgroup")}
  ${chosen?`<p class="pdChosen ok">اخترت: ${esc(variantLabel(v))} — متوفر: ${v.stock} قطعة</p>`
  :`<p class="pdChosen">اختر ${groups.filter(g=>!sel[g.key]).map(g=>esc(g.name)).join(" ثم ")} قبل إتمام الطلب.</p>`}
@@ -6243,12 +6244,13 @@ async function viewLanding(slug){
 function sanitizeLpDesign(d){
  const hex=v=>/^#[0-9a-fA-F]{6}$/.test(String(v||""))?String(v):"";
  const txt=(v,n)=>String(v||"").trim().slice(0,n);
- const cards=Array.isArray(d&&d.cards)?d.cards.slice(0,3).map(c=>({
+ const cards=Array.isArray(d&&d.cards)?d.cards.slice(0,6).map(c=>({
   icon:txt(c&&c.icon,4)||"✨",title:txt(c&&c.title,60),text:txt(c&&c.text,220)
  })).filter(c=>c.title||c.text):[];
  return {primary:hex(d&&d.primary)||"#8D4325",accent:hex(d&&d.accent)||"#C69C46",
   badge:txt(d&&d.badge,40),why_title:txt(d&&d.why_title,80),cards,
   problem:txt(d&&d.problem,300),solution:txt(d&&d.solution,300),
+  story:txt(d&&d.story,600),
   how:Array.isArray(d&&d.how)?d.how.slice(0,3).map(x=>txt(x,160)).filter(Boolean):[]};
 }
 function lpDesignOf(lp){
@@ -6314,7 +6316,7 @@ async function aiGenerateLanding(prod, imageUrl){
  (prod.price>0?"، السعر "+prod.price+" دج":"، السعر غير محدد: اقترح سعر بيع مناسباً في الجزائر في suggested_price")+
  "، الوصف: "+(prod.description||"")+
  (variants?"، الخيارات المتوفرة: "+variants:"")+
- ". صمّم الصفحة بنفسك حسب صورة المنتج: اختر لوناً رئيسياً مطابقاً للمنتج ولوناً مميزاً مكملاً، وشارة قصيرة، وعنوان قسم، وثلاث بطاقات. أعد JSON فقط دون شرح: {\"title\":\"...\",\"subtitle\":\"...\",\"suggested_price\":2900,\"design\":{\"primary\":\"#8D4325\",\"accent\":\"#C69C46\",\"badge\":\"...\",\"why_title\":\"...\",\"cards\":[{\"icon\":\"👜\",\"title\":\"...\",\"text\":\"...\"}],\"problem\":\"...\",\"solution\":\"...\",\"how\":[\"...\",\"...\",\"...\"]},\"benefits\":[\"...\",\"...\",\"...\",\"...\"],\"faq\":[{\"q\":\"...\",\"a\":\"...\"}]}"+
+ ". صمّم صفحة هبوط طويلة واحترافية بنفسك حسب صورة المنتج: اختر لوناً رئيسياً مطابقاً للمنتج ولوناً مميزاً مكملاً، وشارة قصيرة، وعنوان قسم، وست بطاقات مميزات، وفقرة تعريفية غنية، وست فوائد، وخمسة أسئلة شائعة. أعد JSON فقط دون شرح: {\"title\":\"...\",\"subtitle\":\"...\",\"suggested_price\":2900,\"design\":{\"primary\":\"#8D4325\",\"accent\":\"#C69C46\",\"badge\":\"...\",\"why_title\":\"...\",\"story\":\"...\",\"cards\":[{\"icon\":\"👜\",\"title\":\"...\",\"text\":\"...\"}],\"problem\":\"...\",\"solution\":\"...\",\"how\":[\"...\",\"...\",\"...\"]},\"benefits\":[\"...\",\"...\",\"...\",\"...\",\"...\",\"...\"],\"faq\":[{\"q\":\"...\",\"a\":\"...\"}]}"+
  " دون خصومات وهمية ودون وعود كاذبة، والدفع عند الاستلام، والتوصيل إلى المكتب أو المنزل."+
  " اذكر اختيار اللون، والمقاس إن كان للمنتج مقاس. لا تخترع مواصفات غير موجودة في الوصف أو الصورة.";
  let text="";
@@ -6572,6 +6574,27 @@ async function generateExtraImages(prod,imageUrl,msg){
  if(error){alert("لم يُحذف");return;}
  A.landings=A.landings.filter(x=>x.id!==b.dataset.lpdel); tabLandings(); });
 }
+function lpLongSectionsHTML(lp,images,design,feats){
+ const imgs=(images||[]).filter(Boolean);
+ const imgBlock=(src,cap)=>src?`<figure style="margin:18px 0">
+  <img src="${esc(src)}" alt="" style="width:100%;border-radius:16px;display:block">
+  ${cap?`<figcaption style="text-align:center;padding:8px"><small>${esc(cap)}</small></figcaption>`:""}</figure>`:"";
+ return `
+ ${design.story?`<section class="infoBox"><h2 class="lpSectionTitle">عن <span>المنتج</span></h2>
+  <p style="line-height:2">${esc(design.story)}</p></section>`:""}
+ ${imgBlock(imgs[1],"المنتج أثناء الاستعمال")}
+ ${feats.length>5?`<section class="infoBox"><h2 class="lpSectionTitle">كل <span>المميزات</span></h2>
+  <ul class="lpFeatures">${feats.map(b=>`<li>${esc(b)}</li>`).join("")}</ul></section>`:""}
+ ${imgBlock(imgs[2],"تفاصيل قريبة")}
+ ${imgBlock(imgs[3],"عرض أنيق")}
+ ${imgBlock(imgs[4],"لون آخر متوفر")}
+ <section class="infoBox"><h2 class="lpSectionTitle">لماذا <span>الطلب الآن؟</span></h2>
+  <div class="lpCards">
+   <div class="lpCard"><div class="lpCardIcon">📦</div><h3>الدفع عند الاستلام</h3><p>لا دفع مسبق — الدفع يكون عند وصول الطلب.</p></div>
+   <div class="lpCard"><div class="lpCardIcon">🚚</div><h3>توصيل سريع</h3><p>التوصيل إلى المكتب أو إلى المنزل في جميع الولايات.</p></div>
+   <div class="lpCard"><div class="lpCardIcon">📞</div><h3>تأكيد قبل الإرسال</h3><p>اتصال للتأكيد قبل إرسال الطلب، حتى يصل الطلب الصحيح.</p></div>
+  </div></section>`;
+}
 function landingPreviewHTML(lp){
  const imgs=(lp.images||[]).filter(Boolean);
  const design=lpDesignOf(lp);
@@ -6604,6 +6627,9 @@ function landingPreviewHTML(lp){
  <div class="lpCardIcon">${esc(c.icon)}</div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></div>`).join("")
  :feats.slice(0,3).map((b,i)=>`<div class="lpCard">
  <div class="lpCardIcon">${["✨","🛍️","📦"][i]||"✓"}</div><p>${esc(b)}</p></div>`).join("")}</div>`:""}
+ ${lpLongSectionsHTML(lp,imgs,design,feats)}
+ ${(lp.faq||[]).length?`<div class="infoBox"><h2>أسئلة شائعة</h2>
+ ${lp.faq.map(f=>`<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join("")}</div>`:""}
  <p style="text-align:center"><small>هذه معاينة فقط. عدّل في الأسفل، فعّل «منشورة» ثم احفظ ليظهر الرابط للعملاء.</small></p>
  </div></div>`;
 }
