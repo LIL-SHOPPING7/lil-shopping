@@ -2428,6 +2428,7 @@ function viewCheckout(){
  if (vErr){ err.textContent=vErr; return; }
  if (!noShip && (!wid || !dtype)){ err.textContent="اختر الولاية وطريقة التوصيل"; return; }
  if (!noShip && !commune){ err.textContent="اختر البلدية"; return; }
+ const lpOption=el("lpOption")?el("lpOption").value.trim():"";
  const custom=collectCustomFields(f);
  if (custom.missing){ err.textContent="املأ حقل: "+custom.missing; return; }
  const email=el("email").value.trim();
@@ -5600,9 +5601,37 @@ function aiKeyCard(){
  placeholder="${A.aiKeySaved?"•••••••• (محفوظ — اكتب مفتاحاً جديداً للتبديل)":"الصق المفتاح هنا"}"></div>
  <p class="${A.aiKeySaved?"ok":""}">${A.aiKeySaved?"المفتاح محفوظ ✓ — التوليد بالذكاء الاصطناعي مفعّل":"لا يوجد مفتاح محفوظ بعد — التوليد بالقالب الذكي"}</p>
  <button class="btn" id="saveAiKey">حفظ مفتاح الذكاء الاصطناعي</button>
- ${A.aiKeySaved?`<button class="btn small danger" id="clearAiKey">مسح المفتاح</button>`:""}
+ ${A.aiKeySaved?`<button class="btn small ghost" id="testAiKey">اختبار المفتاح</button>
+ <button class="btn small danger" id="clearAiKey">مسح المفتاح</button>`:""}
+ <p id="aiTestMsg"></p>
  <p>المفتاح يُحفظ في قاعدة بياناتك ولا يظهر للعملاء. لا ترسله في المحادثة.
  مفتاح Gemini يُنشأ من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.</p></div>`;
+}
+async function aiTestKey(){
+ const {data:rows}=await sb.from("settings").select("key,value")
+  .in("key",["ai_api_key","ai_provider","ai_model"]);
+ const cfg=Object.fromEntries((rows||[]).map(r=>[r.key,(r.value||"").trim()]));
+ const key=cfg.ai_api_key||"";
+ if(!key) throw new Error("لا يوجد مفتاح محفوظ");
+ const provider=cfg.ai_provider||(/^(AIza|AQ\.)/.test(key)?"gemini":"openai");
+ const model=cfg.ai_model||(provider==="gemini"?"gemini-3.8-flash":"gpt-4o-mini");
+ if(provider==="gemini"){
+  const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+
+   encodeURIComponent(model)+":generateContent",{method:"POST",
+   headers:{"Content-Type":"application/json","x-goog-api-key":key},
+   body:JSON.stringify({contents:[{parts:[{text:"Reply with exactly: OK"}]}]})});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error("Gemini HTTP "+res.status+
+   (data.error&&data.error.message?": "+String(data.error.message).slice(0,220):""));
+  return "Gemini ("+model+")";
+ }
+ const res=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",
+  headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+  body:JSON.stringify({model,messages:[{role:"user",content:"Reply with exactly: OK"}]})});
+ const data=await res.json().catch(()=>({}));
+ if(!res.ok) throw new Error("OpenAI HTTP "+res.status+
+  (data.error&&data.error.message?": "+String(data.error.message).slice(0,220):""));
+ return "OpenAI ("+model+")";
 }
 function bindAiKeyForm(rerender){
  const providerEl=document.getElementById("setAiProvider");
@@ -5627,6 +5656,14 @@ function bindAiKeyForm(rerender){
   A.settings.ai_provider=provider; A.settings.ai_model=model;
   alert("تم حفظ مفتاح الذكاء الاصطناعي ✓\nالآن اذهب إلى صفحات الهبوط وولّد صفحة من صورة المنتج.");
   rerender(); };
+ const test=document.getElementById("testAiKey");
+ if(test) test.onclick=async()=>{
+  const msg=document.getElementById("aiTestMsg");
+  test.disabled=true; if(msg){msg.textContent="جاري اختبار المفتاح…";msg.className="";}
+  try{ const who=await aiTestKey();
+   if(msg){msg.textContent="المفتاح يعمل ✓ — "+who;msg.className="ok";}
+  }catch(e){ if(msg){msg.textContent="المفتاح لم يعمل: "+e.message;msg.className="err";} }
+  test.disabled=false; };
  const clear=document.getElementById("clearAiKey");
  if(clear) clear.onclick=async()=>{
   if(!confirm("هل تحذف مفتاح الذكاء الاصطناعي؟ يعود التوليد إلى القالب الذكي."))return;
@@ -5920,8 +5957,17 @@ async function viewLanding(slug){
  <div><span>${esc(EDITOR.productLabels.quantity)}</span><b>× ${qty}</b></div>
  <div class="pdTotalLine"><span>المجموع دون التوصيل</span><b>${fmt(unitPrice*qty)}</b></div>
  </div>
- </div>`:""}
+ </div>`:`<div class="pdBuyBox">
+ ${qtyStepperHTML(qty,10,{minus:"lpMinus",plus:"lpPlus",input:"lpQty"})}
+ <div class="pdTotals">
+ <div><span>سعر القطعة</span><b>${fmt(unitPrice)}</b></div>
+ <div><span>${esc(EDITOR.productLabels.quantity)}</span><b>× ${qty}</b></div>
+ <div class="pdTotalLine"><span>المجموع دون التوصيل</span><b>${fmt(unitPrice*qty)}</b></div>
+ </div>
+ </div>`}
  <form id="lpForm" class="infoBox"><h2>${esc(EDITOR.productLabels.orderNow)} — الدفع عند الاستلام</h2>
+ ${variants.length?"":`<div class="row"><label>اللون والمقاس المطلوب (إن وجد)</label>
+ <input name="lpOption" placeholder="مثال: أحمر، مقاس 40"></div>`}
  <div class="row"><label>${esc(EDITOR.checkoutLabels.name)}</label><input name="name" required></div>
  <div class="row"><label>${esc(EDITOR.checkoutLabels.phone)}</label><input name="phone" required inputmode="tel" placeholder="مثال: 0550 12 34 56" dir="ltr" style="text-align:left"></div>
  ${emailFieldHTML()}
@@ -6000,7 +6046,7 @@ async function viewLanding(slug){
  sub,(Number(prod&&prod.weight)||0)*qty);
  const fee=feeCalc.fee;
  document.getElementById("lpSum").innerHTML=
- `<div><span>${esc(lp.title)}${chosen?" — "+esc(variantLabel(v)):" — لم يتم اختيار كل الخيارات بعد"} × ${qty}</span><b>${fmt(sub)}</b></div>
+ `<div><span>${esc(lp.title)}${chosen?" — "+esc(variantLabel(v)):variants.length?" — لم يتم اختيار كل الخيارات بعد":""} × ${qty}</span><b>${fmt(sub)}</b></div>
  <div><span>${esc(EDITOR.checkoutLabels.delivery)}${feeCalc.weightExtra?` (منه رسم وزن ${fmt(feeCalc.weightExtra)})`:""}</span><b>${fee===null?"يُؤكد عبر واتساب":feeCalc.free?"مجاني 🎉":fmt(fee)}</b></div>`+
  (giftAmountFor(sub+(fee||0))?`<div><span>بطاقة هدية ${esc(appliedGift.code)}</span><b>−${fmt(giftAmountFor(sub+(fee||0)))}</b></div>`:"")+
  `<div class="total"><span>${esc(EDITOR.checkoutLabels.total)}${giftAmountFor(sub+(fee||0))?" بعد بطاقة الهدية":""}</span><b>${fee===null?fmt(Math.max(0,sub-giftAmountFor(sub)))+" + التوصيل":fmt(sub+fee-giftAmountFor(sub+fee))}</b></div>`;
@@ -6052,7 +6098,7 @@ async function viewLanding(slug){
  wilaya_name:noShip?null:WILAYAS[wid-1],commune:noShip?null:commune,
  delivery_type:noShip?productType(prod):dtype,address:el("address").value.trim()||null,
  custom_fields:custom.fields, payment_method:(f.querySelector('input[name="paymethod"]:checked')||{}).value||"cod",
- items:[{product:prod?prod.name:lp.title,product_type:prod?productType(prod):"physical",variant:chosen?optionsName(v.options):"",options:chosen?v.options:[],color:chosen?v.color:"",size:chosen?v.size:"",variant_id:v.id||null,qty,price:unitPrice}],
+ items:[{product:prod?prod.name:lp.title,product_type:prod?productType(prod):"physical",variant:chosen?optionsName(v.options):lpOption,options:chosen?v.options:[],color:chosen?v.color:"",size:chosen?v.size:"",variant_id:v.id||null,qty,price:unitPrice}],
  subtotal:sub,delivery_fee:fee||0,total,gift_code:giftAmt?appliedGift.code:null,
  gift_amount:giftAmt,status:"new",
  risk_score:Math.max(clientRisk(name,phone,el("address").value,dtype).score,Number(guard.risk)||0),
@@ -6069,7 +6115,7 @@ async function viewLanding(slug){
  abMarkOrdered(phone+"|"+total);
  pixel("Purchase",{value:total,currency:"DZD"}); trackEvent("order",lp.product_id);
  const msg=["طلب جديد — Lil Shopping (صفحة هبوط)",
- `• ${lp.title}${chosen?" ("+variantLabel(v)+")":""} × ${qty} — ${fmt(sub)}`,
+ `• ${lp.title}${chosen?" ("+variantLabel(v)+")":lpOption?" ("+lpOption+")":""} × ${qty} — ${fmt(sub)}`,
  `الاسم: ${name}`,`الهاتف: ${phone}`,`الولاية: ${wid} ${order.wilaya_name}`,
  `البلدية: ${commune}`,
  `التوصيل: ${dtype==="desk"?"إلى المكتب":"إلى المنزل"}${fee===null?" (سيُؤكد السعر)":" — "+fmt(fee)}`,
@@ -6078,7 +6124,7 @@ async function viewLanding(slug){
  `المجموع عند الاستلام: ${fee===null?fmt(Math.max(0,sub-giftAmt))+" + التوصيل":fmt(total)}`,
  `رمز تتبع الطلب: ${orderRef}`].filter(Boolean).join("\n");
  app.innerHTML=`<h1>وصلنا طلبك، شكراً لك ${esc(name)} 🌸</h1>
- ${chosen?`<div class="summary"><div><span>${esc(lp.title)} — ${esc(variantLabel(v))} × ${qty}</span><b>${fmt(sub)}</b></div></div>`:""}
+ ${(chosen||lpOption)?`<div class="summary"><div><span>${esc(lp.title)} — ${esc(chosen?variantLabel(v):lpOption)} × ${qty}</span><b>${fmt(sub)}</b></div></div>`:""}
  <p>${saved?"تم تسجيل طلبك في منصتنا.":""} سنتصل بك للتأكيد قبل الإرسال، والدفع عند الاستلام.</p>
  ${saved?trackQrHTML(orderRef):""}
  <p><a class="btn" target="_blank" rel="noopener"
@@ -6101,10 +6147,11 @@ function generateLandingDraft(prod, imageUrl){
  if(cat) benefits.push("من تشكيلة "+cat+" في Lil Shopping");
  const inStockVars=(prod.variants||[]).filter(v=>v.stock>0);
  if(inStockVars.length) benefits.push("متوفر الآن: "+inStockVars.map(v=>v.name).join("، "));
- return {id:slugify(prod.id+"-"+Date.now().toString(36)), product_id:prod.id,
+ return {id:slugify((prod._free?prod.name:prod.id)+"-"+Date.now().toString(36)),
+ product_id:prod._free?null:prod.id,
  title:prod.name, subtitle:(prod.description||"")+" الدفع عند الاستلام والتوصيل إلى جميع الولايات.",
  price:prod.price, old_price:null, benefits,
- images:[imageUrl||((prod.variants||[])[0]||{}).image_url||"assets/logo.png"].filter(Boolean),
+ images:[imageUrl||((prod.variants||[])[0]||{}).image_url||prod.image_url||"assets/logo.png"].filter(Boolean),
  faq:DEFAULT_LP_FAQ, whatsapp:WA, published:false};
 }
 /* توليد صفحة هبوط بالذكاء الاصطناعي: Gemini أو OpenAI بمفتاح صاحب المتجر المحفوظ في الإعدادات */
@@ -6117,7 +6164,7 @@ function parseAiJson(text){
 async function imagePartForGemini(imageUrl){
  if(!imageUrl) return null;
  const dataMatch=String(imageUrl).match(/^data:([^;]+);base64,(.+)$/s);
- if(dataMatch) return {inline_data:{mime_type:dataMatch[1],data:dataMatch[2]}};
+ if(dataMatch) return {inlineData:{mimeType:dataMatch[1],data:dataMatch[2]}};
  try{
   const res=await fetch(imageUrl);
   if(!res.ok) return null;
@@ -6128,7 +6175,7 @@ async function imagePartForGemini(imageUrl){
    reader.onload=()=>resolve(reader.result); reader.onerror=reject;
    reader.readAsDataURL(blob); });
   const m=String(dataUrl).match(/^data:([^;]+);base64,(.+)$/s);
-  return m?{inline_data:{mime_type:m[1],data:m[2]}}:null;
+  return m?{inlineData:{mimeType:m[1],data:m[2]}}:null;
  }catch(e){ return null; }
 }
 async function aiGenerateLanding(prod, imageUrl){
@@ -6136,7 +6183,7 @@ async function aiGenerateLanding(prod, imageUrl){
   .in("key",["ai_api_key","ai_provider","ai_model"]);
  const cfg=Object.fromEntries((rows||[]).map(r=>[r.key,(r.value||"").trim()]));
  const key=cfg.ai_api_key||"";
- if(!key) return null;
+ if(!key) throw new Error("مفتاح الذكاء الاصطناعي غير موجود في الإعدادات");
  const provider=cfg.ai_provider||(/^(AIza|AQ\.)/.test(key)?"gemini":"openai");
  const model=cfg.ai_model||(provider==="gemini"?"gemini-3.8-flash":"gpt-4o-mini");
  const variants=(prod.variants||[]).map(v=>v.name).filter(Boolean).join("، ");
@@ -6191,23 +6238,36 @@ function readImageFile(file){
 }
 
 let landingEdit=null; // مسودة/صفحة قيد التحرير
+let landingAiError=""; // سبب فشل توليد الذكاء الاصطناعي إن حدث
 function tabLandings(){
  if(landingEdit) return landingEditor();
  const list=A.landings||[];
  adminShell("landings", `<h1 class="adminH">صفحات الهبوط</h1>
  <div class="homeGrid">
- <div class="opCard"><h2>إنشاء بذكاء اصطناعي من صورة المنتج</h2>
- <p>اختر المنتج والصورة، والمنصة تولّد عنواناً ومزايا وأسئلة واستمارة طلب وحدها.
- ${A.aiKeySaved?"مفتاح الذكاء الاصطناعي محفوظ ✓ ("+(A.aiProvider==="openai"?"OpenAI":"Gemini")+"): التوليد يكون بالذكاء الاصطناعي من صورة المنتج."
- :"لا يوجد مفتاح ذكاء اصطناعي بعد: التوليد الحالي بقالب ذكي من بيانات المنتج. أضف مفتاح Gemini من الإعدادات لتوليد أقوى من الصورة."}</p>
+ <div class="opCard"><h2>إنشاء بذكاء اصطناعي من منتج جديد</h2>
+ <p>اكتب اسم المنتج وسعره وارفع صورته، والمنصة تولّد صفحة هبوط جاهزة بالعنوان والمزايا والأسئلة واستمارة الطلب.
+ لا حاجة لإضافة المنتج إلى المتجر أولاً، والطلبات من الصفحة تدخل لوحتك.
+ ${A.aiKeySaved?"مفتاح الذكاء الاصطناعي محفوظ ✓ ("+(A.aiProvider==="openai"?"OpenAI":"Gemini")+")."
+ :"لا يوجد مفتاح ذكاء اصطناعي بعد: التوليد الحالي بقالب ذكي. أضف مفتاح Gemini من الإعدادات لتوليد أقوى من الصورة."}</p>
  ${A.aiKeySaved?"":`<p><a class="btn small" href="#/admin/settings">إضافة مفتاح Gemini من الإعدادات</a></p>`}
+ <div class="row"><label>اسم المنتج</label>
+ <input id="aiName" placeholder="مثال: طقم صلاة نسائي بالدانتيل"></div>
+ <div class="row"><label>السعر (دج)</label>
+ <input id="aiPrice" type="number" min="0" inputmode="numeric" placeholder="مثال: 2900"></div>
+ <div class="row"><label>وصف قصير (اختياري)</label>
+ <textarea id="aiDesc" rows="2" placeholder="القماش، الطول، ما يميز المنتج…"></textarea></div>
+ <div class="row"><label>الألوان والمقاسات المتوفرة (اختياري)</label>
+ <input id="aiOptions" placeholder="مثال: بني، عنابي، أخضر — مقاس موحد"></div>
+ <div class="row"><label>صورة المنتج</label>
+ <input type="file" id="aiImage" accept="image/*"></div>
+ <div class="row"><label>أو رابط صورة</label><input id="aiImageUrl" placeholder="https://..."></div>
+ <button class="btn" id="aiGenerate">ولّد صفحة الهبوط</button>
+ <p class="err" id="aiMsg"></p>
+ <details style="margin-top:14px"><summary>أو ولّد من منتج موجود في المتجر</summary>
  <div class="row"><label>المنتج</label><select id="aiProduct">
  ${A.prods.map(p=>`<option value="${p.id}">${esc(p.name)} — ${fmt(p.price)}</option>`).join("")}</select></div>
- <div class="row"><label>صورة المنتج (اختيارية — ولا نستعمل صورة المنتج)</label>
- <input type="file" id="aiImage" accept="image/*"></div>
- <div class="row"><label>أو رابط صورة</label><input id="aiImageUrl" placeholder="assets/... أو https://..."></div>
- <button class="btn" id="aiGenerate">ولّد صفحة الهبوط</button>
- <p class="err" id="aiMsg"></p></div>
+ <button class="btn ghost" id="aiGenerateExisting">ولّد من هذا المنتج</button>
+ </details></div>
  <div class="opCard"><h2>صفحة هبوط يدوية</h2>
  <p>اكتب كل شيء بنفسك: العنوان، السعر، المزايا، الصور، الأسئلة، والنشر.</p>
  <button class="btn ghost" id="manualLanding">+ صفحة يدوية جديدة</button></div>
@@ -6226,28 +6286,44 @@ function tabLandings(){
  وبعد ذلك ضع رابطها في إعلان فيسبوك.</p>`}
  </div>`);
  document.getElementById("manualLanding").onclick=()=>{
+ landingAiError="";
  landingEdit={id:"",product_id:(A.prods[0]||{}).id||null,title:"",subtitle:"",
  price:(A.prods[0]||{}).price||0,old_price:null,benefits:[],images:[],
  faq:DEFAULT_LP_FAQ,whatsapp:WA,published:false,_new:true};
  tabLandings(); };
- document.getElementById("aiGenerate").onclick=async()=>{
- const btn=document.getElementById("aiGenerate"), msg=document.getElementById("aiMsg");
- const prod=A.prods.find(p=>p.id===document.getElementById("aiProduct").value);
- if(!prod){msg.textContent="أضف منتج أولاً من قسم المنتجات.";return;}
- btn.disabled=true; btn.textContent="جاري التوليد…"; msg.textContent="";
+ const runAiGenerate=async(prod,btn,msg)=>{
+ btn.disabled=true; const oldText=btn.textContent;
+ btn.textContent="جاري التوليد…"; msg.textContent="";
  try{
  let imageUrl=document.getElementById("aiImageUrl").value.trim();
  const file=document.getElementById("aiImage").files[0];
  if(file) imageUrl=await readImageFile(file);
- let draft=null;
+ let draft=null; landingAiError="";
  if(A.aiKeySaved){
  try{ draft=await aiGenerateLanding(prod,imageUrl); }
- catch(e){ msg.textContent="توليد AI فشل ("+e.message+") — ولّدنا بقالب ذكي بدلاً منه."; }
+ catch(e){ landingAiError=e.message; }
  }
  landingEdit={...(draft||generateLandingDraft(prod,imageUrl)),_new:true};
  tabLandings();
  }catch(e){ msg.textContent="فشل التوليد: "+e.message;
- btn.disabled=false; btn.textContent="ولّد صفحة الهبوط"; } };
+ btn.disabled=false; btn.textContent=oldText; } };
+ document.getElementById("aiGenerate").onclick=()=>{
+ const msg=document.getElementById("aiMsg");
+ const name=document.getElementById("aiName").value.trim();
+ const price=Number(document.getElementById("aiPrice").value)||0;
+ if(!name){msg.textContent="اكتب اسم المنتج أولاً.";return;}
+ if(!price){msg.textContent="اكتب سعر المنتج أولاً.";return;}
+ const desc=document.getElementById("aiDesc").value.trim();
+ const options=document.getElementById("aiOptions").value.trim();
+ const prod={_free:true,id:"",name,price,category:"",variants:[],
+ description:[desc,options?"الخيارات المتوفرة: "+options:""].filter(Boolean).join("\n")};
+ runAiGenerate(prod,document.getElementById("aiGenerate"),msg); };
+ const existingBtn=document.getElementById("aiGenerateExisting");
+ if(existingBtn) existingBtn.onclick=()=>{
+ const msg=document.getElementById("aiMsg");
+ const prod=A.prods.find(x=>x.id===document.getElementById("aiProduct").value);
+ if(!prod){msg.textContent="أضف منتجاً إلى المتجر أولاً، أو اكتب منتجاً جديداً في الأعلى.";return;}
+ runAiGenerate(prod,existingBtn,msg); };
  app.querySelectorAll("[data-lpedit]").forEach(b=>b.onclick=()=>{
  landingEdit={...A.landings.find(x=>x.id===b.dataset.lpedit)}; tabLandings(); });
  app.querySelectorAll("[data-lppub]").forEach(b=>b.onclick=async()=>{
@@ -6269,6 +6345,7 @@ function tabLandings(){
 function landingEditor(){
  const lp=landingEdit;
  adminShell("landings", `<h1 class="adminH">${lp._new?"صفحة هبوط جديدة":"تعديل صفحة الهبوط"}</h1>
+ ${landingAiError?`<div class="summary"><p class="err">توليد الذكاء الاصطناعي لم يعمل: ${esc(landingAiError)}<br>هذه المسودة وُلّدت بالقالب الذكي بدلاً منه. تحقق من المفتاح والنموذج في الإعدادات، ثم أعد التوليد.</p></div>`:""}
  <div class="opCard">
  <div class="row"><label>المنتج المرتبط (الألوان والمخزون يأتيو منه)</label>
  <select id="lpProduct"><option value="">— دون منتج —</option>
