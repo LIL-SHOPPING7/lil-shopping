@@ -3606,7 +3606,8 @@ function startNewOrderPolling(){
  const fresh=(data||[]).filter(x=>!knownOrderIds.has(String(x.id)));
  if (!fresh.length) return;
  fresh.forEach(x=>{ knownOrderIds.add(String(x.id));
- if (!A.orders.some(y=>String(y.id)===String(x.id))) A.orders.unshift(x); });
+ if (!A.orders.some(y=>String(y.id)===String(x.id))) A.orders.unshift(x);
+ syncSheets(x); });
  const prefs=notifPrefs();
  if(prefs.new_order&&prefs.channels.browser&&!inQuietHours(prefs)){
  beep(); showNewOrderNotification(fresh.length, fresh[0]); }
