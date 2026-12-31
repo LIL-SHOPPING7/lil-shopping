@@ -5623,6 +5623,8 @@ function aiKeyCard(){
  placeholder="${A.cfSaved?"•••••••• (محفوظ — اكتب جديداً للتبديل)":"الصق التوكن هنا"}"></div>
  <p class="${A.cfSaved?"ok":""}">${A.cfSaved?"Cloudflare محفوظ ✓ — توليد الصور الإضافية مفعّل":"لا يوجد Cloudflare محفوظ بعد — الصور الإضافية معطّلة"}</p>
  <button class="btn" id="saveCfKey">حفظ Cloudflare</button>
+ ${A.cfSaved?`<button class="btn small ghost" id="testCfKey">اختبار Cloudflare</button>`:""}
+ <p id="cfTestMsg"></p>
  ${A.cfSaved?`<button class="btn small danger" id="clearCfKey">مسح Cloudflare</button>`:""}
  </div>`;
 }
@@ -5694,6 +5696,22 @@ function bindAiKeyForm(rerender){
   A.cfSaved=true;
   alert("تم حفظ Cloudflare ✓\nالآن ولّد صفحة هبوط وستخرج صور إضافية من صورة المنتج.");
   rerender(); };
+ const testCf=document.getElementById("testCfKey");
+ if(testCf) testCf.onclick=async()=>{
+  const msg=document.getElementById("cfTestMsg");
+  testCf.disabled=true; if(msg){msg.textContent="جاري اختبار Cloudflare…";msg.className="";}
+  try{
+   const {data,error}=await sb.functions.invoke("ai-images",{body:{action:"test"}});
+   if(error||!data||!data.ok){
+    let detail=(data&&data.error)||"";
+    if(!detail&&error&&error.context){
+     try{ detail=(await error.context.clone().json()).error||""; }catch(_){}
+    }
+    throw new Error(detail||(error&&error.message)||"فشل الاختبار");
+   }
+   if(msg){msg.textContent="Cloudflare يعمل ✓ — توليد الصور جاهز";msg.className="ok";}
+  }catch(e){ if(msg){msg.textContent="Cloudflare لم يعمل: "+e.message;msg.className="err";} }
+  testCf.disabled=false; };
  const clearCf=document.getElementById("clearCfKey");
  if(clearCf) clearCf.onclick=async()=>{
   if(!confirm("هل تحذف مفاتيح Cloudflare؟ تتوقف الصور الإضافية."))return;
@@ -6365,6 +6383,7 @@ function readImageFile(file){
 
 let landingEdit=null; // مسودة/صفحة قيد التحرير
 let landingAiError=""; // سبب فشل توليد الذكاء الاصطناعي إن حدث
+let landingImgError=""; // سبب فشل الصور الإضافية إن حدث
 function tabLandings(){
  if(landingEdit) return landingEditor();
  const list=A.landings||[];
@@ -6472,7 +6491,7 @@ async function generateExtraImages(prod,imageUrl,msg){
  let uploadedImages=[];
  if(files.length){ uploadedImages=await Promise.all(files.map(f=>readImageFile(f)));
  imageUrl=uploadedImages[0]; }
- let draft=null; landingAiError="";
+ let draft=null; landingAiError=""; landingImgError="";
  if(A.aiKeySaved){
  try{ draft=await aiGenerateLanding(prod,imageUrl); }
  catch(e){ landingAiError=e.message; }
@@ -6489,8 +6508,7 @@ async function generateExtraImages(prod,imageUrl,msg){
    const extra=await generateExtraImages(prod,imageUrl,msg);
    landingEdit.images=[...(landingEdit.images||[]),...extra];
   }catch(e){
-   landingAiError=(landingAiError?landingAiError+" | ":"")+
-    "الصور الإضافية لم تتولد: "+e.message;
+   landingImgError=e.message;
   }
  }
  tabLandings();
@@ -6580,6 +6598,7 @@ function landingEditor(){
  const lp=landingEdit;
  adminShell("landings", `<h1 class="adminH">${lp._new?"صفحة هبوط جديدة":"تعديل صفحة الهبوط"}</h1>
  ${landingAiError?`<div class="summary"><p class="err">توليد الذكاء الاصطناعي لم يعمل: ${esc(landingAiError)}<br>هذه المسودة وُلّدت بالقالب الذكي بدلاً منه. تحقق من المفتاح والنموذج في الإعدادات، ثم أعد التوليد.</p></div>`:""}
+ ${landingImgError?`<div class="summary"><p class="err">الصفحة تولّدت بالذكاء الاصطناعي ✓، لكن الصور الإضافية لم تتولد: ${esc(landingImgError)}<br>تحقق من مفاتيح Cloudflare في الإعدادات واضغط «اختبار Cloudflare»، ثم أعد التوليد.</p></div>`:""}
  ${lp._priceSuggested?`<div class="summary"><p>السعر في المعاينة مقترح من الذكاء الاصطناعي — تحقق منه وعدّله في الأسفل قبل النشر.</p></div>`:""}
  ${landingPreviewHTML(lp)}
  <div class="opCard">
