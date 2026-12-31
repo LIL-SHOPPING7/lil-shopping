@@ -858,11 +858,7 @@ async function verifyAntiBot(form, err, fingerprint){
  }catch(e){} }
  if(TURNSTILE_SITE_KEY){
  if(!ab.token) return fail("أكمل تحقق Cloudflare في الأسفل ثم أكد مرة أخرى");
- if(sb){ try{ const {data}=await sb.functions.invoke("verify-captcha",{body:{token:ab.token}});
- // configured=false: الـsecret لم تضعش في الدالة — التوكن وحده يكفي مؤقتاً
- if(data && data.configured && !data.ok)
- return fail("لم ينجح تحقق Cloudflare — حاول مرة أخرى");
- }catch(e){ /* الدالة غير منشورة بعد: التوكن مطلوب في الواجهة، والتحقق الخادمي يضيف عندما تنشر */ } }
+ /* التوكن يُتحقق منه مرة واحدة فقط في orderGuard؛ التحقق مرتين يستهلكه ويفشل الطلب */
  }
  abRecordAttempt();
  return true;
