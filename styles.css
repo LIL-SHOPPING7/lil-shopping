@@ -1010,3 +1010,12 @@ tbody tr:hover td{background:var(--blush)}
 #trackUploadStatus{font-weight:600;margin:8px 0 0}
 #trackUploadStatus:empty{margin:0}
 #trackUploadBox small{display:block;color:var(--muted,#8a6d5c);line-height:1.7;margin-top:8px}
+
+/* v34: تنظيم DzBuild — إضافات/ثقة/كابتشا صوتية */
+.addonGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.addonCard{margin:0}
+.trustGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.trustItem{background:var(--surface,#fff);border:1px solid var(--border,#eee);border-radius:14px;padding:14px;text-align:center;display:grid;gap:4px}
+.trustItem span{font-size:24px}
+.captchaAudioMsg{min-height:1.2em}
+.tableWrap{overflow-x:auto}

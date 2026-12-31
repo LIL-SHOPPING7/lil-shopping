@@ -9,7 +9,7 @@ let WA = CFG.WHATSAPP || "213673557402";
 let PIXEL_ID = CFG.META_PIXEL_ID || "";
 /* بكسلات التتبع: الـIDs توضع من لوحة التحكم (settings) — لا يوجد أي ID مكتوب في الكود.
  كل منصة تُحمّل فقط إذا كان الـID الخاص بها موضوع. */
-const TRACK = {meta:PIXEL_ID, tiktok:"", google:"", snap:""};
+const TRACK = {meta:PIXEL_ID, tiktok:"", google:"", snap:"", pinterest:"", x:"", linkedin:"", gtm:""};
 /* v29: صور بانر الواجهة التي اختارها المالك — ليست صور منتجات للبيع،
  ولا تُستبدل تلقائيًا بصور المنتجات أو المتغيرات. */
 const HERO_BANNER_IMAGES=[
@@ -24,22 +24,27 @@ const PUBLIC_SETTING_KEYS = ["whatsapp","store_name","meta_pixel_id","tiktok_pix
  "popup_enabled","popup_title","popup_text","popup_code",
  "seo_title","seo_description","inspect_before_pay","preparation_time","store_editor",
  "payment_methods","currencies","seo_redirects","delivery_companies","flash_sale_end",
- "collections_v31","bundles_v31","lead_form_v31","track_scan_enabled","track_upload_enabled"];
+ "collections_v31","bundles_v31","lead_form_v31","track_scan_enabled","track_upload_enabled",
+ "pinterest_pixel_id","x_pixel_id","linkedin_partner_id","gtm_id","category_icons_v34","referral_v34"];
 let TURNSTILE_SITE_KEY = "";
 /* v13: إعدادات متجر عامة (توصيل مجاني/وزن/حقول طلب/نافذة عرض/SEO) */
 const STORE_CFG={freeThreshold:0,weightFeePerKg:0,checkoutFields:[],
  popupEnabled:false,popupTitle:"",popupText:"",popupCode:"",
  seoTitle:"",seoDescription:"",inspectBeforePay:false,announcement:"",preparationTime:"",
  paymentMethods:null,currencies:[],seoRedirects:[],deliveryCompanies:[],flashSaleEnd:"",
- collections:[],bundles:[],leadForm:null,trackScan:true,trackUpload:true};
+ collections:[],bundles:[],leadForm:null,trackScan:true,trackUpload:true,categoryIcons:{},referral:null};
 /* ===== محرر المتجر (v17): كل واجهة العميل من settings.store_editor =====
  JSON واحد عام (دون أسرار) يعدّله المالك من اللوحة ← محرر المتجر،
  وينعكس في الرئيسية/المنتج/الهبوط/إتمام الطلب/التذييل. المفاتيح القديمة
  (store_name/announcement/store_theme/theme colors/whatsapp) تبقى مرآة متوافقة. */
 const EDITOR_SECTION_DEFS=[
- ["hero","الواجهة الرئيسية"],["collections","المجموعات"],["featured","المنتجات"],
- ["bundles","حزم وعروض مجمعة"],["offers","العروض / المتوفر"],["reviews","آراء العملاء"],["blog","المدونة"],
- ["faq","الأسئلة والسياسات"],["leadform","استمارة الاهتمام"],["newsletter","النشرة البريدية"]];
+ ["hero","الواجهة الرئيسية"],["categories","التصنيفات بالأيقونات"],["collections","المجموعات"],["featured","المنتجات"],
+ ["bestsellers","منتجات مختارة"],["newarrivals","وصل حديثاً"],["bundles","حزم وعروض مجمعة"],
+ ["offers","العروض / المتوفر"],["flash","تخفيضات سريعة"],["trustbar","شارات الثقة"],
+ ["textbanner","نص تعريفي"],["video","فيديو تعريفي"],["reviews","آراء العملاء"],["blog","المدونة"],
+ ["social","روابط التواصل"],["deliveryinfo","معلومات التوصيل والدفع"],["faq","الأسئلة والسياسات"],
+ ["leadform","استمارة الاهتمام"],["newsletter","النشرة البريدية"]];
+const EDITOR_NEW_SECTIONS=["categories","bestsellers","newarrivals","flash","trustbar","textbanner","video","social","deliveryinfo"];
 const EDITOR_FONTS={
  "":"خط القالب",
  system:"system-ui,'Segoe UI',Tahoma,Arial,sans-serif",
@@ -59,9 +64,13 @@ const EDITOR_DEFAULTS={
  showLogo:true,showTitle:true,showSubtitle:true,showBadge:true,
  badges:["الدفع عند الاستلام","تأكيد بالهاتف قبل الإرسال","السعر الإجمالي يظهر قبل الطلب","التوصيل إلى المكتب أو إلى المنزل"]},
  sections:EDITOR_SECTION_DEFS.map(([id],i)=>({id,
- title:{hero:"",collections:"تسوق حسب المجموعة",featured:"كل المنتجات",bundles:"حزم مجمعة بسعر واحد",offers:"متوفر الآن",leadform:"اطلب إشعاراً بالجديد",
+ title:{hero:"",categories:"تسوق حسب التصنيف",collections:"تسوق حسب المجموعة",featured:"كل المنتجات",
+ bestsellers:"منتجات مختارة",newarrivals:"وصل حديثاً",bundles:"حزم مجمعة بسعر واحد",offers:"متوفر الآن",
+ flash:"تخفيضات سريعة",trustbar:"لماذا تطلب منا؟",textbanner:"عن متجرنا",video:"شاهد متجرنا",
+ social:"تابعنا",deliveryinfo:"التوصيل والدفع",leadform:"اطلب إشعاراً بالجديد",
  reviews:"آراء العملاء",blog:"من المدونة",faq:"أسئلة شائعة",newsletter:"النشرة البريدية"}[id],
- visible:true,order:i})),
+ visible:!EDITOR_NEW_SECTIONS.includes(id),order:i})),
+ extra:{textTitle:"",textBody:"",videoUrl:"",deliveryText:""},
  footer:{text:"الدفع عند الاستلام، تأكيد بالهاتف قبل الإرسال.",
  links:[{label:"تتبع طلبك",url:"#/track"},{label:"المدونة",url:"#/blog"}],
  social:[],copyright:"© {year} {store} — جميع الحقوق محفوظة"},
@@ -169,6 +178,9 @@ function normalizeStoreEditor(raw){
  c.currency="دج";
  c.preparationTime=editorText(c.preparationTime,80);
  ["title","text","placeholder","button"].forEach(k=>c.newsletter[k]=editorText(c.newsletter[k],300));
+ c.extra=c.extra&&typeof c.extra==="object"?c.extra:{};
+ ["textTitle","textBody","deliveryText"].forEach(k=>c.extra[k]=editorText(c.extra[k],1000));
+ c.extra.videoUrl=editorSafeUrl(c.extra.videoUrl,"");
  return c;
 }
 let EDITOR=normalizeStoreEditor(null);
@@ -428,7 +440,33 @@ function initSnapPixel(){
  snaptr("init", TRACK.snap, {});
  snaptr("track", "PAGE_VIEW");
 }
-function initPixels(){ initMetaPixel(); initTikTokPixel(); initGooglePixel(); initSnapPixel(); }
+function initPinterestPixel(){
+ if(!TRACK.pinterest||window.pintrk)return;
+ const q=window.pintrk=function(){q.queue.push(Array.prototype.slice.call(arguments));};
+ q.queue=[];q.version="3.0"; loadScript("https://s.pinimg.com/ct/core.js");
+ pintrk("load",TRACK.pinterest);pintrk("page");
+}
+function initXPixel(){
+ if(!TRACK.x||window.twq)return;
+ const q=window.twq=function(){q.exe?q.exe.apply(q,arguments):q.queue.push(arguments);};
+ q.version="1.1";q.queue=[]; loadScript("https://static.ads-twitter.com/uwt.js");
+ twq("config",TRACK.x);
+}
+function initLinkedInPixel(){
+ if(!TRACK.linkedin||window.__lilLinkedIn)return;
+ window.__lilLinkedIn=true;window._linkedin_partner_id=TRACK.linkedin;
+ window._linkedin_data_partner_ids=window._linkedin_data_partner_ids||[];
+ window._linkedin_data_partner_ids.push(TRACK.linkedin);
+ loadScript("https://snap.licdn.com/li.lms-analytics/insight.min.js");
+}
+function initGtm(){
+ if(!TRACK.gtm||window.__lilGtm)return;
+ window.__lilGtm=true;window.dataLayer=window.dataLayer||[];
+ window.dataLayer.push({"gtm.start":Date.now(),event:"gtm.js"});
+ loadScript("https://www.googletagmanager.com/gtm.js?id="+encodeURIComponent(TRACK.gtm));
+}
+function initPixels(){ initMetaPixel(); initTikTokPixel(); initGooglePixel(); initSnapPixel();
+ initPinterestPixel(); initXPixel(); initLinkedInPixel(); initGtm(); }
 function initPixel(){ initPixels(); } // توافق مع النداءات القديمة
 /* حدث واحد يذهب لكل المنصات الموضوعة، بأسماء كل منصة:
  Meta: PageView/ViewContent/AddToCart/InitiateCheckout/Purchase
@@ -449,6 +487,18 @@ const pixel = (ev, data) => {
  try{ if(window.snaptr){ const sn={PageView:"PAGE_VIEW",ViewContent:"VIEW_CONTENT",
  AddToCart:"ADD_CART",InitiateCheckout:"START_CHECKOUT",Purchase:"PURCHASE"}[ev];
  if(sn) snaptr("track", sn, {price:value, currency, item_category:name}); } }catch(e){}
+ try{ if(window.pintrk){ const pn={ViewContent:"pagevisit",AddToCart:"addtocart",
+ InitiateCheckout:"checkout",Purchase:"checkout"}[ev];
+ if(ev==="PageView")pintrk("page");
+ else if(pn)pintrk("track",pn,{value,currency,line_items:name?[{product_name:name}]:undefined}); } }catch(e){}
+ try{ if(window.twq&&TRACK.x){ const xe={PageView:"PageView",ViewContent:"ViewContent",
+ AddToCart:"AddToCart",InitiateCheckout:"InitiateCheckout",Purchase:"Purchase"}[ev];
+ if(xe)twq("event","tw-"+TRACK.x+"-"+xe,{value,currency,content_name:name}); } }catch(e){}
+ try{ if(window.lintrk&&["Purchase","InitiateCheckout"].includes(ev))
+ lintrk("track",{conversion_id:ev}); }catch(e){}
+ try{ if(window.dataLayer&&TRACK.gtm){ const g={PageView:"page_view",ViewContent:"view_item",
+ AddToCart:"add_to_cart",InitiateCheckout:"begin_checkout",Purchase:"purchase"}[ev];
+ if(g)window.dataLayer.push({event:g,currency,value,content_name:name}); } }catch(e){}
 };
 const utmParams = () => Object.fromEntries(new URLSearchParams(location.search));
 function trackEvent(type, product_id){
@@ -551,13 +601,16 @@ function antiBotHTML(){
  <input type="checkbox" name="humanCheck">
  <span class="humanIcon" aria-hidden="true">✓</span>
  <span><b>أنا إنسان، ولست روبوتاً</b>
- <small>ضعي علامة هنا وأجب عن السؤال التالي لتفعيل زر الطلب</small></span>
+ <small>ضع علامة هنا وأجب عن السؤال التالي لتفعيل زر الطلب</small></span>
  </label></div>
  <div class="row captchaRow"><label>تحقق بسيط ضد الروبوتات: كم يساوي
  <b class="captchaQ" dir="ltr">…</b> ؟</label>
  <input name="captchaAnswer" inputmode="numeric" autocomplete="off"
  placeholder="اكتب الإجابة بالأرقام">
- <small>لنتأكد من أنك إنسانة ولست روبوتاً يرسل طلبات وهمية.</small></div>
+ <div class="toolbar"><button type="button" class="btn small ghost" data-captcha-audio>🔊 اسمع السؤال</button>
+ <button type="button" class="btn small ghost" data-captcha-new>↻ سؤال جديد</button></div>
+ <p class="captchaAudioMsg" role="status"></p>
+ <small>لنتأكد من أنك إنسان ولست روبوتاً يرسل طلبات وهمية. يمكن سماع السؤال صوتياً بدل قراءته.</small></div>
  <div class="turnstileBox"></div>`;
 }
 function abNewChallenge(ab){ ab.a=2+Math.floor(Math.random()*8);
@@ -587,6 +640,25 @@ function initAntiBot(form, prev){
  if(ansEl) ansEl.addEventListener("input",()=>abSyncButton(form));
  const q=form.querySelector(".captchaQ");
  if(q) q.textContent = ab.a+" + "+ab.b;
+ const audioBtn=form.querySelector("[data-captcha-audio]");
+ if(audioBtn)audioBtn.onclick=()=>{
+  const msg=form.querySelector(".captchaAudioMsg");
+  try{
+   if(!("speechSynthesis" in window))throw new Error("unsupported");
+   window.speechSynthesis.cancel();
+   const u=new SpeechSynthesisUtterance("كم يساوي "+ab.a+" زائد "+ab.b+"؟ اكتب الإجابة بالأرقام.");
+   u.lang="ar-DZ";u.rate=.85;
+   const voice=window.speechSynthesis.getVoices().find(v=>/^ar/i.test(v.lang));
+   if(voice)u.voice=voice;
+   window.speechSynthesis.speak(u);
+   if(msg)msg.textContent="يُقرأ السؤال الآن صوتياً…";
+  }catch(e){ if(msg)msg.textContent="الصوت غير متاح في هذا المتصفح — اقرأ السؤال المكتوب أو اطلب سؤالاً جديداً."; }
+ };
+ const newBtn=form.querySelector("[data-captcha-new]");
+ if(newBtn)newBtn.onclick=()=>{ abNewChallenge(ab); ab.human=false;
+  const hb=form.querySelector('[name="humanCheck"]'); if(hb)hb.checked=false;
+  const ae=form.querySelector('[name="captchaAnswer"]'); if(ae)ae.value="";
+  initAntiBot(form,ab); };
  // منع اللصق في حقل التحقق والحقل المخفي (البوتات تلصق، الإنسان يكتب)
  ["website","captchaAnswer"].forEach(n=>{ const el=form.querySelector(`[name="${n}"]`);
  if(el) el.addEventListener("paste",e=>e.preventDefault()); });
@@ -678,6 +750,12 @@ async function loadData(){
  if(r.key==="tiktok_pixel_id" && r.value) TRACK.tiktok=r.value.trim();
  if(r.key==="google_measurement_id" && r.value) TRACK.google=r.value.trim();
  if(r.key==="snapchat_pixel_id" && r.value) TRACK.snap=r.value.trim();
+ if(r.key==="pinterest_pixel_id" && r.value) TRACK.pinterest=r.value.trim();
+ if(r.key==="x_pixel_id" && r.value) TRACK.x=r.value.trim();
+ if(r.key==="linkedin_partner_id" && r.value) TRACK.linkedin=r.value.trim();
+ if(r.key==="gtm_id" && r.value) TRACK.gtm=r.value.trim();
+ if(r.key==="category_icons_v34"){try{STORE_CFG.categoryIcons=JSON.parse(r.value||"{}")||{};}catch(e){}}
+ if(r.key==="referral_v34"){try{STORE_CFG.referral=JSON.parse(r.value||"null");}catch(e){}}
  if(r.key==="turnstile_site_key" && r.value) TURNSTILE_SITE_KEY=r.value.trim();
  if(["store_theme","theme_primary","theme_accent","theme_bg"].includes(r.key))
  themeSettings[r.key]=(r.value||"").trim();
@@ -1216,6 +1294,8 @@ function bindHeroCarousel(){
  window.addEventListener("resize",()=>{if(document.body.contains(carousel))draw(false);},{passive:true});
  draw(false);restart();
 }
+const catIcon=c=>{const v=(STORE_CFG.categoryIcons||{})[c];
+ return v?esc(String(v).slice(0,8))+" ":"";};
 function viewHome(){
  const cats = ["الكل", ...new Set(products.map(p=>p.category||"أخرى"))];
  let list = products.filter(p =>
@@ -1258,7 +1338,7 @@ function viewHome(){
  ${EDITOR.preparationTime?`<span class="badge">⏳ مدة التحضير: ${esc(EDITOR.preparationTime)}</span>`:""}</div>
  </section>`,
  featured:`<section class="homeSection" id="section-featured"><div class="sectionHead"><h2>${esc(editorSection("featured").title)}</h2><p>${list.length} منتج · الأسعار بالدينار والدفع عند الاستلام</p></div>
- <div class="categoryChips" aria-label="تصنيفات المنتجات">${cats.map(c=>`<button type="button" class="catChip ${shopState.cat===c?"on":""}" data-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+ <div class="categoryChips" aria-label="تصنيفات المنتجات">${cats.map(c=>`<button type="button" class="catChip ${shopState.cat===c?"on":""}" data-cat="${esc(c)}">${catIcon(c)}${esc(c)}</button>`).join("")}</div>
  <div class="toolbar shopToolbar">
  <input id="q" type="search" list="searchSuggest" placeholder="ابحث عن منتج…" value="${esc(shopState.q)}"><datalist id="searchSuggest">${products.map(prod=>`<option value="${esc(prod.name)}">`).join("")}${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
  <select id="sort"><option value="new">الأحدث</option>
@@ -1268,6 +1348,23 @@ function viewHome(){
  </div>
  ${list.length?`<div class="grid">${list.map(productCard).join("")}</div>`
  :`<p>لم نجد أي منتج مطابق لبحثك.</p>`}</section>`,
+ categories:`<section class="homeSection" id="section-categories"><div class="sectionHead">
+ <h2>${esc(editorSection("categories").title)}</h2><p>اختر تصنيفاً لعرض منتجاته</p></div>
+ <div class="categoryChips">${cats.filter(c=>c!=="الكل").map(c=>`<button type="button" class="catChip ${shopState.cat===c?"on":""}" data-cat="${esc(c)}">${catIcon(c)}${esc(c)}</button>`).join("")}</div></section>`,
+ bestsellers:(()=>{const l=products.filter(inStock).slice(0,8);return l.length?
+ `<section class="homeSection" id="section-bestsellers"><div class="sectionHead"><h2>${esc(editorSection("bestsellers").title)}</h2><p>الدفع عند الاستلام</p></div><div class="grid">${l.map(productCard).join("")}</div></section>`:"";})(),
+ newarrivals:(()=>{const l=[...products].reverse().slice(0,8);return l.length?
+ `<section class="homeSection" id="section-newarrivals"><div class="sectionHead"><h2>${esc(editorSection("newarrivals").title)}</h2><p>أحدث المنتجات في المتجر</p></div><div class="grid">${l.map(productCard).join("")}</div></section>`:"";})(),
+ flash:discounted.length?`<section class="homeSection flashSection" id="section-flash"><div class="sectionHead"><h2>${esc(editorSection("flash").title)}</h2><p>تخفيضات حقيقية بسعر قديم موثق</p></div><div class="grid">${discounted.map(productCard).join("")}</div></section>`:"",
+ trustbar:`<section class="homeSection" id="section-trustbar"><div class="sectionHead"><h2>${esc(editorSection("trustbar").title)}</h2></div>
+ <div class="trustGrid">${EDITOR.trust.map(t=>`<div class="trustItem"><span aria-hidden="true">${esc(t.icon)}</span><b>${esc(t.title)}</b><small>${esc(t.subtitle)}</small></div>`).join("")}</div></section>`,
+ textbanner:(EDITOR.extra.textTitle||EDITOR.extra.textBody)?
+ `<section class="homeSection infoBox" id="section-textbanner"><h2>${esc(EDITOR.extra.textTitle||editorSection("textbanner").title)}</h2><p>${esc(EDITOR.extra.textBody)}</p></section>`:"",
+ video:EDITOR.extra.videoUrl?`<section class="homeSection" id="section-video"><div class="sectionHead"><h2>${esc(editorSection("video").title)}</h2></div>${videoEmbed(EDITOR.extra.videoUrl)}</section>`:"",
+ social:EDITOR.footer.social.length?`<section class="homeSection infoBox" id="section-social"><h2>${esc(editorSection("social").title)}</h2>
+ <p>${EDITOR.footer.social.map(x=>`<a class="socialLink" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}</a>`).join(" ")}</p></section>`:"",
+ deliveryinfo:`<section class="homeSection infoBox" id="section-deliveryinfo"><h2>${esc(editorSection("deliveryinfo").title)}</h2>
+ <p>${esc(EDITOR.extra.deliveryText||EDITOR.policies.delivery)}</p></section>`,
  collections:collectionsSectionHTML(),
  bundles:bundlesSectionHTML(),
  leadform:leadFormSectionHTML(),
@@ -2803,24 +2900,18 @@ const navIcon = k => `<svg class="navIco" viewBox="0 0 24 24" fill="none" stroke
 /* شجرة الشريط الجانبي: أقسام رئيسية + قوائم فرعية قابلة للطي (تصميم أصلي) */
 const NAV_TREE = [
  {key:"", label:"الرئيسية"},
- {key:"orders", label:"الطلبات", children:[["drafts","مسودات الطلبات"],["abandoned","طلبات غير مكتملة"],["customers","العملاء"],["segments","شرائح العملاء"],["spam","سبام"]]},
- {key:"tracking", label:"التتبع"},
- {key:"products", label:"المنتجات", children:[["collections","المجموعات"],["categories","التصنيفات"],["bulk-editor","محرر جماعي"],["bundles","الحزم المجمعة"],["offers","العروض"],["inventory","المخزون"],["reviews","آراء العملاء"],["transfers","تحويلات المخزون"],["gift-cards","بطاقات الهدايا"]]},
- {key:"landings", label:"صفحات الهبوط"},
- {key:"content", label:"المحتوى", children:[["pages","المدونة والصفحات"],["menus","القوائم"]]},
- {key:"appearance", label:"السمات", children:[["store-editor","محرر المتجر"],["abtest","اختيار A/B"]]},
- {key:"stats", label:"التحليلات", children:[["reports","التقارير"],["analytics-plus","التوصيل والمنتجات والمصادر"],["team-performance","أداء الفريق"],["marketing","التسويق"]]},
- {key:"marketing-hub", label:"التسويق والحملات", children:[["campaigns","روابط الحملات UTM"],["leads","استمارات الاهتمام"],["automations","الأتمتة والتنبيهات"]]},
- {key:"discounts", label:"التخفيضات"},
- {key:"pos", label:"نقطة البيع POS"},
- {key:"finance", label:"المالية"},
+ {key:"orders", label:"الطلبات", children:[["tracking","تتبع الطرود"],["drafts","مسودات الطلبات"],["abandoned","طلبات غير مكتملة"],["spam","سبام"]]},
+ {key:"products", label:"المنتجات", children:[["categories","التصنيفات والأيقونات"],["collections","المجموعات"],["bulk-editor","محرر جماعي"],["bundles","الحزم المجمعة"],["offers","العروض"],["inventory","المخزون"],["transfers","تحويلات المخزون"],["reviews","آراء العملاء"]]},
+ {key:"customers", label:"العملاء", children:[["segments","شرائح العملاء"],["leads","استمارات الاهتمام"]]},
+ {key:"landings", label:"صفحات الهبوط", children:[["landing-stats","إحصائيات صفحات الهبوط"]]},
+ {key:"appearance", label:"تخصيص المتجر", children:[["store-editor","محرر المتجر"],["content","المحتوى"],["pages","المدونة والصفحات"],["menus","القوائم"],["abtest","اختيار A/B"]]},
+ {key:"marketing-hub", label:"التسويق", children:[["discounts","التخفيضات"],["gift-cards","بطاقات الهدايا"],["campaigns","روابط الحملات UTM"],["referral","الإحالة"],["automations","الأتمتة والتنبيهات"],["pixels","البكسلات والتتبع"]]},
+ {key:"stats", label:"التحليلات", children:[["reports","التقارير"],["analytics-plus","التوصيل والمنتجات والمصادر"],["marketing","قمع التحويل"],["team-performance","أداء الفريق"]]},
+ {key:"shipping", label:"التوصيل", children:[["delivery-companies","شركات التوصيل"],["shipping-zones","مناطق وأسعار الشحن"]]},
+ {key:"finance", label:"المالية", children:[["pos","نقطة البيع POS"]]},
+ {key:"addons", label:"الإضافات والتكاملات", children:[["apps","التكاملات"],["import","الاستيراد والتصدير"]]},
  {key:"team", label:"الفريق والصلاحيات"},
- {key:"shipping", label:"التوصيل والشحن"},
- {key:"apps", label:"التكاملات والتطبيقات"},
- {key:"import", label:"الاستيراد"},
- {key:"settings", label:"الإعدادات", children:[["store-details","تفاصيل المتجر"],["locations","المواقع"],["shipping-zones","مناطق وأسعار الشحن"],["taxes","الضرائب"],["checkout-settings","إعدادات الطلب"],["notifications","الإشعارات"],["account","حسابي"],["users","المستعملون والصلاحيات"],["general","الإعدادات العامة"],["policies","السياسات"],["pixels","البكسلات والتتبع"],["domains","رابط المتجر والنطاق"],
- ["plan","الاشتراك والخطة"],["payment-methods","طرق الدفع"],["delivery-companies","شركات التوصيل"],["redirects","إعادة التوجيه SEO"],["statuses","تخصيص الحالات"],["settings-inventory","المخزون"],
- ["spam-protection","الحماية من السبام"],["security","الأمان والتحقق"],["seo","SEO وخريطة الموقع"],["activity","سجل النشاط"]]}];
+ {key:"settings", label:"الإعدادات", children:[["store-details","تفاصيل المتجر"],["payment-methods","طرق الدفع"],["account","حسابي"],["notifications","الإشعارات"],["domains","رابط المتجر والنطاق"],["referral","الإحالة"],["developers","المطورون وAPI"],["users","المستعملون والصلاحيات"],["locations","المواقع"],["taxes","الضرائب"],["checkout-settings","إعدادات الطلب"],["general","الإعدادات العامة"],["policies","السياسات"],["plan","الاشتراك والخطة"],["redirects","إعادة التوجيه SEO"],["statuses","تخصيص الحالات"],["settings-inventory","المخزون"],["spam-protection","الحماية من السبام"],["security","الأمان والتحقق"],["seo","SEO وخريطة الموقع"],["activity","سجل النشاط"]]}];
 const navHref = k => "#/admin" + (k ? "/"+k : "");
 let navOpen = null; // مجموعات مفتوحة في الشريط (null = الكل مفتوح افتراضياً)
 let A = null; // بيانات اللوحة المحملة
@@ -3370,19 +3461,29 @@ function adminShell(tab, body){
  b.setAttribute("aria-expanded", open); });
 }
 
-let dashPeriod="30"; // "today" | "30"
+let dashPeriod="30"; // today|7|30|90|all
+let dashFilter={status:"",wilaya:"",source:""};
+try{const _df=JSON.parse(localStorage.getItem("lil_dash_filter")||"{}");
+ dashPeriod=_df.period||dashPeriod;dashFilter={...dashFilter,...(_df.filter||{})};}catch(e){}
+const saveDashFilter=()=>{try{localStorage.setItem("lil_dash_filter",
+ JSON.stringify({period:dashPeriod,filter:dashFilter}));}catch(e){}};
 function tabToday(){
  const today = new Date().toDateString();
- const periodStart = dashPeriod==="today"
- ? new Date(new Date().setHours(0,0,0,0))
- : new Date(Date.now()-29*864e5);
+ const periodStart = dashPeriod==="today" ? new Date(new Date().setHours(0,0,0,0))
+ : dashPeriod==="all" ? new Date(0)
+ : new Date(Date.now()-(Number(dashPeriod)-1)*864e5);
  const inPeriod = x => new Date(x.created_at) >= periodStart;
- const pOrders=A.orders.filter(inPeriod);
- const pVisits=A.events.filter(x=>x.type==="visit"&&inPeriod(x)).length;
+ const srcOf=x=>String((x.utm&&(x.utm.utm_source||x.utm.source))||"مباشر");
+ const matchDash=x=>(!dashFilter.status||x.status===dashFilter.status)&&
+ (!dashFilter.wilaya||String(x.wilaya_id)===dashFilter.wilaya)&&
+ (!dashFilter.source||srcOf(x)===dashFilter.source);
+ const pOrders=A.orders.filter(x=>inPeriod(x)&&matchDash(x));
+ const pVisits=A.events.filter(x=>x.type==="visit"&&inPeriod(x)&&
+ (!dashFilter.source||srcOf(x)===dashFilter.source)).length;
  const pRevenue=pOrders.filter(x=>x.status==="delivered")
  .reduce((a,x)=>a+(Number(x.total)||0),0);
  const pConversion=pVisits?Math.round(pOrders.length/pVisits*100):0;
- const latestOrders=[...A.orders].sort((a,b)=>
+ const latestOrders=[...pOrders].sort((a,b)=>
  new Date(b.created_at)-new Date(a.created_at)).slice(0,5);
  const viewCounts={};
  A.events.filter(x=>x.type==="product_view"&&x.product_id)
@@ -3409,14 +3510,14 @@ function tabToday(){
  [confirmedAny,"أكّد طلبك التجريبي","orders","اذهب إلى الطلبات",
  confirmedAny?"تأكدت طلب على الأقل ✓":"اتصل بالعميل وأكّد، وبعد ذلك أرسله لـDHD"],
  [pixelsOnCount(A)>0,"اربط بكسل إعلانات","pixels","البكسلات",
- pixelsOnCount(A)>0?pixelsOnCount(A)+" من 4 بكسلات موضوعة ✓":"فيسبوك/تيك توك/قوقل/سناب لقياس الإعلانات"],
+ pixelsOnCount(A)>0?pixelsOnCount(A)+" من "+PIXEL_PLATFORMS.length+" بكسلات موضوعة ✓":"فيسبوك/تيك توك/قوقل/سناب لقياس الإعلانات"],
  ["Notification" in window&&Notification.permission==="granted",
  "فعّل تنبيهات الطلبات","notifications","إعدادات الإشعارات",
  "Notification" in window&&Notification.permission==="granted"
  ?"التنبيهات مفعلة في هذا الجهاز ✓":"صوت وإشعار عند كل طلب جديد"]];
  const doneCount=checks.filter(c=>c[0]).length;
  const days=[]; for(let i=29;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i);
- const list=o.filter(x=>new Date(x.created_at).toDateString()===d.toDateString());
+ const list=pOrders.filter(x=>new Date(x.created_at).toDateString()===d.toDateString());
  days.push({label:d.toLocaleDateString("fr-DZ",{day:"2-digit",month:"2-digit"}),
  orders:list.length, revenue:list.filter(x=>x.status==="delivered").reduce((a,x)=>a+x.total,0)}); }
  const maxO=Math.max(1,...days.map(d=>d.orders));
@@ -3438,8 +3539,16 @@ function tabToday(){
  adminShell("", `
  <h1 class="adminH">الرئيسية</h1>
  <div class="toolbar" role="group" aria-label="فترة المؤشرات">
- <button class="chip ${dashPeriod==="today"?"on":""}" data-dashperiod="today">اليوم</button>
- <button class="chip ${dashPeriod==="30"?"on":""}" data-dashperiod="30">آخر 30 يوم</button>
+ ${[["today","اليوم"],["7","7 أيام"],["30","30 يوم"],["90","90 يوم"],["all","الكل"]]
+ .map(([k,l])=>`<button class="chip ${dashPeriod===k?"on":""}" data-dashperiod="${k}">${l}</button>`).join("")}
+ <select id="dashStatus" aria-label="فلتر حالة الطلب"><option value="">كل الحالات</option>
+ ${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${dashFilter.status===k?"selected":""}>${v}</option>`).join("")}</select>
+ <select id="dashWilaya" aria-label="فلتر الولاية"><option value="">كل الولايات</option>
+ ${[...new Set(A.orders.map(x=>x.wilaya_id).filter(Boolean))].sort((a,b)=>a-b)
+ .map(id=>`<option value="${id}" ${String(dashFilter.wilaya)===String(id)?"selected":""}>${id} ${esc(WILAYAS[id-1]||"")}</option>`).join("")}</select>
+ <select id="dashSource" aria-label="فلتر المصدر"><option value="">كل المصادر</option>
+ ${[...new Set(A.orders.map(srcOf))].map(v=>`<option value="${esc(v)}" ${dashFilter.source===v?"selected":""}>${esc(v)}</option>`).join("")}</select>
+ ${(dashFilter.status||dashFilter.wilaya||dashFilter.source)?`<button class="btn small ghost" id="dashClear">مسح الفلاتر</button>`:""}
  <span class="dashQuick">
  <a class="btn small" href="#/admin/products">+ منتج</a>
  <a class="btn small ghost" href="#/admin/drafts">طلب يدوي</a>
@@ -3450,7 +3559,7 @@ function tabToday(){
  </span>
  </div>
  <div class="stats">
- <div class="stat"><b>${pOrders.length}</b>طلب (${dashPeriod==="today"?"اليوم":"آخر 30 يوم"})</div>
+ <div class="stat"><b>${pOrders.length}</b>طلب في الفترة المفلترة</div>
  <div class="stat"><b>${fmt(pRevenue)}</b>مداخيل مسلّمة في الفترة</div>
  <div class="stat"><b>${pVisits}</b>زائر في الفترة</div>
  <div class="stat"><b>${pConversion}%</b>نسبة التحويل (طلبات/زوار)</div>
@@ -3466,7 +3575,7 @@ function tabToday(){
  <span class="checkMark">${ok?"✓":"○"}</span>
  <span class="checkText"><b>${label}</b><small>${note}</small></span>
  <a class="btn small ${ok?"ghost":""}" href="${tab?"#/admin/"+tab:"#/"}">${btn}</a></div>`).join("")}
- <p><a href="#/admin/pixels">بكسلات التتبع (فيسبوك، تيك توك، قوقل، سناب): ${pixelsOnCount(A)} من 4 موضوعة — عدّلها ›</a></p>
+ <p><a href="#/admin/pixels">بكسلات التتبع: ${pixelsOnCount(A)} من ${PIXEL_PLATFORMS.length} موضوعة — عدّلها ›</a></p>
  </div>
  <div class="opCard"><h2>ينتظرك الآن</h2>
  ${queue.every(q=>!q[0])?`<p class="ok">كل شيء مكتمل، لا توجد حاجة تنتظر ✓</p>`:
@@ -3505,7 +3614,11 @@ function tabToday(){
  bindWaConfirm(tabToday);
  bindNotifCard(tabToday);
  app.querySelectorAll("[data-dashperiod]").forEach(b=>b.onclick=()=>{
- dashPeriod=b.dataset.dashperiod; tabToday(); });
+ dashPeriod=b.dataset.dashperiod; saveDashFilter(); tabToday(); });
+ [["dashStatus","status"],["dashWilaya","wilaya"],["dashSource","source"]].forEach(([id,k])=>{
+ const el=document.getElementById(id); if(el)el.onchange=()=>{dashFilter[k]=el.value;saveDashFilter();tabToday();};});
+ const dc=document.getElementById("dashClear");
+ if(dc)dc.onclick=()=>{dashFilter={status:"",wilaya:"",source:""};saveDashFilter();tabToday();};
 }
 
 function orderRow(x){
@@ -4848,8 +4961,16 @@ function tabStoreEditor(draftIn){
  <button type="button" class="btn small ghost" data-se-move="-1" ${i===0?"disabled":""}>↑</button>
  <button type="button" class="btn small ghost" data-se-move="1"
  ${i===cfg.sections.length-1?"disabled":""}>↓</button></div>`).join("")}
- <small>قسم العروض يعرض المنتجات المخفضة بسعر قديم حقيقي إن وُجدت، وإلا المتوفرة.</small>
+ <small>قسم العروض يعرض المنتجات المخفضة بسعر قديم حقيقي إن وُجدت، وإلا المتوفرة.
+ الأقسام الجديدة (${EDITOR_SECTION_DEFS.length} قسماً) مخفية افتراضياً حتى تفعّلها، فلا يتغير شكل متجرك الحالي.</small>
  </div>
+ <div class="opCard"><h2>محتوى الأقسام الجديدة</h2>
+ ${seField("عنوان النص التعريفي","extra.textTitle",cfg.extra.textTitle)}
+ ${seField("النص التعريفي","extra.textBody",cfg.extra.textBody,{textarea:true,rows:3})}
+ ${seField("رابط الفيديو التعريفي (MP4 أو YouTube)","extra.videoUrl",cfg.extra.videoUrl,{dir:"ltr"})}
+ ${seField("نص معلومات التوصيل والدفع (فارغ = سياسة التوصيل)","extra.deliveryText",cfg.extra.deliveryText,{textarea:true,rows:3})}
+ <p><small>أيقونات التصنيفات تُعدّل من <a href="#/admin/categories">التصنيفات</a>،
+ وروابط التواصل من بطاقة التواصل والتذييل في الأسفل.</small></p></div>
  <div class="opCard"><h2>المظهر: قالب وألوان وخطوط</h2>
  <div class="row"><label>قالب المتجر</label><select data-se="appearance.theme">
  ${THEMES.map(t=>`<option value="${t.id}" ${t.id===themeId?"selected":""}>${esc(t.name)}</option>`).join("")}
@@ -5273,6 +5394,10 @@ function tabApps(){
  ${row(px("tiktok_pixel_id"),"TikTok Pixel","قياس تحويل إعلانات تيك توك","#/admin/pixels","البكسلات")}
  ${row(px("google_measurement_id"),"Google (GA4 / Ads)","قياس الزيارات والتحويل من قوقل","#/admin/pixels","البكسلات")}
  ${row(px("snapchat_pixel_id"),"Snapchat Pixel","قياس تحويل إعلانات سناب","#/admin/pixels","البكسلات")}
+ ${row(px("pinterest_pixel_id"),"Pinterest Tag","قياس تحويل إعلانات Pinterest","#/admin/pixels","البكسلات")}
+ ${row(px("x_pixel_id"),"X Pixel","قياس تحويل إعلانات X","#/admin/pixels","البكسلات")}
+ ${row(px("linkedin_partner_id"),"LinkedIn Insight Tag","قياس تحويل إعلانات LinkedIn","#/admin/pixels","البكسلات")}
+ ${row(px("gtm_id"),"Google Tag Manager","حاوية وسوم GTM لأحداث المتجر","#/admin/pixels","البكسلات")}
  ${row(px("turnstile_site_key"),"Cloudflare Turnstile","تحقق أقوى ضد الروبوتات (اختياري، فوق السؤال الحسابي)","#/admin/spam-protection","الحماية")}
  </div>
  <div class="opCard"><h2>المنصة والبيانات</h2>
@@ -5899,7 +6024,11 @@ function tabCategories(){
  <p>${c.prods.length} منتج · ${c.prods.filter(p=>p.active).length} يظهر في المتجر · المخزون الكلي ${c.stock}</p>
  <p>${c.prods.map(p=>esc(p.name)+" ("+fmt(p.price)+")").join("، ")}</p>
  <div class="toolbar"><input data-catrename="${esc(c.name)}" value="${esc(c.name)}" style="max-width:220px">
- <button class="btn small" data-savecat="${esc(c.name)}">بدّل اسم التصنيف</button></div>
+ <button class="btn small" data-savecat="${esc(c.name)}">بدّل اسم التصنيف</button>
+ <input data-caticon="${esc(c.name)}" value="${esc((STORE_CFG.categoryIcons||{})[c.name]||"")}"
+ placeholder="أيقونة: 👗 👜 👠" style="max-width:150px" aria-label="أيقونة التصنيف">
+ <button class="btn small ghost" data-savecaticon="${esc(c.name)}">حفظ الأيقونة</button></div>
+ <p><small>الأيقونة تظهر بجانب اسم التصنيف في فلاتر المتجر وقسم التصنيفات (إن فعّلته في محرر المتجر).</small></p>
  </div>`).join("")
  :`<div class="opCard"><p class="emptyState">لا توجد منتجات بعد — أضف منتج أولاً.</p></div>`}
  <div class="opCard"><h2>تصنيف جديد</h2>
@@ -5915,6 +6044,14 @@ function tabCategories(){
  if(error){alert("لم يتغير — شغّل schema v2 أولاً");return;}
  p.category=name; }
  alert("تغيّر اسم التصنيف ✓"); await loadData(); tabCategories(); });
+ app.querySelectorAll("[data-savecaticon]").forEach(b=>b.onclick=async()=>{
+ const name=b.dataset.savecaticon;
+ const icon=app.querySelector(`[data-caticon="${CSS.escape(name)}"]`).value.trim().slice(0,8);
+ const icons={...(STORE_CFG.categoryIcons||{})};
+ if(icon)icons[name]=icon; else delete icons[name];
+ try{await saveSetting("category_icons_v34",icons);STORE_CFG.categoryIcons=icons;
+ alert("حُفظت أيقونة التصنيف ✓ تظهر في المتجر من الزيارة القادمة");tabCategories();}
+ catch(e){alert("لم تُحفظ — شغّل supabase-schema-v34.sql أولاً");} });
 }
 
 function tabOffers(){
@@ -5990,7 +6127,7 @@ function tabMarketing(){
  <div class="opCard"><h2>قمع التحويل</h2>
  ${A.events.length?barRows(funnel)
  :`<p class="emptyState">لا توجد أحداث بعد — تبدأ التسجيل عندما يزور العملاء المتجر.</p>`}
- <p>بكسلات التتبع: ${pixelOn?'<span class="ok">'+pixelsOnCount(A)+' من 4 موضوعة ✓</span>':'<span class="err">لا توجد أي واحدة موضوعة</span> — <a href="#/admin/pixels">ضعها من البكسلات والتتبع</a>'}</p></div>
+ <p>بكسلات التتبع: ${pixelOn?'<span class="ok">'+pixelsOnCount(A)+' من "+PIXEL_PLATFORMS.length+" موضوعة ✓</span>':'<span class="err">لا توجد أي واحدة موضوعة</span> — <a href="#/admin/pixels">ضعها من البكسلات والتتبع</a>'}</p></div>
  <div class="opCard"><h2>الطلبات حسب مصدر الإعلان (UTM)</h2>
  ${rows.length?`<div style="overflow-x:auto"><table><tr><th>المصدر</th><th>طلبات</th><th>مسلّمة</th></tr>
  ${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.orders}</td><td>${v.delivered}</td></tr>`).join("")}</table></div>`
@@ -6007,7 +6144,15 @@ const PIXEL_PLATFORMS=[
  {key:"google_measurement_id", field:"setPixelGoogle", label:"Google Measurement ID (GA4 / Google Ads)",
  hint:"GA4: Admin ← Data Streams ← Measurement ID يبدأ بـG-. Google Ads: يبدأ بـAW-. يمكنك وضع الزوج مفصولين بفاصلة."},
  {key:"snapchat_pixel_id", field:"setPixelSnap", label:"Snapchat Pixel ID",
- hint:"من Snap Ads Manager ← Events Manager ← Create Pixel، انسخ الـPixel ID."}];
+ hint:"من Snap Ads Manager ← Events Manager ← Create Pixel، انسخ الـPixel ID."},
+ {key:"pinterest_pixel_id", field:"setPixelPinterest", label:"Pinterest Tag ID",
+ hint:"من Pinterest Ads ← Conversions ← Tag، انسخ الـTag ID (أرقام)."},
+ {key:"x_pixel_id", field:"setPixelX", label:"X (Twitter) Pixel ID",
+ hint:"من X Ads ← Tools ← Conversion Tracking، انسخ الـPixel ID."},
+ {key:"linkedin_partner_id", field:"setPixelLinkedIn", label:"LinkedIn Partner ID",
+ hint:"من LinkedIn Campaign Manager ← Analyze ← Insight Tag، انسخ Partner ID."},
+ {key:"gtm_id", field:"setPixelGtm", label:"Google Tag Manager (GTM-…)",
+ hint:"من tagmanager.google.com انسخ معرّف الحاوية الذي يبدأ بـGTM-."}];
 const pixelValue=(A,key)=> (A.settings[key]||(key==="meta_pixel_id"?PIXEL_ID:"")||"").trim();
 const pixelsOnCount=A=>PIXEL_PLATFORMS.filter(p=>pixelValue(A,p.key)).length;
 
@@ -6021,9 +6166,11 @@ function tabPixels(){
  (Purchase / CompletePayment) بالقيمة بالدينار.</p>
  ${PIXEL_PLATFORMS.map(p=>`<div class="row">
  <label>${p.label} ${pixelValue(A,p.key)?'<span class="ok">— موضوع ✓</span>':"— غير موضوع"}</label>
- <input id="${p.field}" value="${esc(pixelValue(A,p.key))}" autocomplete="off"
+ <input id="${p.field}" value="${esc(pixelValue(A,p.key))}" autocomplete="off" dir="ltr"
  placeholder="اتركه فارغًا إذا لم يكن لديك">
- <small>${p.hint}</small></div>`).join("")}
+ <small>${p.hint}</small>
+ <button type="button" class="btn small ghost" data-pixel-test="${p.key}">اختبار الإرسال</button>
+ <span data-pixel-test-msg="${p.key}" role="status"></span></div>`).join("")}
  <button class="btn" id="savePixels">حفظ البكسلات</button>
  <p>تبدأ العمل من الزيارة القادمة للمتجر بعد الحفظ. الـIDs عامة بطبيعتها
  (تظهر في صفحة المتجر مثل أي بكسل)، لكن مفاتيح DHD وAI تبقى خاصة بك ولا تظهر للعملاء.</p></div>
@@ -6031,9 +6178,20 @@ function tabPixels(){
  ${barRows([["زيارات",ev("visit")],["مشاهدة منتج",ev("product_view")],
  ["بدء الطلب",ev("checkout_start")],["طلبات مكتملة",ev("order")],["ضغط واتساب",ev("whatsapp_click")]])}
  <p><a href="#/admin/marketing">عرض التسويق وقمع التحويل ›</a></p></div>`);
+ app.querySelectorAll("[data-pixel-test]").forEach(b=>b.onclick=()=>{
+ const msg=app.querySelector(`[data-pixel-test-msg="${b.dataset.pixelTest}"]`);
+ const plat=PIXEL_PLATFORMS.find(x=>x.key===b.dataset.pixelTest);
+ const val=document.getElementById(plat.field).value.trim();
+ if(!val){msg.textContent="ضع الـID واحفظه أولاً، ثم اختبر.";msg.className="err";return;}
+ if(pixelValue(A,plat.key)!==val){msg.textContent="احفظ البكسلات أولاً لكي يعمل الاختبار بالـID الجديد.";msg.className="err";return;}
+ pixel("PageView",{content_name:"pixel_test"});
+ msg.textContent="أُرسل حدث اختبار PageView ✓ تحقق منه في أداة اختبار أحداث المنصة (قد يستغرق دقائق).";
+ msg.className="ok"; });
  document.getElementById("savePixels").onclick=async()=>{
  const rows=PIXEL_PLATFORMS.map(p=>({key:p.key,
  value:document.getElementById(p.field).value.trim()}));
+ const gtm=rows.find(r=>r.key==="gtm_id").value;
+ if(gtm&&!/^GTM-[A-Z0-9]+$/i.test(gtm)){alert("معرّف GTM يجب أن يبدأ بـGTM-");return;}
  const google=rows.find(r=>r.key==="google_measurement_id").value;
  if(google && google.split(/[\s,;]+/).filter(Boolean)
  .some(id=>!/^(G|AW)-[A-Za-z0-9-]+$/.test(id))){
@@ -6045,7 +6203,9 @@ function tabPixels(){
  rows.forEach(r=>{ A.settings[r.key]=r.value; });
  PIXEL_ID=rows[0].value; TRACK.meta=PIXEL_ID;
  TRACK.tiktok=rows[1].value; TRACK.google=rows[2].value; TRACK.snap=rows[3].value;
- alert("تم الحفظ البكسلات ✓ ("+pixelsOnCount(A)+" من 4 موضوعة)"); tabPixels(); };
+ TRACK.pinterest=rows[4].value; TRACK.x=rows[5].value;
+ TRACK.linkedin=rows[6].value; TRACK.gtm=rows[7].value;
+ alert("تم الحفظ البكسلات ✓ ("+pixelsOnCount(A)+" من "+PIXEL_PLATFORMS.length+" موضوعة) — تبدأ من الزيارة القادمة"); tabPixels(); };
 }
 
 function tabDomains(){
@@ -6153,9 +6313,16 @@ function tabSecurity(){
  <div class="opCard"><h2>التحقق من العملاء — دون OTP وهمي</h2>
  <p>لا نرسل رمز SMS ولا ندّعي ذلك. التحقق الحقيقي: سؤال ضد الروبوتات +
  حارس خادمي (حد محاأصبحت، قائمة سوداء، منع تكرار) + <b>تأكيد واتساب/هاتف
- قبل الإرسال</b> — لا يُشحن أي طرد قبل أن ترد العميل وتؤكد.</p>
+ قبل الإرسال</b> — لا يُشحن أي طرد قبل أن يرد العميل ويؤكد.</p>
+ <p>بديل صوتي للتحقق: زر «اسمع السؤال» في استمارة الطلب يقرأ السؤال الحسابي بصوت عالٍ لمن يصعب عليه قراءته، مع زر سؤال جديد.</p>
  <p>درجة الخطر ظاهرة على كل طلب في الطلبات وسبام، والأرقام الوهمية
  (مكررة/متسلسلة) تُرفض في الاستمارة.</p></div>
+ <div class="opCard"><h2>الجلسات والأجهزة</h2>
+ <p>جلستك الحالية محمية بخروج تلقائي بعد 30 دقيقة دون نشاط. إذا دخلت من جهاز آخر أو شككت في دخول غريب:
+ من <a href="#/admin/account">حسابي</a> يمكنك تسجيل خروج كل الجلسات الأخرى دفعة واحدة، ثم غيّر كلمة السر وفعّل 2FA.</p>
+ <ol class="lpBenefits"><li>Supabase ← Authentication ← MFA: أضف عامل TOTP بتطبيق مصادقة.</li>
+ <li>احفظ رموز الاسترجاع في مكان آمن بعيد عن الهاتف.</li>
+ <li>لا تشارك كلمة السر ولا رموز التحقق مع أي شخص، ولا في المحادثة.</li></ol></div>
  <div class="opCard"><h2>الأسرار</h2>
  <p>مفتاح DHD: ${A.dhdTokenSaved?"محفوظ ✓ (لا يظهر)":"فقط محفوظ"} ·
  مفتاح AI: ${A.aiKeySaved?"محفوظ ✓":"فقط محفوظ"} ·
@@ -7417,6 +7584,109 @@ function tabRedirects(){const list=parseJsonSetting("seo_redirects",[]);
  STORE_CFG.seoRedirects=collect();document.getElementById("redMsg").textContent="تم الحفظ ✓";}
  catch(e){document.getElementById("redMsg").textContent="لم يُحفظ — شغّل supabase-schema-v20.sql أولاً";}};}
 
+
+/* ===== v34: إضافات/إحالة/مطورون/إحصائيات هبوط (تنظيم DzBuild، إضافة فقط) ===== */
+const ADDONS_CATALOG=[
+ ["التوصيل DHD","إرسال للموافقة، مزامنة مراحل، تتبع عميل بالكود","#/admin/shipping",()=>A.dhdTokenSaved],
+ ["واتساب التأكيد والوصول","رسائل جاهزة يدوية، أو API بقالب معتمد","#/admin/shipping",()=>true],
+ ["البكسلات والتتبع","Meta، TikTok، Google، Snapchat، Pinterest، X، LinkedIn، GTM","#/admin/pixels",()=>pixelsOnCount(A)>0],
+ ["صفحات الهبوط","بناء يدوي/ذكي وإحصائيات لكل صفحة","#/admin/landings",()=>A.landings.length>0],
+ ["التخفيضات وبطاقات الهدايا","أكواد، BOGO، توصيل مجاني، بطاقات","#/admin/discounts",()=>A.discounts.length>0],
+ ["الحزم والمجموعات","حزم بسعر واحد ومجموعات بصور","#/admin/bundles",()=>true],
+ ["استمارة الاهتمام","جمع أرقام المهتمين ومتابعتهم بواتساب","#/admin/leads",()=>true],
+ ["الإحالة","رابط إحالة وكود مكافأة حقيقي تختاره","#/admin/referral",()=>!!parseJsonSetting("referral_v34",null)],
+ ["نقطة البيع POS","بيع نقدي مباشر مع إنقاص المخزون","#/admin/pos",()=>true],
+ ["الحماية من السبام","سؤال حسابي + صوت + حارس خادمي + Turnstile اختياري","#/admin/spam-protection",()=>true],
+ ["الأتمتة والتنبيهات","تنبيهات مخزون/طلبات ووسوم تلقائية","#/admin/automations",()=>true],
+ ["النسخ الاحتياطي والتصدير","JSON وCSV وGoogle Sheets","#/admin/import",()=>true]];
+function tabAddons(){
+ adminShell("addons",`<h1 class="adminH">الإضافات</h1>
+ <p>إضافات منصتك مدمجة ومجانية — لا اشتراك شهري ولا دفع لكل إضافة.
+ كل بطاقة تفتح إعدادها الحقيقي في اللوحة.</p>
+ <div class="addonGrid">${ADDONS_CATALOG.map(([t,d,href,on])=>`<div class="opCard addonCard">
+ <h2>${t}</h2><p>${d}</p>
+ <p><span class="badge ${on()?"riskLow":"riskMed"}">${on()?"مفعّلة / مستعملة":"جاهزة للتفعيل"}</span></p>
+ <a class="btn small" href="${href}">افتح الإعداد</a></div>`).join("")}</div>
+ <div class="opCard"><h2>تكاملات خارجية</h2>
+ <p>حالة الربط الحقيقية (DHD، واتساب، البكسلات، Supabase) في
+ <a href="#/admin/apps">التكاملات</a>. لا توجد إضافات مدفوعة مخفية.</p></div>`);
+}
+function referralCfg(){
+ const c=parseJsonSetting("referral_v34",null)||{};
+ return {enabled:!!c.enabled,code:String(c.code||"LILREF").toUpperCase().slice(0,24),
+ reward:String(c.reward||"").slice(0,200),discountCode:String(c.discountCode||"").slice(0,40)};
+}
+function tabReferral(){
+ const c=referralCfg();
+ const link=location.origin+location.pathname+"?refcode="+encodeURIComponent(c.code)+"#/";
+ const refOrders=A.orders.filter(o=>o.utm&&String(o.utm.refcode||"").toUpperCase()===c.code);
+ const delivered=refOrders.filter(o=>o.status==="delivered");
+ adminShell("referral",`<h1 class="adminH">الإحالة</h1>
+ <div class="opCard"><h2>رابط الإحالة</h2>
+ <p>شارك هذا الرابط: كل طلب يأتي منه يُسجَّل برمز الإحالة في الطلب،
+ فتحسب المكافأة بنفسك على الطلبات المسلّمة فقط — دون وعود وهمية.</p>
+ <div class="toolbar"><input id="refLink" dir="ltr" readonly value="${esc(link)}" style="flex:1;min-width:220px">
+ <button class="btn small" id="refCopy">انسخ الرابط</button></div><p id="refMsg" role="status"></p>
+ <div class="stats"><div class="stat"><b>${refOrders.length}</b>طلب بالإحالة</div>
+ <div class="stat"><b>${delivered.length}</b>مُسلّم بالإحالة</div>
+ <div class="stat"><b>${fmt(delivered.reduce((a,o)=>a+(Number(o.total)||0),0))}</b>مداخيل مُسلّمة بالإحالة</div></div></div>
+ <div class="opCard"><h2>إعدادات الإحالة</h2>
+ <label class="checkRow"><input type="checkbox" id="refEnabled" ${c.enabled?"checked":""}> تفعيل الإحالة</label>
+ <div class="row"><label>رمز الإحالة</label><input id="refCode" dir="ltr" value="${esc(c.code)}"></div>
+ <div class="row"><label>المكافأة (نص حقيقي تلتزم به، مثال: تخفيض 200 دج بعد أول طلب مُسلّم)</label>
+ <input id="refReward" value="${esc(c.reward)}" placeholder="اكتب مكافأة حقيقية فقط"></div>
+ <div class="row"><label>كود التخفيض المرتبط (اختياري، من أكواد التخفيض)</label>
+ <input id="refDiscount" dir="ltr" value="${esc(c.discountCode)}"></div>
+ <button class="btn" id="refSave">حفظ الإحالة</button><p id="refSaveMsg"></p>
+ <p><small>أنشئ كود التخفيض أولاً من <a href="#/admin/discounts">التخفيضات</a> إن أردت مكافأة فورية،
+ وادفع مكافأة المُحيل فقط بعد تسليم الطلب.</small></p></div>`);
+ document.getElementById("refCopy").onclick=async()=>{
+  try{await navigator.clipboard.writeText(link);
+  document.getElementById("refMsg").textContent="نُسخ رابط الإحالة ✓";}
+  catch(e){document.getElementById("refLink").select();}};
+ document.getElementById("refSave").onclick=async()=>{
+  const cfg={enabled:document.getElementById("refEnabled").checked,
+  code:document.getElementById("refCode").value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g,"")||"LILREF",
+  reward:document.getElementById("refReward").value.trim(),
+  discountCode:document.getElementById("refDiscount").value.trim()};
+  try{await saveSetting("referral_v34",cfg);STORE_CFG.referral=cfg;
+  document.getElementById("refSaveMsg").textContent="حُفظت الإحالة ✓";tabReferral();}
+  catch(e){document.getElementById("refSaveMsg").textContent="لم تُحفظ — شغّل supabase-schema-v34.sql أولاً";} };
+}
+function tabDevelopers(){
+ adminShell("developers",`<h1 class="adminH">المطورون وAPI</h1>
+ <div class="opCard"><h2>ما يعمل الآن بصراحة</h2>
+ <p>لا توجد مفاتيح API عامة للمنصة ولا Webhooks خارجية مفعّلة بعد —
+ لا نعطيك مفتاحاً وهمياً لا يعمل. ما يعمل فعلاً:</p>
+ <ul class="lpBenefits">
+ <li>تصدير CSV / Google Sheets من <a href="#/admin/import">الاستيراد والتصدير</a>.</li>
+ <li>روابط UTM وروابط إحالة تُسجَّل مع كل طلب.</li>
+ <li>بكسلات وGTM من <a href="#/admin/pixels">البكسلات والتتبع</a> مع زر اختبار.</li>
+ <li>دوال خادم Supabase: DHD إرسال/مزامنة، تتبع عميل، إشعار وصول، حارس طلبات.</li></ul></div>
+ <div class="opCard"><h2>عند الحاجة الحقيقية</h2>
+ <p>إذا احتجت ربط محاسبة أو CRM: تُبنى Webhook موقّعة بمفتاح سري يبقى في
+ Supabase Edge Functions فقط، ولا يوضع أي سر في كود المتجر أو المحادثة.</p></div>`);
+}
+function tabLandingStats(){
+ const rows=(A.landings||[]).map(l=>{
+  const os=A.orders.filter(o=>o.utm&&o.utm.landing===l.slug);
+  const del=os.filter(o=>o.status==="delivered");
+  return {l,orders:os.length,delivered:del.length,
+  revenue:del.reduce((a,o)=>a+(Number(o.total)||0),0),
+  rate:os.length?Math.round(del.length/os.length*100):0};
+ }).sort((a,b)=>b.orders-a.orders);
+ adminShell("landing-stats",`<h1 class="adminH">إحصائيات صفحات الهبوط</h1>
+ <p>الطلبات تُنسب لصفحة الهبوط من رابطها مباشرة. المشاهدات لكل صفحة غير مسجلة منفصلة بعد،
+ فلا نخترع نسبة تحويل مشاهدة.</p>
+ ${rows.length?`<div class="tableWrap"><table><tr><th>الصفحة</th><th>الحالة</th><th>طلبات</th>
+ <th>مُسلّمة</th><th>نسبة التسليم</th><th>مداخيل مُسلّمة</th><th></th></tr>
+ ${rows.map(r=>`<tr><td><b>${esc(r.l.title||r.l.slug)}</b><br><small dir="ltr">#/lp/${esc(r.l.slug)}</small></td>
+ <td>${r.l.published?"منشورة":"غير منشورة"}</td><td>${r.orders}</td><td>${r.delivered}</td>
+ <td>${r.rate}%</td><td>${fmt(r.revenue)}</td>
+ <td><a class="btn small ghost" href="#/admin/landings">عدّل</a></td></tr>`).join("")}
+ </table></div>`:`<div class="opCard"><p class="emptyState">لا توجد صفحات هبوط بعد —
+ أنشئ واحدة من <a href="#/admin/landings">صفحات الهبوط</a>.</p></div>`}`);
+}
 async function viewAdmin(tab){
  if (!sb){ app.innerHTML = `<h1>لوحة التحكم</h1><p class="err">Supabase ليس مرتبط بعد: عمّر SUPABASE_URL و SUPABASE_ANON_KEY في config.js (راجع README).</p>`; return; }
  const {data:{session}} = await sb.auth.getSession();
@@ -7464,7 +7734,8 @@ async function viewAdmin(tab){
  segments:tabSegments, collections:tabCollections, transfers:tabTransfers,
  "gift-cards":tabGiftCards, content:tabContent, pages:tabPages, menus:tabMenus,
  reports:tabReports, "analytics-plus":tabAnalyticsPlus, "bulk-editor":tabBulkEditor, bundles:tabBundles, leads:tabLeads, "marketing-hub":tabMarketingHub, campaigns:tabCampaigns,
- automations:tabAutomations, discounts:tabDiscounts, "store-details":tabStoreDetails,
+ automations:tabAutomations, discounts:tabDiscounts, addons:tabAddons, referral:tabReferral,
+ developers:tabDevelopers, "landing-stats":tabLandingStats, "store-details":tabStoreDetails,
  locations:tabLocations, "shipping-zones":tabShippingZones, taxes:tabTaxes,
  "checkout-settings":tabCheckoutSettings, notifications:tabNotifications,
  users:tabUsers, account:tabAccount, "payment-methods":tabPaymentMethods, "delivery-companies":tabDeliveryCompanies, redirects:tabRedirects, policies:tabPolicies, general:tabGeneral, pos:tabPos, activity:tabActivity, seo:tabSeo, reviews:tabReviews}[tab] || tabToday)();
