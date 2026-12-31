@@ -9146,3 +9146,31 @@ loadData().catch(e=>{ console.error(e); }).then(()=>{ try{ saveCart(); initI18n(
  const a=document.getElementById("app");
  if(a&&!a.innerHTML.trim())a.innerHTML="<h1>Lil Shopping</h1><p>حدث خطأ أثناء تحميل المتجر. حدّث الصفحة وحاول مجدداً.</p><p><button class=\"btn\" onclick=\"location.reload()\">تحديث الصفحة</button></p>"; }
  if(!sessionStorage.getItem("lil_visited")){ sessionStorage.setItem("lil_visited","1"); trackEvent("visit"); } });
+
+/* v61 liquid nav bubble */
+(function(){
+ function moveBubble(link){
+  const nav=document.querySelector(".mobileBottomNav");
+  if(!nav||!link)return;
+  const bubble=nav.querySelector(".navBubble");
+  nav.querySelectorAll("a").forEach(x=>x.classList.toggle("navActive",x===link));
+  if(!bubble)return;
+  const nr=nav.getBoundingClientRect(),lr=link.getBoundingClientRect();
+  const x=lr.left-nr.left+lr.width/2-28;
+  bubble.style.transform="translateX("+x+"px)";
+ }
+ function syncNav(){
+  const h=location.hash||"#/";
+  const links=[...document.querySelectorAll(".mobileBottomNav a")];
+  const cur=links.find(l=>l.getAttribute("href")===h)||links[2];
+  requestAnimationFrame(()=>moveBubble(cur));
+ }
+ document.addEventListener("click",e=>{
+  const l=e.target.closest(".mobileBottomNav a");
+  if(l)moveBubble(l);
+ });
+ window.addEventListener("hashchange",syncNav);
+ window.addEventListener("resize",syncNav);
+ document.addEventListener("DOMContentLoaded",syncNav);
+ setTimeout(syncNav,300);
+})();

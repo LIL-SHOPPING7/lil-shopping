@@ -1240,3 +1240,26 @@ main>*{animation:lilFadeUp .5s ease both}
  animation:lilTouchFloat .55s ease}
 .card:active,.productCard:active{transform:translateY(-3px) scale(.99)}
 .btn:active{animation:lilTouchFloat .45s ease}
+
+/* v61: liquid bottom nav — bubble slides to tapped icon */
+@media(max-width:760px){
+ .mobileBottomNav{position:fixed}
+ .mobileBottomNav .navBubble{
+  position:absolute;top:-22px;inset-inline-start:0;
+  width:56px;height:56px;border-radius:50%;
+  background:linear-gradient(145deg,var(--pink),var(--pink-d));
+  border:4px solid var(--surface);
+  box-shadow:0 10px 22px rgba(0,0,0,.22);
+  transform:translateX(0);z-index:0;pointer-events:none;
+  transition:transform .55s cubic-bezier(.34,1.56,.64,1)}
+ .mobileBottomNav a{position:relative;z-index:1}
+ .mobileBottomNav a.navActive{color:#fff}
+ .mobileBottomNav a.navActive span{
+  transform:translateY(-24px);font-size:24px;color:#fff;
+  transition:transform .55s cubic-bezier(.34,1.56,.64,1)}
+ .mobileBottomNav a.navCenter span{
+  width:auto;height:auto;border:0;background:none;
+  box-shadow:none;margin-top:0;animation:none;color:inherit}
+ .mobileBottomNav a.navCenter{color:var(--muted)}
+ .mobileBottomNav a.navCenter.navActive{color:#fff}
+}
