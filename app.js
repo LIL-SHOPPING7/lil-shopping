@@ -3173,12 +3173,13 @@ async function loadAdmin(){
  delete settingsMap.dhd_api_token;
  const autoValidateDhd = ["true","1","on","yes"].includes((settingsMap.auto_validate_dhd||"").trim().toLowerCase());
  const aiKeySaved = !!(settingsMap.ai_api_key||"").trim();
+ const cfSaved = !!((settingsMap.cf_account_id||"").trim()&&(settingsMap.cf_api_token||"").trim());
  delete settingsMap.ai_api_key;
  const aiProvider = (settingsMap.ai_provider||"").trim() || (aiKeySaved ? "openai" : "gemini");
  const aiModel = (settingsMap.ai_model||"").trim() || (aiProvider==="gemini" ? "gemini-3.8-flash" : "gpt-4o-mini");
  const waApiTokenSaved = !!(settingsMap.wa_api_token||"").trim();
  delete settingsMap.wa_api_token;
- A = {orders, prods, vars, expenses, blacklist, notes, events, landings, reviews:reviews||[], discounts:discounts||[], pages:pages||[], incomplete:incomplete||[], activity:activity||[], newsletter:newsletter||[], callLog:callLog||[], teamMembers:teamMembers||[], giftCards:giftCards||[], invLocations:invLocations||[], stockTransfers:stockTransfers||[], leads:leads||[], dhdTokenSaved, aiKeySaved, aiProvider, aiModel, waApiTokenSaved, autoValidateDhd,
+ A = {orders, prods, vars, expenses, blacklist, notes, events, landings, reviews:reviews||[], discounts:discounts||[], pages:pages||[], incomplete:incomplete||[], activity:activity||[], newsletter:newsletter||[], callLog:callLog||[], teamMembers:teamMembers||[], giftCards:giftCards||[], invLocations:invLocations||[], stockTransfers:stockTransfers||[], leads:leads||[], dhdTokenSaved, aiKeySaved, aiProvider, aiModel, cfSaved, waApiTokenSaved, autoValidateDhd,
  costs:Object.fromEntries(costs.map(c=>[c.product_id,c.cost])),
  settings:settingsMap,
  v2: settings.length>0 || costs.length>0};
@@ -5607,7 +5608,23 @@ function aiKeyCard(){
  <button class="btn small danger" id="clearAiKey">مسح المفتاح</button>`:""}
  <p id="aiTestMsg"></p>
  <p>المفتاح يُحفظ في قاعدة بياناتك ولا يظهر للعملاء. لا ترسله في المحادثة.
- مفتاح Gemini يُنشأ من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.</p></div>`;
+ مفتاح Gemini يُنشأ من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.</p>
+ <h3>صور إضافية مجانية — Cloudflare Workers AI</h3>
+ <p>من صورة منتج واحدة تُولَّد صور إضافية لصفحة الهبوط (استعمال، تفاصيل،
+ عرض أنيق، ألوان) مجاناً بحصة يومية. أنشئ حساباً مجانياً في
+ <a href="https://dash.cloudflare.com" target="_blank" rel="noopener">Cloudflare</a>،
+ ثم AI ← Workers AI ← Use REST API ← Create a Workers AI API Token،
+ والصق Account ID والتوكن هنا. لا ترسلهما في المحادثة.</p>
+ <div class="row"><label>Cloudflare Account ID</label>
+ <input id="setCfAccount" dir="ltr" autocomplete="off"
+ placeholder="${A.cfSaved?"•••••••• (محفوظ — اكتب جديداً للتبديل)":"الصق Account ID هنا"}"></div>
+ <div class="row"><label>Cloudflare API Token</label>
+ <input id="setCfToken" type="password" dir="ltr" autocomplete="off"
+ placeholder="${A.cfSaved?"•••••••• (محفوظ — اكتب جديداً للتبديل)":"الصق التوكن هنا"}"></div>
+ <p class="${A.cfSaved?"ok":""}">${A.cfSaved?"Cloudflare محفوظ ✓ — توليد الصور الإضافية مفعّل":"لا يوجد Cloudflare محفوظ بعد — الصور الإضافية معطّلة"}</p>
+ <button class="btn" id="saveCfKey">حفظ Cloudflare</button>
+ ${A.cfSaved?`<button class="btn small danger" id="clearCfKey">مسح Cloudflare</button>`:""}
+ </div>`;
 }
 async function aiTestKey(){
  const {data:rows}=await sb.from("settings").select("key,value")
@@ -5666,6 +5683,24 @@ function bindAiKeyForm(rerender){
    if(msg){msg.textContent="المفتاح يعمل ✓ — "+who;msg.className="ok";}
   }catch(e){ if(msg){msg.textContent="المفتاح لم يعمل: "+e.message;msg.className="err";} }
   test.disabled=false; };
+ const saveCf=document.getElementById("saveCfKey");
+ if(saveCf) saveCf.onclick=async()=>{
+  const acc=document.getElementById("setCfAccount").value.trim();
+  const tok=document.getElementById("setCfToken").value.trim();
+  if(!acc||!tok){alert("الصق Account ID والتوكن معاً أولاً");return;}
+  const {error}=await sb.from("settings").upsert([
+   {key:"cf_account_id",value:acc},{key:"cf_api_token",value:tok}]);
+  if(error){alert("لم يُحفظ Cloudflare: "+error.message);return;}
+  A.cfSaved=true;
+  alert("تم حفظ Cloudflare ✓\nالآن ولّد صفحة هبوط وستخرج صور إضافية من صورة المنتج.");
+  rerender(); };
+ const clearCf=document.getElementById("clearCfKey");
+ if(clearCf) clearCf.onclick=async()=>{
+  if(!confirm("هل تحذف مفاتيح Cloudflare؟ تتوقف الصور الإضافية."))return;
+  const {error}=await sb.from("settings").delete()
+   .in("key",["cf_account_id","cf_api_token"]);
+  if(error){alert("لم يُحذف: "+error.message);return;}
+  A.cfSaved=false; rerender(); };
  const clear=document.getElementById("clearAiKey");
  if(clear) clear.onclick=async()=>{
   if(!confirm("هل تحذف مفتاح الذكاء الاصطناعي؟ يعود التوليد إلى القالب الذكي."))return;
@@ -5963,6 +5998,10 @@ async function viewLanding(slug){
  <button type="button" class="btn lpCta" id="lpHeroCta">اطلب الآن — الدفع عند الاستلام 🛍️</button>
  ${trustBadgesHTML()}
  </div></section>
+ ${(lpDesign.problem||lpDesign.solution)?`<div class="lpCards" style="grid-template-columns:1fr 1fr">
+ ${lpDesign.problem?`<div class="lpCard"><div class="lpCardIcon">😟</div><h3>المشكلة</h3><p>${esc(lpDesign.problem)}</p></div>`:""}
+ ${lpDesign.solution?`<div class="lpCard"><div class="lpCardIcon">✅</div><h3>الحل</h3><p>${esc(lpDesign.solution)}</p></div>`:""}
+ </div>`:""}
  ${(lpDesign.cards.length||lpFeatureList.length)?`<h2 class="lpSectionTitle">${esc(lpDesign.why_title||"لماذا هذا المنتج؟")}</h2>
  <div class="lpCards">${lpDesign.cards.length?lpDesign.cards.map(c=>`<div class="lpCard">
  <div class="lpCardIcon">${esc(c.icon)}</div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></div>`).join("")
@@ -5995,6 +6034,9 @@ async function viewLanding(slug){
  <div class="pdTotalLine"><span>المجموع دون التوصيل</span><b>${fmt(unitPrice*qty)}</b></div>
  </div>
  </div>`}
+ ${lpDesign.how.length?`<h2 class="lpSectionTitle">كيف <span>يطلب؟</span></h2>
+ <div class="lpCards">${lpDesign.how.map((h,i)=>`<div class="lpCard">
+ <div class="lpCardIcon">${["1️⃣","2️⃣","3️⃣"][i]||"•"}</div><p>${esc(h)}</p></div>`).join("")}</div>`:""}
  <form id="lpForm" class="infoBox lpOrderSection"><div class="lpOrderHead">
  <h2>استمارة الطلب السريع</h2>
  <p>املأ معلوماتك وسيتم الاتصال بك لتأكيد الطلب قبل الإرسال</p></div>
@@ -6187,7 +6229,9 @@ function sanitizeLpDesign(d){
   icon:txt(c&&c.icon,4)||"✨",title:txt(c&&c.title,60),text:txt(c&&c.text,220)
  })).filter(c=>c.title||c.text):[];
  return {primary:hex(d&&d.primary)||"#8D4325",accent:hex(d&&d.accent)||"#C69C46",
-  badge:txt(d&&d.badge,40),why_title:txt(d&&d.why_title,80),cards};
+  badge:txt(d&&d.badge,40),why_title:txt(d&&d.why_title,80),cards,
+  problem:txt(d&&d.problem,300),solution:txt(d&&d.solution,300),
+  how:Array.isArray(d&&d.how)?d.how.slice(0,3).map(x=>txt(x,160)).filter(Boolean):[]};
 }
 function lpDesignOf(lp){
  const line=(lp.benefits||[]).find(b=>String(b).startsWith("__design__:"));
@@ -6252,7 +6296,7 @@ async function aiGenerateLanding(prod, imageUrl){
  (prod.price>0?"، السعر "+prod.price+" دج":"، السعر غير محدد: اقترح سعر بيع مناسباً في الجزائر في suggested_price")+
  "، الوصف: "+(prod.description||"")+
  (variants?"، الخيارات المتوفرة: "+variants:"")+
- ". صمّم الصفحة بنفسك حسب صورة المنتج: اختر لوناً رئيسياً مطابقاً للمنتج ولوناً مميزاً مكملاً، وشارة قصيرة، وعنوان قسم، وثلاث بطاقات. أعد JSON فقط دون شرح: {\"title\":\"...\",\"subtitle\":\"...\",\"suggested_price\":2900,\"design\":{\"primary\":\"#8D4325\",\"accent\":\"#C69C46\",\"badge\":\"...\",\"why_title\":\"...\",\"cards\":[{\"icon\":\"👜\",\"title\":\"...\",\"text\":\"...\"}]},\"benefits\":[\"...\",\"...\",\"...\",\"...\"],\"faq\":[{\"q\":\"...\",\"a\":\"...\"}]}"+
+ ". صمّم الصفحة بنفسك حسب صورة المنتج: اختر لوناً رئيسياً مطابقاً للمنتج ولوناً مميزاً مكملاً، وشارة قصيرة، وعنوان قسم، وثلاث بطاقات. أعد JSON فقط دون شرح: {\"title\":\"...\",\"subtitle\":\"...\",\"suggested_price\":2900,\"design\":{\"primary\":\"#8D4325\",\"accent\":\"#C69C46\",\"badge\":\"...\",\"why_title\":\"...\",\"cards\":[{\"icon\":\"👜\",\"title\":\"...\",\"text\":\"...\"}],\"problem\":\"...\",\"solution\":\"...\",\"how\":[\"...\",\"...\",\"...\"]},\"benefits\":[\"...\",\"...\",\"...\",\"...\"],\"faq\":[{\"q\":\"...\",\"a\":\"...\"}]}"+
  " دون خصومات وهمية ودون وعود كاذبة، والدفع عند الاستلام، والتوصيل إلى المكتب أو المنزل."+
  " اذكر اختيار اللون، والمقاس إن كان للمنتج مقاس. لا تخترع مواصفات غير موجودة في الوصف أو الصورة.";
  let text="";
@@ -6347,6 +6391,9 @@ function tabLandings(){
  <input type="file" id="aiImage" accept="image/*" multiple>
  <div id="aiImagePreview" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div></div>
  <div class="row"><label>أو رابط صورة</label><input id="aiImageUrl" placeholder="https://..."></div>
+ <label style="display:flex;gap:8px;align-items:center;margin:10px 0">
+ <input type="checkbox" id="aiGenImages" ${A.cfSaved?"checked":"disabled"}>
+ ولّد صوراً إضافية من صورة المنتج (Cloudflare مجاناً)${A.cfSaved?"":" — أضف مفاتيح Cloudflare من الإعدادات أولاً"}</label>
  <button class="btn" id="aiGenerate">ولّد صفحة الهبوط</button>
  <p class="err" id="aiMsg"></p>
  <details style="margin-top:14px"><summary>أو ولّد من منتج موجود في المتجر</summary>
@@ -6377,6 +6424,40 @@ function tabLandings(){
  price:(A.prods[0]||{}).price||0,old_price:null,benefits:[],images:[],
  faq:DEFAULT_LP_FAQ,whatsapp:WA,published:false,_new:true};
  tabLandings(); };
+async function shrinkImageDataUrl(dataUrl,max=500){
+ return new Promise((resolve,reject)=>{
+  const img=new Image();
+  img.onload=()=>{ const scale=Math.min(1,max/Math.max(img.width,img.height));
+   const c=document.createElement("canvas");
+   c.width=Math.max(1,Math.round(img.width*scale));
+   c.height=Math.max(1,Math.round(img.height*scale));
+   c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+   resolve(c.toDataURL("image/jpeg",0.85)); };
+  img.onerror=()=>reject(new Error("تعذّرت قراءة الصورة"));
+  img.src=dataUrl; });
+}
+async function generateExtraImages(prod,imageUrl,msg){
+ const small=await shrinkImageDataUrl(imageUrl,500);
+ const colors=(prod._colors||"").split(/[،,]/).map(x=>x.trim()).filter(Boolean);
+ const scenes=[
+  "Professional e-commerce lifestyle photo of exactly this product in real use, elegant bright setting, keep the product identical in shape, colour and details, no text, no watermark",
+  "Close-up detail photo of exactly this product showing its material, stitching and finishing quality, soft studio light, keep the product identical, no text, no watermark",
+  "Elegant flat-lay advertising photo of exactly this product on a warm cream background with soft shadows and minimal props, keep the product identical, no text, no watermark",
+  colors.length>1
+   ? "Professional product photo of exactly this product in the colour "+colors[1]+", clean studio background, keep the same shape and details, only change the colour, no text, no watermark"
+   : "Professional product photo of exactly this product from a different angle on a clean studio background, keep the product identical, no text, no watermark",
+ ];
+ const out=[];
+ for(let i=0;i<scenes.length;i++){
+  if(msg) msg.textContent="جارٍ توليد الصور الإضافية… "+(i+1)+" من "+scenes.length;
+  const {data,error}=await sb.functions.invoke("ai-images",
+   {body:{prompt:scenes[i],image:small}});
+  if(error||!data||!data.ok)
+   throw new Error((data&&data.error)||(error&&error.message)||"فشل توليد الصور");
+  out.push("data:image/jpeg;base64,"+data.image);
+ }
+ return out;
+}
  const runAiGenerate=async(prod,btn,msg)=>{
  btn.disabled=true; const oldText=btn.textContent;
  btn.textContent="جاري التوليد…"; msg.textContent="";
@@ -6397,6 +6478,16 @@ function tabLandings(){
  ...(landingEdit.benefits||[]).filter(b=>!/^(الألوان المتوفرة|المقاسات المتوفرة):/.test(b))];
  if(uploadedImages.length) landingEdit.images=[...uploadedImages,
  ...(landingEdit.images||[]).filter(i=>!uploadedImages.includes(i))];
+ const genImagesEl=document.getElementById("aiGenImages");
+ if(genImagesEl&&genImagesEl.checked&&imageUrl){
+  try{
+   const extra=await generateExtraImages(prod,imageUrl,msg);
+   landingEdit.images=[...(landingEdit.images||[]),...extra];
+  }catch(e){
+   landingAiError=(landingAiError?landingAiError+" | ":"")+
+    "الصور الإضافية لم تتولد: "+e.message;
+  }
+ }
  tabLandings();
  }catch(e){ msg.textContent="فشل التوليد: "+e.message;
  btn.disabled=false; btn.textContent=oldText; } };
@@ -6468,6 +6559,10 @@ function landingPreviewHTML(lp){
  ${feats.length?`<ul class="lpFeatures">${feats.slice(0,5).map(b=>`<li>${esc(b)}</li>`).join("")}</ul>`:""}
  <button class="btn lpCta" type="button">اطلب الآن — الدفع عند الاستلام 🛍️</button>
  </div></section>
+ ${(design.problem||design.solution)?`<div class="lpCards" style="grid-template-columns:1fr 1fr">
+ ${design.problem?`<div class="lpCard"><div class="lpCardIcon">😟</div><h3>المشكلة</h3><p>${esc(design.problem)}</p></div>`:""}
+ ${design.solution?`<div class="lpCard"><div class="lpCardIcon">✅</div><h3>الحل</h3><p>${esc(design.solution)}</p></div>`:""}
+ </div>`:""}
  ${(design.cards.length||feats.length)?`<h2 class="lpSectionTitle">${esc(design.why_title||"لماذا هذا المنتج؟")}</h2>
  <div class="lpCards">${design.cards.length?design.cards.map(c=>`<div class="lpCard">
  <div class="lpCardIcon">${esc(c.icon)}</div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></div>`).join("")
