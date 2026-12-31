@@ -1295,3 +1295,24 @@ input,select,textarea{border-radius:14px}
  background:linear-gradient(145deg,#e6c25a,#b8860b)}
 .mobileBottomNav a.navActive{color:#8a6508}
 .mobileBottomNav a.navActive .navIcon{color:#fff}
+
+/* v65: full professional UI design layer */
+:root{--gold:#b8860b;--gold-l:#e6c25a;--ink:#241a1e}
+body{background:#fbf7f4;color:var(--ink)}
+#topbar{box-shadow:0 4px 24px rgba(60,30,45,.06)}
+.brandName{font-weight:900;letter-spacing:-.3px}
+.hero h1,.bannerText h1{font-weight:900;letter-spacing:-.4px}
+.grid,.productsGrid{gap:16px}
+.card,.productCard{transition:transform .35s ease,box-shadow .35s ease}
+.card:hover,.productCard:hover{transform:translateY(-5px);
+ box-shadow:0 16px 36px rgba(60,30,45,.13)}
+.card h3,.productCard h3{font-size:15px;font-weight:700;line-height:1.5}
+.price{color:var(--gold)}
+.btnPrimary,.btn.primary,button[type=submit]{
+ background:linear-gradient(135deg,var(--gold-l),var(--gold));
+ border:0;color:#fff;box-shadow:0 10px 24px rgba(184,134,11,.28)}
+footer{background:#241a1e;color:#f3e9e2}
+footer a{color:#e6c25a}
+input:focus,select:focus,textarea:focus{
+ outline:2px solid rgba(184,134,11,.45);border-color:var(--gold)}
+.chip,.badge{border-radius:999px}
