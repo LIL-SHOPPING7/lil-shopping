@@ -1,30 +1,32 @@
 "use strict";
 /* Lil Shopping — منصة واحدة: متجر + لوحة تحكم (Supabase)
  ملاحظة: صورة الروب (robe-std) إنها placeholder بصورة الباك مؤقتاً —
- خليل يجب يرسل صورة الروب الحقيقية ونستغيّرها في assets + variants.image_url. */
+ خليل يجب يرسل صورة الروب الحقيقية ونستبدلها في assets + variants.image_url. */
 const CFG = window.LIL_CONFIG || {};
 const configured = CFG.SUPABASE_URL && !CFG.SUPABASE_URL.includes("YOUR-PROJECT") && CFG.SUPABASE_ANON_KEY && !CFG.SUPABASE_ANON_KEY.includes("YOUR-");
 const sb = configured && window.supabase ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY) : null;
 let WA = CFG.WHATSAPP || "213673557402";
 let PIXEL_ID = CFG.META_PIXEL_ID || "";
 /* بكسلات التتبع: الـIDs توضع من لوحة التحكم (settings) — لا يوجد أي ID مكتوب في الكود.
- كل منصة تُحمّل فقط إذا الـID الخاص بها موضوع. */
+ كل منصة تُحمّل فقط إذا كان الـID الخاص بها موضوع. */
 const TRACK = {meta:PIXEL_ID, tiktok:"", google:"", snap:""};
 const PUBLIC_SETTING_KEYS = ["whatsapp","store_name","meta_pixel_id","tiktok_pixel_id",
  "google_measurement_id","snapchat_pixel_id","turnstile_site_key",
  "store_theme","theme_primary","theme_accent","theme_bg","announcement",
  "free_delivery_threshold","weight_fee_per_kg","checkout_fields",
  "popup_enabled","popup_title","popup_text","popup_code",
- "seo_title","seo_description","inspect_before_pay","preparation_time","store_editor"];
+ "seo_title","seo_description","inspect_before_pay","preparation_time","store_editor",
+ "payment_methods","currencies","seo_redirects","delivery_companies","flash_sale_end"];
 let TURNSTILE_SITE_KEY = "";
 /* v13: إعدادات متجر عامة (توصيل مجاني/وزن/حقول طلب/نافذة عرض/SEO) */
 const STORE_CFG={freeThreshold:0,weightFeePerKg:0,checkoutFields:[],
  popupEnabled:false,popupTitle:"",popupText:"",popupCode:"",
- seoTitle:"",seoDescription:"",inspectBeforePay:false,announcement:"",preparationTime:""};
+ seoTitle:"",seoDescription:"",inspectBeforePay:false,announcement:"",preparationTime:"",
+ paymentMethods:null,currencies:[],seoRedirects:[],deliveryCompanies:[],flashSaleEnd:""};
 /* ===== محرر المتجر (v17): كل واجهة العميل من settings.store_editor =====
  JSON واحد عام (دون أسرار) يعدّله المالك من اللوحة ← محرر المتجر،
  وينعكس في الرئيسية/المنتج/الهبوط/إتمام الطلب/التذييل. المفاتيح القديمة
- (store_name/announcement/store_theme/theme colors/whatsapp) تبقي مرآة متوافقة. */
+ (store_name/announcement/store_theme/theme colors/whatsapp) تبقى مرآة متوافقة. */
 const EDITOR_SECTION_DEFS=[
  ["hero","الواجهة الرئيسية"],["categories","التصنيفات"],["featured","المنتجات"],
  ["offers","العروض / المتوفر"],["reviews","آراء العملاء"],["blog","المدونة"],
@@ -57,16 +59,16 @@ const EDITOR_DEFAULTS={
  returns:"يُستغيّر المنتج إذا وصل بلون خاطئ أو به عيب في الصنع خلال 24 ساعة من الاستلام، مع إرفاق صورة عبر واتساب. لا يوجد استرجاع عام بعد الاستعمال.",
  privacy:"نستعمل الاسم ورقم الهاتف والعنوان فقط لتأكيد الطلب وتوصيله، ولا نبيع بيانات العملاء."},
  faq:[
- {q:"كيف أطلب؟",a:"اختر المنتج واللون والمقاس، ثم املأ الاسم ورقم الهاتف شيئاًلاية والبلدية وأكد الطلب. سنتصل بك للتأكيد قبل الإرسال."},
+ {q:"كيف أطلب؟",a:"اختر المنتج واللون والمقاس، ثم املأ الاسم ورقم الهاتف والولاية والبلدية وأكد الطلب. سنتصل بك للتأكيد قبل الإرسال."},
  {q:"كيف أدفع؟",a:"الدفع عند الاستلام نقداً عند وصول المنتج إليك. لا يوجد دفع مسبق."},
  {q:"كم تبلغ رسوم التوصيل؟",a:"تختلف رسوم التوصيل بحسب الولاية وطريقة التوصيل (إلى المكتب أو إلى المنزل)، ويظهر السعر الإجمالي في استمارة الطلب قبل التأكيد."},
- {q:"متى يصلني الطلب؟",a:"تختلف مدة التوصيل بحسب الولاية ماركة التوصيل، وسنؤكد معك عبر الهاتف قبل الإرسال."},
+ {q:"متى يصلني الطلب؟",a:"تختلف مدة التوصيل بحسب الولاية شركة التوصيل، وسنؤكد معك عبر الهاتف قبل الإرسال."},
  {q:"ماذا أفعل إذا وصلني لون خاطئ أو منتج به عيب؟",a:"تواصل معنا عبر واتساب خلال 24 ساعة مع إرفاق صورة، وسنستغيّر المنتج أو نجد حلاً مناسباً."}],
  trust:[
  {icon:"💵",title:"الدفع عند الاستلام",subtitle:"لا دفع مسبق"},
  {icon:"📞",title:"تأكيد بالهاتف",subtitle:"قبل إرسال الطلب"},
  {icon:"🚚",title:"مكتب أو منزل",subtitle:"حسب ولايتك وبلديتك"},
- {icon:"↩️",title:"استبدأل العيب",subtitle:"لون خاطئ أو عيب خلال 24 ساعة"}],
+ {icon:"↩️",title:"استبدال العيب",subtitle:"لون خاطئ أو عيب خلال 24 ساعة"}],
  productLabels:{buyNow:"اشترِ الآن — الدفع عند الاستلام",buyNowShort:"اشترِ الآن",
  addCart:"أضف إلى السلة",chooseOptions:"اختر الخيارات أولاً",quantity:"الكمية",
  deliveryTitle:"🚚 احسب التوصيل لولايتك",related:"أكمل طلبك — قد يعجبك أيضاً",
@@ -292,7 +294,7 @@ function setSeoMeta(title,description){
  set('meta[name="description"]',description);
  set('meta[property="og:title"]',title);set('meta[property="og:description"]',description);
  set('meta[name="twitter:title"]',title);set('meta[name="twitter:description"]',description);
-} // عام بطبيعتو — الـsecret يبقي في Edge Function فقط
+} // عام بطبيعتو — الـsecret يبقى في Edge Function فقط
 /* ===== قوالب المتجر (سمات أصلية لملابس — COD الجزائر) =====
  القالب يُحفظ في settings.store_theme ويقراوه العملاء (مفتاح عام، schema v9).
  ألوان مخصصة اختيارية: theme_primary/theme_accent/theme_bg فوق القالب. */
@@ -333,7 +335,7 @@ try{ const cached = JSON.parse(localStorage.getItem("lil_theme")||"null");
  if (cached) applyTheme(cached.theme, cached); }catch(e){}
 /* ===== الوضع الفاتح/الداكن (المتجر + لوحة التحكم) =====
  اختيار الزائر/المالك يُحفظ في هذا الجهاز (lil_mode): light | dark | system.
- الداكن يغيّر متغيرات الخلفية/البطاقات/النص فقط، ولون القالب يبقي. */
+ الداكن يغيّر متغيرات الخلفية/البطاقات/النص فقط، ولون القالب يبقى. */
 const MODE_LABELS={light:"فاتح ☀️",dark:"داكن 🌙",system:"حسب النظام"};
 let MODE_PREF="system";
 try{ const m=localStorage.getItem("lil_mode");
@@ -458,6 +460,9 @@ let cart = JSON.parse(localStorage.getItem("lil_cart") || "[]");
 let favs = JSON.parse(localStorage.getItem("lil_favs") || "[]");
 const app = document.getElementById("app");
 const fmt = n => Number(n||0).toLocaleString("fr-DZ") + " " + (EDITOR.currency||"دج");
+const fmtAlt = n => { const code=localStorage.getItem("lil_currency")||"DZD";
+ const c=(STORE_CFG.currencies||[]).find(x=>x.code===code&&Number(x.rate)>0);
+ return c&&code!=="DZD" ? " ≈ "+(Number(n||0)*Number(c.rate)).toLocaleString("fr-DZ",{maximumFractionDigits:2})+" "+esc(c.symbol||c.code) : ""; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 applyStoreEditor(EDITOR,{appearance:false});
 const normPhone = p => String(p||"").replace(/[\s-]/g,"").replace(/^\+213/,"0");
@@ -492,7 +497,7 @@ function clientRisk(name,phone,address,deliveryType){
  return {score,reasons};
 }
 /* حارس خادمي: حد محاأصبحت IP/هاتف + قائمة سوداء + تكرار + Turnstile.
- إذا الدالة غير منشورة بعد، لا نوقف البيع: الحماية المحلية تبقي. */
+ إذا الدالة غير منشورة بعد، لا نوقف البيع: الحماية المحلية تبقى. */
 async function orderGuard(form,err,payload){
  if(!sb) return {ok:true,risk:0,reasons:[]};
  try{
@@ -643,7 +648,7 @@ async function loadData(){
  if (p && p.length) products = p.map(x => ({...x,
  category: x.category || (x.id==="pack" ? "مجموعات" : x.id==="robe" ? "ملابس" : "أخرى"),
  variants:(v||[]).filter(y=>y.product_id===x.id)}));
- // إعدادات عامة من schema v2 (واتساب/Pixel) — إذا الجدول لا يوجد، نبقاو على config.js
+ // إعدادات عامة من schema v2 (واتساب/Pixel) — إذا الجدول لا يوجد، نبقى على config.js
  try {
  const {data:s} = await sb.from("settings").select("*").in("key",PUBLIC_SETTING_KEYS);
  const settingsMap=Object.fromEntries((s||[]).map(r=>[r.key,r.value||""]));
@@ -669,6 +674,11 @@ async function loadData(){
  if(r.key==="inspect_before_pay")
  STORE_CFG.inspectBeforePay=["1","true","on","yes"].includes(String(r.value).toLowerCase());
  if(r.key==="preparation_time") STORE_CFG.preparationTime=(r.value||"").trim();
+ if(r.key==="payment_methods"){try{STORE_CFG.paymentMethods=JSON.parse(r.value||"null");}catch(e){}}
+ if(r.key==="currencies"){try{STORE_CFG.currencies=JSON.parse(r.value||"[]");}catch(e){}}
+ if(r.key==="seo_redirects"){try{STORE_CFG.seoRedirects=JSON.parse(r.value||"[]");}catch(e){}}
+ if(r.key==="delivery_companies"){try{STORE_CFG.deliveryCompanies=JSON.parse(r.value||"[]");}catch(e){}}
+ if(r.key==="flash_sale_end") STORE_CFG.flashSaleEnd=(r.value||"").trim();
  if(r.key==="store_name" && r.value){ const b=document.querySelector(".brand span");
  if(b) b.textContent=r.value; document.title=r.value+" — الدفع عند الاستلام"; } });
  applyStoreEditor(editorFromSettingsMap(settingsMap));
@@ -707,7 +717,7 @@ const SIZES = ["XS","S","M","L","XL","XXL","قياس موحد"];
 const variantPrice = (p,v) => (v && Number(v.price)>0) ? Number(v.price) : (p?p.price:0);
 /* ===== v12: مجموعات خيارات مستقلة (لون/مقاس/حجم/صورة-شكل/مخصص) =====
  products.option_groups = [{key,name,type,values:[...]}]
- variants.options = [{key,name,value}] — وتبقي color/size/name للتوافق. */
+ variants.options = [{key,name,value}] — وتبقى color/size/name للتوافق. */
 const OPTION_PRESETS = [
  {key:"color", name:"اللون", type:"color"},
  {key:"size", name:"المقاس", type:"size"},
@@ -824,7 +834,7 @@ function inferProductTemplate(p){
  return "general";
 }
 /* تطبيق قالب على محرر منتج: مجموعات + حقول مقترحة + مميزات + تصنيف.
- القيم الذي كتبها المالك في حقول بنفس الاسم تبقي، والتركيبات القديمة
+ القيم الذي كتبها المالك في حقول بنفس الاسم تبقى، والتركيبات القديمة
  تتحذف عند الحفظ لأن خياراتها لم تعد تطابق القالب الجديد. */
 function applyProductTemplate(e, tpl){
  if(!e || !tpl) return e;
@@ -967,7 +977,7 @@ const productFeatures = p => asArray(p&&p.features).map(x=>String(x||"").trim())
 const productCustomFields = p => asArray(p&&p.custom_fields)
  .map(x=>({label:String((x&&x.label)||"").trim(), value:String((x&&x.value)||"").trim()}))
  .filter(x=>x.label&&x.value);
-/* السعر القديم يظهر فقط إذا كان حقيقي وأكبر من السعر الحالي — دون تخفيض وهمي */
+/* السعر القديم يظهر فقط إذا كان حقيقيًا وأكبر من السعر الحالي — دون تخفيض وهمي */
 const discountPct=(p,price)=>{const old=Number(p&&p.old_price),cur=Number(price||(p&&p.price));
  return old>cur&&cur>0?Math.round((old-cur)/old*100):0;};
 const discountBadgeHTML=(p,price)=>{const d=discountPct(p,price);
@@ -1025,21 +1035,32 @@ async function uploadMedia(file, kind){
 }
 function productCard(p){
  const img = (p.variants[0]||{}).image_url || EDITOR.identity.logo;
- return `<article class="card">
+ const totalStock=(p.variants||[]).reduce((a,v)=>a+(v.stock||0),0);
+ const colors=[...new Set((p.variants||[]).map(v=>parseVariant(v).color).filter(Boolean))];
+ const rating=REVIEWS.filter(r=>r.product_id===p.id);
+ const avg=rating.length?(rating.reduce((a,r)=>a+Number(r.rating||0),0)/rating.length):0;
+ return `<article class="card productCard">
  <button class="favBtn ${isFav(p.id)?"on":""}" data-fav="${p.id}" aria-label="المفضلة">${isFav(p.id)?"♥":"♡"}</button>
- <a href="#/product/${p.id}"><img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy"></a>
+ <a class="cardMedia" href="#/product/${p.id}"><img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy">
  <span class="cardBadges">${discountBadgeHTML(p)}${inStock(p)
- ?((p.variants||[]).reduce((a,v)=>a+(v.stock||0),0)<=3
- ?`<span class="stockBadge low">كمية محدودة</span>`:`<span class="stockBadge">${esc(EDITOR.productLabels.available)}</span>`)
- :`<span class="stockBadge out">${esc(EDITOR.productLabels.soldOut)}</span>`}</span>
- <div class="pad"><span class="badge">${esc(p.category||"أخرى")}</span>${productType(p)!=="physical"?`<span class="badge riskLow">${productTypeLabel(p)} — دون توصيل</span>`:""}
- <h3>${esc(p.name)}</h3>${p.brand?`<p class="brandLine">${esc(p.brand)}</p>`:""}
- <div class="price">${fmt(p.price)}${oldPriceHTML(p)}</div>
- <p>${inStock(p) ? `<span class="ok">${esc(EDITOR.productLabels.available)}</span>` : `<span class="soldout">${esc(EDITOR.productLabels.soldOut)}</span>`}</p>
- <a class="btn" href="#/product/${p.id}">${esc(inStock(p)?EDITOR.productLabels.orderNow:EDITOR.productLabels.details)}</a></div></article>`;
+ ?(totalStock<=3?`<span class="stockBadge low">كمية محدودة</span>`:`<span class="stockBadge">${esc(EDITOR.productLabels.available)}</span>`)
+ :`<span class="stockBadge out">${esc(EDITOR.productLabels.soldOut)}</span>`}</span></a>
+ <div class="pad"><div class="cardMeta"><span class="badge">${esc(p.category||"أخرى")}</span>${productType(p)!=="physical"?`<span class="badge riskLow">${productTypeLabel(p)} — دون توصيل</span>`:""}
+ ${avg?`<span class="cardRating">★ ${avg.toFixed(1)} (${rating.length})</span>`:""}</div>
+ <h3><a href="#/product/${p.id}">${esc(p.name)}</a></h3>${p.brand?`<p class="brandLine">${esc(p.brand)}</p>`:""}
+ ${colors.length?`<div class="colorDots" aria-label="الألوان المتوفرة">${colors.slice(0,6).map(c=>`<span title="${esc(c)}"></span>`).join("")}<small>${colors.map(esc).join("، ")}</small></div>`:""}
+ <div class="price">${fmt(p.price)}${oldPriceHTML(p)}<small>${fmtAlt(p.price)}</small></div>
+ <p class="codLine">الدفع عند الاستلام · تأكيد بالهاتف</p>
+ <div class="cardActions"><a class="btn cardBtn" href="#/product/${p.id}">${esc(inStock(p)?EDITOR.productLabels.orderNow:EDITOR.productLabels.details)}</a>
+ ${inStock(p)?`<button class="btn ghost cardQuick" data-quickadd="${p.id}" aria-label="إضافة سريعة">+ سلة</button>`:""}</div></div></article>`;
 }
 function bindFavs(scope, rerender){
  scope.querySelectorAll("[data-fav]").forEach(b=>b.onclick=e=>{e.preventDefault();toggleFav(b.dataset.fav);rerender();});
+ scope.querySelectorAll("[data-quickadd]").forEach(b=>b.onclick=()=>{
+ const prod=products.find(x=>String(x.id)===String(b.dataset.quickadd));
+ const vars=(prod&&prod.variants||[]).filter(v=>v.stock>0);
+ if(vars.length===1){ if(addToCart(vars[0].id,1,"stay")){b.textContent="تمت الإضافة ✓";} }
+ else location.hash="#/product/"+b.dataset.quickadd; });
 }
 function policiesHTML(){
  const p=EDITOR.policies;
@@ -1076,7 +1097,7 @@ function bindNewsletter(){
  .insert({email:email.toLowerCase()});
  saved=!error||error.code==="23505"; }catch(err){} }
  if(saved){ msg.className="ok"; msg.textContent="تم الاشتراك ✓ شكراً لك"; f.reset(); return; }
- // قبل schema v17: الاشتراك عبر واتساب أي لا تضيع العميل
+ // قبل schema v17: الاشتراك عبر واتساب حتى لا يضيع العميل
  msg.className="ok"; msg.innerHTML=`<a target="_blank" rel="noopener"
  href="https://wa.me/${esc(WA)}?text=${encodeURIComponent("أود الاشتراك في نشرة "+EDITOR.identity.name+": "+email)}">
  أكمل الاشتراك عبر واتساب ›</a>`; };
@@ -1089,6 +1110,8 @@ function viewHome(){
  (!shopState.q || (p.name+" "+(p.description||"")).includes(shopState.q)));
  if (shopState.sort==="priceAsc") list=[...list].sort((a,b)=>a.price-b.price);
  if (shopState.sort==="priceDesc") list=[...list].sort((a,b)=>b.price-a.price);
+ if (shopState.sort==="name") list=[...list].sort((a,b)=>String(a.name).localeCompare(String(b.name),"ar"));
+ if (shopState.sort==="stock") list=[...list].sort((a,b)=>(inStock(b)?1:0)-(inStock(a)?1:0));
  const discounted=products.filter(p=>inStock(p)&&Number(p.old_price)>Number(p.price));
  const offers = discounted.length?discounted:products.filter(inStock);
  const blogPosts=PAGES.filter(pg=>(pg.kind||"page")==="blog");
@@ -1100,28 +1123,36 @@ function viewHome(){
  :`<button type="button" class="btn heroBtn" data-scroll-section="${esc(
  EDITOR.hero.buttonLink.replace(/^#\/?/,"")||"featured")}">${esc(EDITOR.hero.buttonText)}</button>`):"";
  const sectionHTML={
- hero:`<section class="hero" id="section-hero">
- ${EDITOR.hero.image?`<img src="${esc(EDITOR.hero.image)}" alt="${esc(EDITOR.identity.name)}">`:""}
+ hero:`<section class="hero" id="section-hero"><div class="heroCopy">
+ <span class="heroKicker">الدفع عند الاستلام · التوصيل إلى جميع الولايات</span>
  <h1>${esc(EDITOR.hero.title||EDITOR.identity.name)}</h1>
  ${EDITOR.hero.subtitle?`<p>${esc(EDITOR.hero.subtitle)}</p>`:""}
- ${heroBtn}
+ ${heroBtn}</div>
+ ${EDITOR.hero.image?`<div class="heroMedia"><img src="${esc(EDITOR.hero.image)}" alt="${esc(EDITOR.identity.name)}"></div>`:""}
+ <div class="bannerCarousel" aria-label="عروض المتجر">${products.filter(inStock).slice(0,5).map(prod=>
+ `<a class="bannerSlide" href="#/product/${prod.id}"><img src="${esc((prod.variants[0]||{}).image_url||EDITOR.identity.logo)}" alt="">
+ <span><b>${esc(prod.name)}</b><small>${fmt(prod.price)} · الدفع عند الاستلام</small></span></a>`).join("")}</div>
  <div class="heroBadges">${EDITOR.hero.badges.map(b=>`<span class="badge">${esc(b)}</span>`).join("")}
  ${EDITOR.preparationTime?`<span class="badge">⏳ مدة التحضير: ${esc(EDITOR.preparationTime)}</span>`:""}</div>
  </section>`,
- categories:`<section id="section-categories"><h2>${esc(editorSection("categories").title)}</h2>
- <div class="chips">${cats.map(c=>`<button class="chip ${shopState.cat===c?"on":""}"
- data-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div></section>`,
- featured:`<section id="section-featured"><h2>${esc(editorSection("featured").title)}</h2>
- <div class="toolbar">
- <input id="q" type="search" placeholder="ابحث عن منتج…" value="${esc(shopState.q)}">
+ categories:`<section class="homeSection" id="section-categories"><div class="sectionHead"><h2>${esc(editorSection("categories").title)}</h2><p>اختر قسمًا لتصفح المنتجات</p></div>
+ <div class="categoryCircles">${cats.map(c=>{const prod=c==="الكل"?products[0]:products.find(x=>(x.category||"أخرى")===c);
+ const img=prod&&prod.variants&&prod.variants[0]?prod.variants[0].image_url:EDITOR.identity.logo;
+ return `<button class="catCircle ${shopState.cat===c?"on":""}" data-cat="${esc(c)}">
+ <span><img src="${esc(img||EDITOR.identity.logo)}" alt=""></span><b>${esc(c)}</b>
+ <small>${c==="الكل"?products.length:products.filter(p=>(p.category||"أخرى")===c).length} منتج</small></button>`;}).join("")}</div></section>`,
+ featured:`<section class="homeSection" id="section-featured"><div class="sectionHead"><h2>${esc(editorSection("featured").title)}</h2><p>${list.length} منتج · الأسعار بالدينار والدفع عند الاستلام</p></div>
+ <div class="toolbar shopToolbar">
+ <input id="q" type="search" list="searchSuggest" placeholder="ابحث عن منتج…" value="${esc(shopState.q)}"><datalist id="searchSuggest">${products.map(prod=>`<option value="${esc(prod.name)}">`).join("")}${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
  <select id="sort"><option value="new">الأحدث</option>
  <option value="priceAsc" ${shopState.sort==="priceAsc"?"selected":""}>السعر: من الأقل</option>
- <option value="priceDesc" ${shopState.sort==="priceDesc"?"selected":""}>السعر: من الأعلى</option></select>
+ <option value="priceDesc" ${shopState.sort==="priceDesc"?"selected":""}>السعر: من الأعلى</option><option value="name" ${shopState.sort==="name"?"selected":""}>الاسم</option><option value="stock" ${shopState.sort==="stock"?"selected":""}>المتوفر أولاً</option></select>
  <button class="btn small ${shopState.favOnly?"":"ghost"}" id="favOnly">♥ ${esc(EDITOR.nav.favorites)}</button>
  </div>
  ${list.length?`<div class="grid">${list.map(productCard).join("")}</div>`
  :`<p>لم نجد أي منتج مطابق لبحثك.</p>`}</section>`,
- offers:offers.length?`<section id="section-offers"><h2>${esc(editorSection("offers").title)}</h2>
+ offers:offers.length?`<section class="homeSection flashSection" id="section-offers"><div class="sectionHead"><h2>${discounted.length?"عروض سريعة":esc(editorSection("offers").title)}</h2>
+ ${STORE_CFG.flashSaleEnd&&new Date(STORE_CFG.flashSaleEnd)>new Date()?`<p class="flashCountdown" data-flash-end="${esc(STORE_CFG.flashSaleEnd)}">ينتهي العرض خلال …</p>`:`<p>أسعار واضحة والدفع عند الاستلام</p>`}</div>
  <div class="grid">${offers.map(productCard).join("")}</div></section>`:"",
  reviews:`<section id="section-reviews" class="infoBox"><h2>${esc(editorSection("reviews").title)}</h2>
  ${latestReviews.length?latestReviews.map(r=>{const prod=products.find(x=>x.id===r.product_id);
@@ -1160,6 +1191,12 @@ function viewHome(){
  if(target&&target.scrollIntoView)target.scrollIntoView({behavior:"smooth"}); });
  bindNewsletter();
  bindFavs(app, viewHome);
+ const fc=app.querySelector("[data-flash-end]");
+ if(fc){const tick=()=>{const ms=new Date(fc.dataset.flashEnd)-new Date();
+ if(ms<=0){fc.textContent="انتهى العرض";return;}
+ const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),sec=Math.floor(ms%60000/1000);
+ fc.textContent="ينتهي العرض خلال "+h+" ساعة و"+m+" دقيقة و"+sec+" ثانية";};
+ tick();const timer=setInterval(()=>{if(!document.body.contains(fc)){clearInterval(timer);return;}tick();},1000);}
 }
 
 /* فيديو المنتج: MP4/WebM مباشر أو YouTube (embed دون تتبع) */
@@ -1182,7 +1219,7 @@ function reviewsHTML(p){
  <span class="stars">${stars(r.rating)}</span>
  <small>${new Date(r.created_at).toLocaleDateString("fr-DZ")}</small>
  ${r.text?`<p>${esc(r.text)}</p>`:""}</div>`).join("")
- : `<p>لا توجد آراء منشورة بعد عن هذا المنتج — كن أول من تجربه ويشارك رأيه بحدثحة.</p>`}
+ : `<p>لا توجد آراء منشورة بعد عن هذا المنتج — كن أول من يجرّب المنتج ويشارك رأيه بصراحة.</p>`}
  <form id="reviewForm"><h3>شارك رأيك (سيظهر بعد موافقة المتجر)</h3>
  <div class="row"><label>اسمك</label><input name="rname" required maxlength="60"></div>
  <div class="row"><label>التقييم</label><select name="rrating">
@@ -1457,7 +1494,7 @@ function bindProductTabs(scope){
  if(box&&box.scrollIntoView)box.scrollIntoView({behavior:"smooth",block:"start"});});
 }
 function viewProduct(id){
- const p = products.find(x=>x.id===id); if(!p){ app.innerHTML="<p>المنتج فقط موجود</p>"; return; }
+ const p = products.find(x=>x.id===id); if(!p){ app.innerHTML="<p>المنتج غير موجود</p>"; return; }
  pixel("ViewContent", {content_name:p.name, value:p.price, currency:"DZD"});
  trackEvent("product_view", p.id);
  setSeoMeta((p.seo_title||p.name)+" — "+EDITOR.identity.name,
@@ -1512,7 +1549,7 @@ function viewProduct(id){
  function refresh(){
  const wid=Number(el("wilaya").value)||0, fees=FEES[wid];
  const deskOk=!!(fees&&fees[1]>0);
- document.getElementById("qfFeeDesk").textContent=ctx.noShip?"":fees?(deskOk?"("+fmt(fees[1])+")":"(فقط متوفر)"):"(يُؤكد عبر واتساب)";
+ document.getElementById("qfFeeDesk").textContent=ctx.noShip?"":fees?(deskOk?"("+fmt(fees[1])+")":"(غير متوفر)"):"(يُؤكد عبر واتساب)";
  document.getElementById("qfFeeHome").textContent=ctx.noShip?"":fees?"("+fmt(fees[0])+")":"(يُؤكد عبر واتساب)";
  let dtype=(f.querySelector('input[name="dtype"]:checked')||{}).value;
  f.querySelector('input[value="desk"]').disabled=!deskOk&&!ctx.noShip;
@@ -1631,14 +1668,14 @@ function viewProduct(id){
  wilaya_id:ctx.noShip?null:wid,wilaya_name:ctx.noShip?null:WILAYAS[wid-1],
  commune:ctx.noShip?null:commune,
  delivery_type:ctx.noShip?productType(p):dtype,address:address||null,
- custom_fields:custom.fields,items:[item],subtotal:sub,delivery_fee:fee||0,
+ custom_fields:custom.fields, payment_method:(f.querySelector('input[name="paymethod"]:checked')||{}).value||"cod",items:[item],subtotal:sub,delivery_fee:fee||0,
  total,status:"new",utm:{...utmParams(),source:"product_quick",product_id:p.id},
  risk_score:Math.max(risk.score,Number(guard.risk)||0),
  risk_reasons:[...risk.reasons,...(guard.reasons||[])].join("، ")||null};
  let saved=false;
  if(sb){let {error}=await sb.from("orders").insert(order);
  if(error){const o2={...order};delete o2.custom_fields;delete o2.risk_score;
- delete o2.risk_reasons;delete o2.customer_email;
+ delete o2.risk_reasons;delete o2.customer_email; delete o2.payment_method;
  if(ctx.noShip){o2.wilaya_id=o2.wilaya_id||28;o2.wilaya_name=o2.wilaya_name||WILAYAS[27];
  o2.commune=o2.commune||"رقمي/خدمة";o2.delivery_type="desk";}
  ({error}=await sb.from("orders").insert(o2));}
@@ -1704,7 +1741,7 @@ function viewProduct(id){
  ${p.description?`<p class="pdShortDesc">${esc(String(p.description).replace(/[*#]/g,"").slice(0,160))}</p>`:""}
  ${optionSelectorHTML(groups,vars,sel,"data-optgroup")}
  ${groups.some(g=>g.key==="size"||g.type==="size")
- ?`<p class="sizeGuideRow"><button type="button" class="btn small ghost" id="sizeGuideBtn">📏 دليل المقاسات — كيف تختارين مقاسك؟</button></p>`:""}
+ ?`<p class="sizeGuideRow"><button type="button" class="btn small ghost" id="sizeGuideBtn">📏 دليل المقاسات — كيف تختار مقاسك؟</button></p>`:""}
  ${chosen?`<p class="pdChosen ok">اخترت: ${esc(variantLabel(v))}</p>`
  :`<p class="pdChosen">اختر ${groups.filter(g=>!sel[g.key]).map(g=>esc(g.name)).join(" ثم ")} لتفعيل زر الطلب.</p>`}
  <div class="pdBuyBox">
@@ -1724,7 +1761,7 @@ function viewProduct(id){
  </select>
  ${pdWilaya?`<div class="pdDtype">
  <button type="button" class="pdDtypeBtn ${effType==="desk"?"on":""}" data-pdtype="desk" ${deskOk?"":"disabled"}>
- ${esc(EDITOR.checkoutLabels.desk)}<small>${deskOk?fmt(fees[1]):"فقط متوفر في هذه الولاية"}</small></button>
+ ${esc(EDITOR.checkoutLabels.desk)}<small>${deskOk?fmt(fees[1]):"غير متوفر في هذه الولاية"}</small></button>
  <button type="button" class="pdDtypeBtn ${effType==="home"?"on":""}" data-pdtype="home">
  ${esc(EDITOR.checkoutLabels.home)}<small>${fees?fmt(fees[0]):"يُؤكد عبر واتساب"}</small></button>
  </div>
@@ -1784,13 +1821,14 @@ function viewProduct(id){
  <h3 class="sumTitle">${esc(EDITOR.checkoutLabels.summary)}</h3>
  <div class="summary liveSummary" id="qfSum" aria-live="polite"></div>
  ${inspectLineHTML()}
+ ${paymentMethodsHTML()}
  ${antiBotHTML()}
  <p class="err" id="qfErr"></p>
  <div class="quickBottom">
  ${qtyStepperHTML(qty,chosen?v.stock:0,{minus:"qfMinus",plus:"qfPlus",input:"qfQty"})}
  <button class="btn quickSubmit" type="submit">${esc(EDITOR.checkoutLabels.submit)}</button>
  </div>
- <p class="quickAlt">تفضلن السلة؟ زرّا «اشترِ الآن» و«أضف إلى السلة» في الأعلى يبقيان متاحين،
+ <p class="quickAlt">تفضلن السلة؟ زرّا «اشترِ الآن» و«أضف إلى السلة» في الأعلى يبقىان متاحين،
  وإتمام الطلب العادي من <a href="#/checkout">صفحة إتمام الطلب</a>.</p>
  </form>
  <p><a href="#/track">تتبع طلبك بعد الشراء</a> · تُحسب رسوم التوصيل النهائية بحسب البلدية وتظهر في استمارة الطلب قبل التأكيد.</p>
@@ -1887,7 +1925,7 @@ function viewCart(){
  let nv=pickVariantByOptions(groups,vars,wantSel);
  if(!nv.id||nv.stock<=0) // التركيبة الدقيقة نافدة: أول تركيبة متوفرة بالقيمة الجديدة
  nv=vars.find(v=>variantOptionsMap(v)[key]===value&&v.stock>0)||{};
- if(!nv.id||nv.stock<=0){ alert("هذه التركيبة فقط متوفرة"); viewCart(); return; }
+ if(!nv.id||nv.stock<=0){ alert("هذه التركيبة غير متوفرة"); viewCart(); return; }
  const line=cart.find(i=>i.variant_id===vid);
  const other=cart.find(i=>i.variant_id===nv.id&&i!==line);
  const want=(other?other.qty:0)+line.qty;
@@ -1955,12 +1993,18 @@ function viewCheckout(){
  appliedDiscount=data;msg.textContent="تم تطبيق التخفيض ✓";refresh();};
  const el = n => f.querySelector(`[name="${n}"]`);
  let communeNames = [];
- const discountAmount=s=>!appliedDiscount?0:Math.min(s,appliedDiscount.kind==="percent"?Math.round(s*appliedDiscount.value/100):appliedDiscount.value);
+ const discountAmount=s=>{ if(!appliedDiscount)return 0;
+ if(appliedDiscount.kind==="percent")return Math.min(s,Math.round(s*appliedDiscount.value/100));
+ if(appliedDiscount.kind==="bogo"){ const units=lines.flatMap(l=>Array(l.qty).fill(variantPrice(l.p,l.v))).sort((a,b)=>a-b);
+ const freeCount=Math.floor(units.length/2); return Math.min(s,units.slice(0,freeCount).reduce((a,x)=>a+x,0)); }
+ if(appliedDiscount.kind==="free_shipping")return 0;
+ return Math.min(s,Number(appliedDiscount.value)||0); };
+ const discountFreeShip=()=>appliedDiscount&&appliedDiscount.kind==="free_shipping";
  function refresh(){
  const wid = Number(el("wilaya").value) || 0;
  const fees = FEES[wid];
  const deskOk = !!(fees && fees[1] > 0);
- document.getElementById("feeDesk").textContent = fees ? (deskOk ? "("+fmt(fees[1])+")" : "(فقط متوفر)") : "(يُؤكد عبر واتساب)";
+ document.getElementById("feeDesk").textContent = fees ? (deskOk ? "("+fmt(fees[1])+")" : "(غير متوفر)") : "(يُؤكد عبر واتساب)";
  document.getElementById("feeHome").textContent = fees ? "("+fmt(fees[0])+")" : "(يُؤكد عبر واتساب)";
  document.getElementById("lblDesk").className = deskOk ? ((f.querySelector('input[name="dtype"]:checked')||{}).value==="desk"?"on":"") : "off";
  document.getElementById("lblHome").className = (f.querySelector('input[name="dtype"]:checked')||{}).value==="home" ? "on" : "";
@@ -1981,7 +2025,7 @@ function viewCheckout(){
  (wid && !fees ? "التوصيل إلى هذه الولاية يتم يدوياً، وسيُؤكد السعر معك عبر واتساب" : "");
  const baseFee = noShip ? 0 : (fees && dtype ? (dtype==="desk" ? fees[1] : fees[0]) : null);
  const feeCalc = deliveryFeeCalc(baseFee, sub-discountAmount(sub), cartWeightKg(lines));
- const fee = feeCalc.fee;
+ const fee = discountFreeShip()&&baseFee!==null?0:feeCalc.fee;
  document.getElementById("sum").innerHTML =
  lines.map(l=>`<div><span>${esc(l.p.name)} — ${esc(variantLabel(l.v))} × ${l.qty}</span><b>${fmt(variantPrice(l.p,l.v)*l.qty)}</b></div>`).join("") +
  (appliedDiscount?`<div><span>تخفيض ${esc(appliedDiscount.code)}</span><b>−${fmt(discountAmount(sub))}</b></div>`:"") +
@@ -2029,7 +2073,7 @@ function viewCheckout(){
  wilaya_id:noShip?null:wid, wilaya_name:noShip?null:WILAYAS[wid-1],
  commune:noShip?null:commune,
  delivery_type:noShip?noShipType:dtype, address:el("address").value.trim()||null,
- custom_fields:custom.fields,
+ custom_fields:custom.fields, payment_method:(f.querySelector('input[name="paymethod"]:checked')||{}).value||"cod",
  items:lines.map(l=>{ const x=parseVariant(l.v); return {product:l.p.name, product_type:productType(l.p), variant:optionsName(x.options), options:x.options, color:x.color, size:x.size, variant_id:l.variant_id, qty:l.qty, price:variantPrice(l.p,l.v)}; }),
  subtotal:sub, delivery_fee:fee||0, total, status:"new", utm:utmParams(),
  risk_score:Math.max(clientRisk(name,phone,el("address").value,dtype).score,Number(guard.risk)||0),
@@ -2037,9 +2081,9 @@ function viewCheckout(){
  ...(appliedDiscount?{discount_code:appliedDiscount.code,discount_amount:discAmt}:{}) };
  let saved = false;
  if (sb){ let {error} = await sb.from("orders").insert(order);
- if (error){ const o2={...order}; delete o2.custom_fields; delete o2.risk_score; delete o2.risk_reasons; delete o2.customer_email;
+ if (error){ const o2={...order}; delete o2.custom_fields; delete o2.risk_score; delete o2.risk_reasons; delete o2.customer_email; delete o2.payment_method;
  if (o2.discount_code){ delete o2.discount_code; delete o2.discount_amount; }
- // قبل schema v13: رقمي/خدمة يُحفظ كتوصيل مكتب دون رسم أي لا يضيع الطلب
+ // قبل schema v13: رقمي/خدمة يُحفظ كتوصيل مكتب دون رسم حتى لا يضيع الطلب
  if (noShip){ o2.wilaya_id=o2.wilaya_id||28; o2.wilaya_name=o2.wilaya_name||WILAYAS[27];
  o2.commune=o2.commune||"رقمي/خدمة"; o2.delivery_type="desk"; }
  ({error} = await sb.from("orders").insert(o2)); }
@@ -2080,7 +2124,7 @@ function viewBlog(){
 }
 function viewPage(slug){
  const pg=PAGES.find(x=>String(pageSlug(x))===String(slug));
- if(!pg){app.innerHTML=`<h1>هذه الصفحة فقط موجودة</h1><p><a class="btn" href="#/">عد إلى المتجر</a></p>`;return;}
+ if(!pg){app.innerHTML=`<h1>هذه الصفحة غير موجودة</h1><p><a class="btn" href="#/">عد إلى المتجر</a></p>`;return;}
  setSeoMeta(pg.title+" — "+EDITOR.identity.name,String(pg.body||"").replace(/[*#]/g,"").slice(0,160));
  app.innerHTML=`<article class="infoBox"><h1>${esc(pg.title)}</h1>
  <div class="richDesc">${richText(pg.body||"")}</div></article>
@@ -2128,7 +2172,7 @@ function viewTrack(){
  const err=document.getElementById("trackErr"), box=document.getElementById("trackResult");
  err.textContent=""; box.innerHTML="<p>جاري البحث…</p>";
  const phone=form.querySelector('[name="phone"]').value.trim(), code=form.querySelector('[name="code"]').value.trim();
- if(!sb){ err.textContent="التتبع فقط متوفر الآن، تواصل معنا عبر واتساب"; box.innerHTML=""; return; }
+ if(!sb){ err.textContent="التتبع غير متوفر الآن، تواصل معنا عبر واتساب"; box.innerHTML=""; return; }
  let data,error;
  try{ ({data,error}=await sb.functions.invoke("track-order",{body:{phone,tracking:code}})); }
  catch(ex){ error=ex; }
@@ -2214,7 +2258,7 @@ const navIcon = k => `<svg class="navIco" viewBox="0 0 24 24" fill="none" stroke
 /* شجرة الشريط الجانبي: أقسام رئيسية + قوائم فرعية قابلة للطي (تصميم أصلي) */
 const NAV_TREE = [
  {key:"", label:"الرئيسية"},
- {key:"orders", label:"الطلبات", children:[["drafts","مسودات الطلبات"],["abandoned","طلبات فقط مكتملة"],["customers","العملاء"],["segments","شرائح العملاء"],["spam","سبام"]]},
+ {key:"orders", label:"الطلبات", children:[["drafts","مسودات الطلبات"],["abandoned","طلبات غير مكتملة"],["customers","العملاء"],["segments","شرائح العملاء"],["spam","سبام"]]},
  {key:"tracking", label:"التتبع"},
  {key:"products", label:"المنتجات", children:[["collections","المجموعات"],["categories","التصنيفات"],["offers","العروض"],["inventory","المخزون"],["reviews","آراء العملاء"],["transfers","تحويلات المخزون"],["gift-cards","بطاقات الهدايا"]]},
  {key:"landings", label:"صفحات الهبوط"},
@@ -2230,7 +2274,7 @@ const NAV_TREE = [
  {key:"apps", label:"التكاملات والتطبيقات"},
  {key:"import", label:"الاستيراد"},
  {key:"settings", label:"الإعدادات", children:[["store-details","تفاصيل المتجر"],["locations","المواقع"],["shipping-zones","مناطق وأسعار الشحن"],["taxes","الضرائب"],["checkout-settings","إعدادات الطلب"],["notifications","الإشعارات"],["account","حسابي"],["users","المستعملون والصلاحيات"],["general","الإعدادات العامة"],["policies","السياسات"],["pixels","البكسلات والتتبع"],["domains","رابط المتجر والنطاق"],
- ["plan","الاشتراك والخطة"],["statuses","تخصيص الحالات"],["settings-inventory","المخزون"],
+ ["plan","الاشتراك والخطة"],["payment-methods","طرق الدفع"],["delivery-companies","شركات التوصيل"],["currencies","العملات"],["redirects","إعادة التوجيه SEO"],["statuses","تخصيص الحالات"],["settings-inventory","المخزون"],
  ["spam-protection","الحماية من السبام"],["security","الأمان والتحقق"],["seo","SEO وخريطة الموقع"],["activity","سجل النشاط"]]}];
 const navHref = k => "#/admin" + (k ? "/"+k : "");
 let navOpen = null; // مجموعات مفتوحة في الشريط (null = الكل مفتوح افتراضياً)
@@ -2244,12 +2288,14 @@ async function sbAll(table, orderCol){
  } catch(e){ return []; }
 }
 async function loadAdmin(){
- const [orders, prods, vars, costs, expenses, blacklist, notes, events, settings, landings, discounts, pages, reviews, incomplete, activity, newsletter] = await Promise.all([
+ const [orders, prods, vars, costs, expenses, blacklist, notes, events, settings, landings, discounts, pages, reviews, incomplete, activity, newsletter, callLog, teamMembers, giftCards, invLocations, stockTransfers] = await Promise.all([
  sbAll("orders","created_at"), sbAll("products","created_at"), sbAll("variants"),
  sbAll("product_costs"), sbAll("expenses","spent_at"), sbAll("blacklist","created_at"),
  sbAll("customer_notes"), sbAll("events","created_at"), sbAll("settings"),
  sbAll("landings","created_at"), sbAll("discounts","created_at"), sbAll("pages","created_at"),
- sbAll("reviews","created_at"), sbAll("incomplete_orders","created_at"), sbAll("activity_log","created_at"), sbAll("newsletter_subscribers","created_at")]);
+ sbAll("reviews","created_at"), sbAll("incomplete_orders","created_at"), sbAll("activity_log","created_at"), sbAll("newsletter_subscribers","created_at"),
+ sbAll("call_log","created_at"), sbAll("team_members","created_at"), sbAll("gift_cards","created_at"),
+ sbAll("inventory_locations","created_at"), sbAll("stock_transfers","created_at")]);
  const settingsMap = Object.fromEntries(settings.map(s=>[s.key,s.value||""]));
  // مفتاح DHD: نترك فقط علم «محفوظ/لا» في الذاكرة، القيمة لا تبقى ولا تظهر في الصفحة
  const dhdTokenSaved = !!(settingsMap.dhd_api_token||"").trim();
@@ -2259,13 +2305,13 @@ async function loadAdmin(){
  delete settingsMap.ai_api_key;
  const waApiTokenSaved = !!(settingsMap.wa_api_token||"").trim();
  delete settingsMap.wa_api_token;
- A = {orders, prods, vars, expenses, blacklist, notes, events, landings, reviews:reviews||[], discounts:discounts||[], pages:pages||[], incomplete:incomplete||[], activity:activity||[], newsletter:newsletter||[], dhdTokenSaved, aiKeySaved, waApiTokenSaved, autoValidateDhd,
+ A = {orders, prods, vars, expenses, blacklist, notes, events, landings, reviews:reviews||[], discounts:discounts||[], pages:pages||[], incomplete:incomplete||[], activity:activity||[], newsletter:newsletter||[], callLog:callLog||[], teamMembers:teamMembers||[], giftCards:giftCards||[], invLocations:invLocations||[], stockTransfers:stockTransfers||[], dhdTokenSaved, aiKeySaved, waApiTokenSaved, autoValidateDhd,
  costs:Object.fromEntries(costs.map(c=>[c.product_id,c.cost])),
  settings:settingsMap,
  v2: settings.length>0 || costs.length>0};
  return A;
 }
-/* سجل نشاط اللوحة (schema v13) — لا يعطّل شيئاً إذا الجدول فقط موجود */
+/* سجل نشاط اللوحة (schema v13) — لا يعطّل شيئاً إذا الجدول غير موجود */
 async function logActivity(action,details){
  try{await sb.from("activity_log").insert({action,details:details||null});}catch(e){}
 }
@@ -2376,7 +2422,7 @@ async function shipOrderDhd(order, btn){
  return false;
  }
  // نجح الإرسال: الدالة ضعت tracking، والحالة confirmed (تنتظر موافقة صاحب
- // المتجر في DHD) — ولا shipped فقط إذا التأكيد التلقائي مفعّل وتأكدت صح
+ // المتجر في DHD) — ولا shipped فقط إذا كان التأكيد التلقائي مفعّل وتأكدت صح
  order.tracking = data.tracking || order.tracking;
  order.status = data.validated ? "shipped" : "confirmed";
  if (!order.stock_deducted){
@@ -2531,20 +2577,17 @@ const unconfirmedLate = () => A.orders.filter(x=>x.status==="new" &&
 /* ===== ملصق الطرد للطباعة =====
  ملصق من المنصة بمعلومات الطلب ورقم التتبع. ملاحظة: DHD عندها
  ملصقها الرسمي (label API) — هذا للتنظيم واللصق على الطرد لديك،
- والملصق الرسمي يبقي الخاص بـ DHD عندما توافق على الطرد في منصتهم. */
+ والملصق الرسمي يبقى الخاص بـ DHD عندما توافق على الطرد في منصتهم. */
 function barcodeBars(text){
  let seed=0; for (const c of String(text)) seed=(seed*31+c.charCodeAt(0))>>>0;
  let bars=""; for (let i=0;i<48;i++){ seed=(seed*1103515245+12345)>>>0;
  bars+=`<i style="width:${1+(seed%4)}px"></i>`; }
  return bars;
 }
-function printLabel(x){
- let box=document.getElementById("printLabel");
- if (!box){ box=document.createElement("div"); box.id="printLabel"; document.body.appendChild(box); }
- box.innerHTML=`<div class="parcelLabel">
+function labelHTML(x){ return `<div class="parcelLabel">
  <div class="labelHead"><img src="assets/logo.png" alt=""><b>Lil Shopping</b>
  <span>الدفع عند الاستلام</span></div>
- <div class="labelRow"><span>المستلمة</span><b>${esc(x.customer_name)}</b></div>
+ <div class="labelRow"><span>المستلم</span><b>${esc(x.customer_name)}</b></div>
  <div class="labelRow"><span>الهاتف</span><b dir="ltr">${esc(x.phone)}</b></div>
  <div class="labelRow"><span>الولاية / البلدية</span>
  <b>${x.wilaya_id} ${esc(x.wilaya_name||WILAYAS[x.wilaya_id-1]||"")} — ${esc(x.commune)}</b></div>
@@ -2556,16 +2599,14 @@ function printLabel(x){
  <div class="trackingText" dir="ltr">${esc(x.tracking)}</div>`
  :`<div class="trackingText">رقم الطلب: ${esc(x.id)} — رقم التتبع يظهر بعد الإرسال لـDHD</div>`}
  <small>ملصق تنظيمي من منصة Lil Shopping — الملصق الرسمي الخاص بـ DHD يخرج من منصتهم بعد الموافقة.</small>
- </div>`;
- window.print();
-}
+ </div>`; }
+function printLabel(x){ let box=document.getElementById("printLabel");
+ if (!box){ box=document.createElement("div"); box.id="printLabel"; document.body.appendChild(box); }
+ box.innerHTML=labelHTML(x); window.print(); }
 const labelBtn = x => `<button class="btn small ghost" data-printlabel="${x.id}">طباعة الملصق</button>
  <button class="btn small ghost" data-printinvoice="${x.id}">طباعة الفاتورة</button><br>`;
-function printInvoice(x){
- let box=document.getElementById("printLabel");
- if(!box){box=document.createElement("div");box.id="printLabel";document.body.appendChild(box);}
- const disc=Number(x.discount_amount)||0;
- box.innerHTML=`<div class="invoice">
+function invoiceHTML(x){ const disc=Number(x.discount_amount)||0;
+ return `<div class="invoice">
  <div class="labelHead"><img src="assets/logo.png" alt=""><b>Lil Shopping</b>
  <span>فاتورة / وصل طلب</span></div>
  <div class="labelRow"><span>رقم الطلب</span><b>${esc(x.id)}</b></div>
@@ -2583,9 +2624,16 @@ function printInvoice(x){
  <div class="labelTotal">المجموع عند الاستلام: ${fmt(x.total)}</div>
  ${x.tracking?`<div class="trackingText" dir="ltr">${esc(x.tracking)}</div>`:""}
  <small>الدفع عند الاستلام — شكراً لثقتك بـLil Shopping 🌸</small>
- </div>`;
- window.print();
-}
+ </div>`; }
+function printInvoice(x){ let box=document.getElementById("printLabel");
+ if(!box){box=document.createElement("div");box.id="printLabel";document.body.appendChild(box);}
+ box.innerHTML=invoiceHTML(x); window.print(); }
+function printLabels(list){let box=document.getElementById("printLabel");
+ if(!box){box=document.createElement("div");box.id="printLabel";document.body.appendChild(box);}
+ box.innerHTML=list.map(x=>labelHTML(x)).join('<div style="page-break-after:always"></div>');window.print();}
+function printInvoices(list){let box=document.getElementById("printLabel");
+ if(!box){box=document.createElement("div");box.id="printLabel";document.body.appendChild(box);}
+ box.innerHTML=list.map(x=>invoiceHTML(x)).join('<div style="page-break-after:always"></div>');window.print();}
 function bindPrintLabel(){
  app.querySelectorAll("[data-printlabel]").forEach(b=>b.onclick=()=>{
  const o=A.orders.find(x=>String(x.id)===b.dataset.printlabel); if(o) printLabel(o); });
@@ -2596,8 +2644,8 @@ function bindPrintLabel(){
 
 /* ===== تنبيهات الطلبات الجديدة + PWA =====
  اللوحة مفتوحة: فحص كل 30 ثانية، صوت + إشعار + شارة.
- بحدثحة: الإشعار والمنصة مغلقة تماماً يحتاج Push من خادم (VAPID) —
- تثبيت التطبيق (PWA) ياترك اللوحة تفتح كتطبيق ويعمل الإشعار
+ بصراحة: الإشعار والمنصة مغلقة تماماً يحتاج Push من خادم (VAPID) —
+ تثبيت التطبيق (PWA) يجعل اللوحة تفتح كتطبيق ويعمل الإشعار
  وهي في الخلفية، لكن ليس وهي مغلقة نهائياً. */
 let knownOrderIds = null, newOrderTimer = null, deferredInstall = null;
 function beep(){
@@ -2659,7 +2707,7 @@ async function browserNotify(title,body){
  new Notification(title,{body,icon:"assets/icon-192.png"}); return true; }
  return false;
 }
-/* تنبيهات عند فتح اللوحة: مخزون قليل/فقط مكتملة/زوار — مرة في اليوم لكل نوع */
+/* تنبيهات عند فتح اللوحة: مخزون قليل/غير مكتملة/زوار — مرة في اليوم لكل نوع */
 let notifAlertsChecked=false;
 async function checkNotificationAlerts(){
  if(notifAlertsChecked||!A) return; notifAlertsChecked=true;
@@ -2675,7 +2723,7 @@ async function checkNotificationAlerts(){
  low.length+" صنف مخزونه 1 أو نفد — راجع المخزون في اللوحة");
  const abandoned=(A.incomplete||[]).filter(x=>x.status==="abandoned");
  if(prefs.abandoned&&abandoned.length&&once("abandoned"))
- await browserNotify("طلبات فقط مكتملة",
+ await browserNotify("طلبات غير مكتملة",
  abandoned.length+" طلب غير مكتمل ينتظر الاسترداد بواتساب");
  const visitsToday=A.events.filter(x=>x.type==="visit"&&
  new Date(x.created_at).toDateString()===today).length;
@@ -2714,7 +2762,7 @@ function notifCard(){
  : "فعّل الإشعارات لكي يصلك طلب جديد بصوت وإشعار واللوحة مفتوحة (فحص كل 30 ثانية)."}</p>
  ${perm==="default"?`<button class="btn small" id="enableNotif">تفعيل إشعارات الطلبات</button>`:""}
  <button class="btn small ghost" id="installAppAdmin" ${deferredInstall?"":"hidden"}>تثبيت تطبيق المنصة</button>
- <p><small>بحدثحة: الإشعار والمنصة مغلقة تماماً يحتاج Push من خادم — تثبيت التطبيق
+ <p><small>بصراحة: الإشعار والمنصة مغلقة تماماً يحتاج Push من خادم — تثبيت التطبيق
  ياترك اللوحة على شاشتك الرئيسية ويعمل الإشعار وهي في الخلفية.</small></p></div>`;
 }
 function bindNotifCard(rerender){
@@ -2942,7 +2990,7 @@ function orderRow(x){
  ? `${dhdBadge(x)}${dhdBadge(x)?"<br>":""}<span class="badge">تتبع DHD: ${esc(x.tracking)}</span><br>`
  : (["new","confirmed"].includes(x.status)
  ? `<button class="btn small" data-shipdhd="${x.id}">إرسال لـDHD للموافقة</button><br>` : "")}
- ${waConfirmBtn(x)}
+ ${waConfirmBtn(x)}<button class="btn small ghost" data-timeline="${x.id}">الخط الزمني</button>
  ${notifyBtns(x)}
  ${labelBtn(x)}
  ${x.status!=="cancelled"?`<button class="btn small ghost" data-cancelorder="${x.id}">إلغاء الطلب</button><br>`:""}
@@ -2957,7 +3005,7 @@ function tabOrders(){
  adminShell("orders", `<h1 class="adminH">الطلبات (${list.length})</h1>
  <div class="toolbar">
  <button class="btn small" data-dhdsync>مزامنة حالة DHD</button>
- <span>وافقت على طرد في DHD ولا ألغيته؟ المزامنة تُجلب الحالة الجديدة هنا.</span></div>
+ <span>هل وافقت على طرد في DHD أو ألغيته؟ المزامنة تجلب الحالة الجديدة هنا.</span></div>
  <div class="toolbar">
  <input id="oq" type="search" placeholder="ابحث بالاسم/الهاتف/البلدية…" value="${esc(orderFilter.q)}">
  <select id="ostatus"><option value="">كل الحالات</option>
@@ -2966,7 +3014,13 @@ function tabOrders(){
  ${wilayas.map(w=>`<option value="${w}" ${orderFilter.wilaya===String(w)?"selected":""}>${w} ${WILAYAS[w-1]||""}</option>`).join("")}</select></div>
  <div class="toolbar"><span>إجراء جماعي على المحددة:</span>
  <select id="bulkStatus">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>
- <button class="btn small" id="bulkApply">طبّق</button></div>
+ <button class="btn small" id="bulkApply">طبّق الحالة</button>
+ <button class="btn small ghost" id="bulkLabels">طباعة ملصقات المحددة</button>
+ <button class="btn small ghost" id="bulkInvoices">طباعة فواتير المحددة</button>
+ <button class="btn small ghost" id="bulkCsv">تصدير المحددة CSV</button>
+ <input id="bulkTag" placeholder="وسم جماعي" style="max-width:150px">
+ <button class="btn small ghost" id="bulkTagApply">إضافة الوسم</button>
+ <label><input type="checkbox" id="checkAll"> تحديد الكل</label></div>
  <div id="historyBox"></div>
  <div style="overflow-x:auto"><table><tr><th></th><th>التاريخ</th><th>العميل</th><th>الهاتف</th><th>العنوان</th><th>المنتجات</th><th>المجموع</th><th>الحالة والمكالمة</th><th></th></tr>
  ${list.map(orderRow).join("")||'<tr><td colspan="9">لا توجد طلبات بهذا الفلتر</td></tr>'}</table></div>`);
@@ -2982,6 +3036,30 @@ function tabOrders(){
  const st=document.getElementById("bulkStatus").value;
  for(const id of ids){ const o=A.orders.find(x=>String(x.id)===id); if(o) await setOrderStatus(o,st); }
  await loadData(); rerender(); };
+ const selectedOrders=()=>[...app.querySelectorAll("[data-check]:checked")]
+ .map(c=>A.orders.find(x=>String(x.id)===c.dataset.check)).filter(Boolean);
+ document.getElementById("checkAll").onchange=e=>app.querySelectorAll("[data-check]")
+ .forEach(c=>c.checked=e.target.checked);
+ document.getElementById("bulkLabels").onclick=()=>{const l=selectedOrders();
+ if(!l.length){alert("حدد طلبًا على الأقل");return;}printLabels(l);};
+ document.getElementById("bulkInvoices").onclick=()=>{const l=selectedOrders();
+ if(!l.length){alert("حدد طلبًا على الأقل");return;}printInvoices(l);};
+ document.getElementById("bulkCsv").onclick=()=>{const l=selectedOrders();
+ if(!l.length){alert("حدد طلبًا على الأقل");return;}
+ csvDownload("orders-selected.csv",[["id","name","phone","wilaya","commune","items","total","status","tracking"],
+ ...l.map(o=>[o.id,o.customer_name,o.phone,o.wilaya_name,o.commune,
+ (o.items||[]).map(i=>i.product+" ("+itemVariantText(i)+") x"+i.qty).join(" + "),o.total,o.status,o.tracking||""])]);};
+ document.getElementById("bulkTagApply").onclick=async()=>{const l=selectedOrders();
+ const tag=document.getElementById("bulkTag").value.trim();
+ if(!l.length||!tag){alert("حدد طلبات واكتب الوسم");return;}
+ for(const o of l){const tags=[...new Set([...(o.tags||[]),tag])];
+ const {error}=await sb.from("orders").update({tags}).eq("id",o.id);if(!error)o.tags=tags;}
+ alert("تمت إضافة الوسم ✓");rerender();};
+ app.querySelectorAll("[data-timeline]").forEach(b=>b.onclick=()=>{
+ const o=A.orders.find(x=>String(x.id)===b.dataset.timeline);
+ document.getElementById("historyBox").innerHTML=orderTimelineHTML(o);bindPrintLabel();
+ app.querySelectorAll("[data-printinvoice]").forEach(x=>x.onclick=()=>printInvoice(o));
+ document.getElementById("historyBox").scrollIntoView({behavior:"smooth"});});
  app.querySelectorAll("[data-status]").forEach(s=>s.onchange=async()=>{
  const o=A.orders.find(x=>String(x.id)===s.dataset.status);
  await setOrderStatus(o,s.value); await loadData(); rerender(); });
@@ -2997,7 +3075,7 @@ function tabOrders(){
  app.querySelectorAll("[data-blacklist]").forEach(b=>b.onclick=async()=>{
  const phone=b.dataset.blacklist;
  if(!confirm("تضع الرقم "+phone+" في القائمة السوداء؟"))return;
- const {error}=await sb.from("blacklist").upsert({phone,reason:"طلب وهمية/مشبوهة"});
+ const {error}=await sb.from("blacklist").upsert({phone,reason:"طلب وهمي/مشبوه"});
  if(error) alert("لم يُنشأ — شغّل schema v2 أولاً");
  else { A.blacklist.push({phone}); rerender(); } });
  app.querySelectorAll("[data-savecall]").forEach(b=>b.onclick=async()=>{
@@ -3007,10 +3085,10 @@ function tabOrders(){
  const note=app.querySelector(`[data-note="${id}"]`).value.trim();
  const patch={call_outcome:outcome||null, callback_at:cb?new Date(cb).toISOString():null, notes:note||null};
  const {error}=await sb.from("orders").update(patch).eq("id",id);
- if(error){ alert("ما لم يُحفظ — شغّل schema v2 أولاً"); return; }
+ if(error){ alert("لم يُحفظ — شغّل schema v2 أولاً"); return; }
  Object.assign(o,patch);
  await sb.from("call_log").insert({order_id:id,outcome:outcome||"note",note:note||null,callback_at:patch.callback_at});
- alert("تحفظت المكالمة"); rerender(); });
+ alert("تم الحفظ المكالمة"); rerender(); });
  app.querySelectorAll("[data-history]").forEach(b=>b.onclick=()=>{
  const ph=b.dataset.history;
  const hist=A.orders.filter(x=>normPhone(x.phone)===ph);
@@ -3030,7 +3108,7 @@ function tabCustomers(){
  if(o.created_at>c.last)c.last=o.created_at; });
  const list=Object.values(byPhone).sort((a,b)=>b.spent-a.spent);
  adminShell("customers", `<h1 class="adminH">العملاء (${list.length})</h1>
- <div style="overflow-x:auto"><table><tr><th>الاسم</th><th>الهاتف</th><th>طلبات</th><th>مسلّمة</th><th>مجموع المشتريات</th><th>آخر طلب</th><th>ملاحظة</th></tr>
+ <div style="overflow-x:auto"><table><tr><th>الاسم</th><th>الهاتف</th><th>طلبات</th><th>مسلّمة</th><th>مجموع المشتريات</th><th>آخر طلب</th><th>ملاحظة ووسوم</th></tr>
  ${list.map(c=>{const n=A.notes.find(x=>normPhone(x.phone)===c.phone);
  const bl=A.blacklist.some(x=>normPhone(x.phone)===c.phone);
  return `<tr><td>${esc(c.name)}${bl?' <span class="badge riskHigh">قائمة سوداء</span>':""}</td>
@@ -3038,6 +3116,7 @@ function tabCustomers(){
  <td>${c.orders}</td><td>${c.delivered}</td><td>${fmt(c.spent)}</td>
  <td>${new Date(c.last).toLocaleDateString("fr-DZ")}</td>
  <td><input data-cnote="${esc(c.phone)}" value="${esc(n?n.note||"":"")}" placeholder="ملاحظة…">
+ <input data-ctags="${esc(c.phone)}" value="${esc(n?n.tags||"":"")}" placeholder="وسوم: VIP، متكرر">
  <button class="btn small" data-savecnote="${esc(c.phone)}">حفظ</button></td></tr>`;}).join("")
  ||'<tr><td colspan="7">لا توجد عملاء بعد</td></tr>'}</table></div>
  <h2>القائمة السوداء (${A.blacklist.length})</h2>
@@ -3046,8 +3125,9 @@ function tabCustomers(){
  app.querySelectorAll("[data-savecnote]").forEach(b=>b.onclick=async()=>{
  const phone=b.dataset.savecnote;
  const note=app.querySelector(`[data-cnote="${phone}"]`).value.trim();
- const {error}=await sb.from("customer_notes").upsert({phone,note,updated_at:new Date().toISOString()});
- if(error) alert("ما لم يُحفظ — شغّل schema v2 أولاً"); else alert("تحفظت"); });
+ const tags=app.querySelector(`[data-ctags="${phone}"]`).value.trim();
+ const {error}=await sb.from("customer_notes").upsert({phone,note,tags,updated_at:new Date().toISOString()});
+ if(error) alert("لم يُحفظ — شغّل schema v2 أولاً"); else alert("تم الحفظ"); });
  app.querySelectorAll("[data-unblack]").forEach(b=>b.onclick=async()=>{
  await sb.from("blacklist").delete().eq("phone",b.dataset.unblack);
  A.blacklist=A.blacklist.filter(x=>x.phone!==b.dataset.unblack); tabCustomers(); });
@@ -3283,7 +3363,7 @@ function productEditorHTML(){
  <span style="flex:1;min-width:150px"><label>السعر الحالي (دج) *</label>
  <input id="pePrice" type="number" min="0" value="${e.price}" placeholder="2800"></span>
  <span style="flex:1;min-width:150px"><label>السعر القديم (دج) — اختياري</label>
- <input id="peOldPrice" type="number" min="0" value="${e.old_price}" placeholder="فقط إذا كان حقيقي"></span>
+ <input id="peOldPrice" type="number" min="0" value="${e.old_price}" placeholder="فقط إذا كان حقيقيًا"></span>
  <span style="flex:1;min-width:150px"><label>التكلفة (خاصة، لا تظهر)</label>
  <input id="peCost" type="number" min="0" value="${e.cost}" placeholder="اختياري"></span>
  </div>
@@ -3310,7 +3390,7 @@ function productEditorHTML(){
  <div class="row"><label>الماركة</label>
  <input id="peBrand" value="${esc(e.brand)}" placeholder="اختر ماركة أو أنشئ واحدة"></div>
  <div class="row"><label>التصنيفات</label>
- <input id="peCat" value="${esc(e.category)}" placeholder="يوضع وحده من قالب النوع — يمكنك تغيّرو"></div>
+ <input id="peCat" value="${esc(e.category)}" placeholder="يوضع وحده من قالب النوع — يمكنك تغييره"></div>
  <div class="row"><label>الوسوم</label>
  <input id="peTags" value="${esc(e.tags)}" placeholder="أضف وسوماً مفصولة بفاصلة"></div>`)}
  ${peSection("إعدادات المنتج", `
@@ -3549,12 +3629,12 @@ function bindProductEditor(){
  let r=await sb.from("variants").upsert(v12); // schema v12
  if(r.error) r=await sb.from("variants").upsert(vfull); // قبل v12
  if(r.error) r=await sb.from("variants").upsert(vrow); // قبل schema v10
- if(r.error){ msg.textContent="المنتج تحفظ لكن قطعة ما لم يُحفظ: "+(r.error.message||"");
+ if(r.error){ msg.textContent="المنتج تم حفظ لكن قطعة لم يُحفظ: "+(r.error.message||"");
  btn.disabled=false; return; }
  }
  logActivity(e.id?"product_update":"product_create",name);
  productEdit=null; await loadAdmin(); await loadData(); tabProducts();
- alert("تحفظ المنتج ✓"); };
+ alert("تم حفظ المنتج ✓"); };
  document.getElementById("peSave").onclick=saveProduct;
  document.getElementById("peSave2").onclick=saveProduct;
 }
@@ -3664,14 +3744,14 @@ function tabFinance(){
  <div class="stat"><b>${fmt(cogs)}</b>تكلفة المنتج المسلّمة</div>
  <div class="stat"><b>${fmt(returnFees)}</b>رسوم إرجاع (${returned.length} × ${RETURN_FEE})</div>
  <div class="stat"><b>${fmt(expensesTotal)}</b>مصاريف</div>
- <div class="stat"><b>${fmt(profit)}</b>ربح تقاجعلي</div></div>
- ${missingCost?`<p class="err">تنبيه: ${missingCost} صنف مسلّم دون تكلفة مدخلة — الربح التقديري ناقص. دخّل التكاليف في «المنتجات والمخزون».</p>`:""}
+ <div class="stat"><b>${fmt(profit)}</b>ربح تقديري</div></div>
+ ${missingCost?`<p class="err">تنبيه: ${missingCost} صنف مسلّم دون تكلفة مدخلة — الربح التقديري ناقص. أدخل التكاليف في «المنتجات والمخزون».</p>`:""}
  <p>الربح التقديري = المبيعات المسلّمة − تكلفة المنتج − رسوم الإرجاع − المصاريف. سعر التوصيل لا يدخل لأنه يذهب لشركة التوصيل.</p>
  <h2>الربح اليومي — آخر 14 يوم</h2>
  <div class="summary"><div class="toolbar">
  <span><b>مصروف إعلانات اليوم:</b></span>
  <input id="adsDate" type="date" style="max-width:170px">
- <input id="adsAmount" type="number" min="0" placeholder="كم صرفت في الإعلان؟" style="max-width:200px">
+ <input id="adsAmount" type="number" min="0" placeholder="كم المشتريات في الإعلان؟" style="max-width:200px">
  <button class="btn small" id="addAds">+ سجّل إعلانات اليوم</button></div>
  <p><small>الصافي اليومي = مبيعات مسلّمة (بالتوصيل) − التوصيل − تكلفة المنتج
  − رسوم الإرجاع − المصاريف − الإعلانات. الإرجاع يتحسب بيوم الطلب.</small></p></div>
@@ -3700,7 +3780,7 @@ function tabFinance(){
  document.getElementById("adsDate").value=new Date().toISOString().slice(0,10);
  document.getElementById("addAds").onclick=async()=>{
  const amount=Number(document.getElementById("adsAmount").value)||0;
- if(!amount){alert("دخّل مبلغ الإعلانات");return;}
+ if(!amount){alert("أدخل مبلغ الإعلانات");return;}
  const row={label:"إعلانات",amount,category:"ads"};
  const d=document.getElementById("adsDate").value; if(d) row.spent_at=d;
  const {error}=await sb.from("expenses").insert(row);
@@ -3734,7 +3814,7 @@ function tabStats(){
  const topWil=Object.entries(wil).sort((a,b)=>b[1]-a[1]).slice(0,10);
  const ev=t=>A.events.filter(x=>x.type===t).length;
  const funnel=[["زيارات",ev("visit")],["مشاهدة منتج",ev("product_view")],
- ["بدء الطلب",ev("checkout_start")],["طلب مكتملة",ev("order")],["ضغط واتساب",ev("whatsapp_click")]];
+ ["بدء الطلب",ev("checkout_start")],["طلبات مكتملة",ev("order")],["ضغط واتساب",ev("whatsapp_click")]];
  const delivered=A.orders.filter(x=>x.status==="delivered").length;
  const decided=A.orders.filter(x=>["delivered","returned","cancelled"].includes(x.status)).length;
  adminShell("stats", `<h1 class="adminH">التحليلات</h1>
@@ -3751,12 +3831,12 @@ function tabStats(){
 
 function dhdTokenCard(){
  return `<div class="summary"><h3>التوصيل DHD — الإرسال للموافقة</h3>
- <p>ضع مفتاح DHD API الخاص بـك هنا مرة واحدة، وبعد ذلك زر «إرسال لـDHD للموافقة» في الطلبات
+ <p>ضع مفتاح DHD API الخاص بك هنا مرة واحدة، وبعد ذلك زر «إرسال لـDHD للموافقة» في الطلبات
  ينشئ الطلب في DHD ويعود رقم التتبع للوحة. <b>يُنشأ الطلب في DHD دون تأكيد،
- توافق عليه بنفسك في منصة DHD قبل الشحن</b> — لا تُشحن وحدها.</p>
+ توافق عليه بنفسك في منصة DHD قبل الشحن</b> — لا يُشحن تلقائيًا.</p>
  <div class="row"><label><input type="checkbox" id="autoValidateDhd" ${A.autoValidateDhd?"checked":""}>
- تأكيد تلقائي عند DHD (auto_validate_dhd) — معطّل افتراضياً؛ فعّلو فقط إذا حبيت
- يُؤكد الطلب ويُشحن وحدها دون موافقتك في DHD</label></div>
+ تأكيد تلقائي عند DHD (auto_validate_dhd) — معطّل افتراضياً؛ فعّله فقط إذا أردت
+ يُؤكد الطلب ويُشحن تلقائيًا دون موافقتك في DHD</label></div>
  <div class="row"><label>مفتاح DHD API</label>
  <input id="setDhdToken" type="password" autocomplete="off"
  placeholder="${A.dhdTokenSaved?"•••••••• (محفوظ — اكتب مفتاح جديد للتبديل)":"الصق المفتاح هنا"}"></div>
@@ -3774,7 +3854,7 @@ function bindDhdTokenForm(rerender){
  if(error){ toggle.checked=!toggle.checked; alert("لم يُحفظ الإعداد — شغّل schema v2 أولاً"); return; }
  A.autoValidateDhd=toggle.checked;
  alert(toggle.checked
- ? "تفعّل التأكيد التلقائي: الطلب المرسل لـDHD يُؤكد ويُشحن وحدها."
+ ? "تفعّل التأكيد التلقائي: الطلب المرسل لـDHD يُؤكد ويُشحن تلقائيًا."
  : "تطفى التأكيد التلقائي: يُنشأ الطلب في DHD وتوافق عليه بنفسك قبل الشحن.");
  rerender(); };
  const save=document.getElementById("saveDhdToken"); if(!save) return;
@@ -3786,7 +3866,7 @@ function bindDhdTokenForm(rerender){
  const {error}=await sb.from("settings").upsert({key:"dhd_api_token",value});
  input.value="";
  if(error){ alert("لم يُحفظ المفتاح — شغّل schema v2 أولاً"); save.disabled=false; save.textContent="حفظ مفتاح DHD"; return; }
- A.dhdTokenSaved=true; alert("تحفظ مفتاح DHD ✓"); rerender(); };
+ A.dhdTokenSaved=true; alert("تم حفظ مفتاح DHD ✓"); rerender(); };
  const clear=document.getElementById("clearDhdToken");
  if(clear) clear.onclick=async()=>{
  if(!confirm("هل تحذف مفتاح DHD؟ الإرسال المباشر يوقف حتى تضع مفتاح جديد.")) return;
@@ -3832,10 +3912,10 @@ function bindWhatsappForm(rerender){
  if(tok) rows.push({key:"wa_api_token",value:tok});
  const {error}=await sb.from("settings").upsert(rows);
  document.getElementById("waApiToken").value="";
- if(error){alert("ما لم يُحفظ — شغّل schema v6 أولاً");return;}
+ if(error){alert("لم يُحفظ — شغّل schema v6 أولاً");return;}
  rows.forEach(r=>{ if(r.key!=="wa_api_token") A.settings[r.key]=r.value; });
  if(tok) A.waApiTokenSaved=true;
- alert("تحفظت إعدادات واتساب ✓"); rerender(); };
+ alert("تم الحفظ إعدادات واتساب ✓"); rerender(); };
 }
 
 /* ===== تتبع الطلبات: تبويبات + بحث + فلاتر مثل منصات التوصيل =====
@@ -3951,7 +4031,7 @@ function tabTracking(){
  <label class="filterChip">تاريخ الشحن +
  <input id="tshipdate" type="date" value="${esc(f.shipDate)}" aria-label="فلتر تاريخ الشحن"></label>
  <button class="btn small ghost" data-dhdsync>حدّث الآن</button>
- <button class="btn small ghost" id="trackExport">تصاجعل CSV</button>
+ <button class="btn small ghost" id="trackExport">تصدير CSV</button>
  ${hasFilters?`<button class="btn small ghost" id="trackClear">مسح الفلاتر</button>`:""}
  </div>
  <p>«حدّث الآن» يزامن مرحلة كل طرد من DHD بنفس خطوات منصتهم، دون أن تدخل ليها كل مرة.
@@ -3987,7 +4067,7 @@ function tabTracking(){
  <button class="btn small" data-shipdhd="${x.id}">إرسال لـDHD للموافقة</button></div>`).join("")}</div>`:""}
  <div class="opCard"><h2>الطرود في الطريق والمنتهية</h2>
  ${inTransit.length?inTransit.map(orderCard).join("")
- :`<p class="emptyState">لا توجد طرود تحركت بعد — الطلب تبقي «جاهزة للإرسال» حتى توافق عليه في DHD وتتزامن.</p>`}
+ :`<p class="emptyState">لا توجد طرود تحركت بعد — الطلب تبقى «جاهزة للإرسال» حتى توافق عليه في DHD وتتزامن.</p>`}
  <p>يمكن للعميل تتبع طلبه بنفسه من <b>#/track</b> برقم هاتفه ورقم التتبع.</p></div>`);
  const rerender=()=>tabTracking();
  app.querySelectorAll("[data-tracktab]").forEach(b=>b.onclick=()=>{
@@ -4322,7 +4402,7 @@ function tabStoreEditor(draftIn){
  {key:"theme_bg",value:draft.appearance.bg}];
  let {error}=await sb.from("settings").upsert(rows);
  if(error){
- // قبل v17 قد يفشل مفتاح/صف جديد: نحفظ المرآة وننبه بحدثحة
+ // قبل v17 قد يفشل مفتاح/صف جديد: نحفظ المرآة وننبه بصراحة
  const retry=await sb.from("settings").upsert(rows.slice(1));
  btn.disabled=false;
  if(retry.error){ msg.textContent="لم يُحفظ — شغّل supabase-schema-v17.sql أولاً"; return; }
@@ -4333,7 +4413,7 @@ function tabStoreEditor(draftIn){
  editorDraft=draft;
  applyStoreEditor(draft);
  btn.disabled=false;
- msg.className="ok"; msg.textContent="تحفظ وتنشر في المتجر ✓";
+ msg.className="ok"; msg.textContent="تم حفظ وتنشر في المتجر ✓";
  refreshPreview();
  };
 }
@@ -4382,7 +4462,7 @@ function tabAppearance(){
  لكي توضع في assets وتتغير في المنتج.</p>
  <p><a class="btn small" href="#/admin/products">روح للمنتجات ›</a></p></div>
  <div class="opCard"><h2>اختيار A/B</h2>
- <p>جرّب نسختين من صفحة هبوط وقارن شكون تُجلب طلبات أكثر.</p>
+ <p>جرّب نسختين من صفحة هبوط وقارن أيهما يجلب طلبات أكثر.</p>
  <p><a class="btn small" href="#/admin/abtest">روح لاختيار A/B ›</a></p></div>`);
  app.querySelectorAll("[data-apply-theme]").forEach(b=>b.onclick=async()=>{
  const id=b.dataset.applyTheme;
@@ -4396,7 +4476,7 @@ function tabAppearance(){
  A.settings.store_theme=id;
  A.settings.theme_primary=A.settings.theme_accent=A.settings.theme_bg="";
  applyTheme(id,{});
- alert("تطبّق قالب «"+(THEMES.find(t=>t.id===id)||{}).name+"» ✓ — العملاء ياعرضواه في المتجر وصفحات الهبوط");
+ alert("تطبّق قالب «"+(THEMES.find(t=>t.id===id)||{}).name+"» ✓ — العملاء يرونه في المتجر وصفحات الهبوط");
  tabAppearance(); });
  document.getElementById("saveCustomColors").onclick=async()=>{
  const rows=[
@@ -4407,7 +4487,7 @@ function tabAppearance(){
  if(error){alert("لم تُحفظ الألوان — شغّل schema v9 أولاً");return;}
  rows.forEach(r=>{ A.settings[r.key]=r.value; });
  applyTheme(current,{primary:rows[0].value,accent:rows[1].value,bg:rows[2].value});
- alert("تحفظو الألوان المخصصة ✓"); tabAppearance(); };
+ alert("تم حفظو الألوان المخصصة ✓"); tabAppearance(); };
  const reset=document.getElementById("resetCustomColors");
  if(reset) reset.onclick=async()=>{
  const {error}=await sb.from("settings").upsert([
@@ -4421,51 +4501,82 @@ function tabAppearance(){
  if(!value){alert("اكتب اسم المتجر");return;}
  const {error}=await sb.from("settings").upsert({key:"store_name",value});
  if(error){alert("لم يُحفظ — شغّل schema v2 أولاً");return;}
- A.settings.store_name=value; alert("تحفظ اسم المتجر ✓"); tabAppearance(); };
+ A.settings.store_name=value; alert("تم حفظ اسم المتجر ✓"); tabAppearance(); };
 }
 
 function tabInventory(tab){
+ const lowThreshold=Number(A.settings.low_stock_threshold)||2;
+ const lowVars=A.vars.filter(v=>v.stock<=lowThreshold);
  adminShell(tab||"inventory", `<h1 class="adminH">المخزون</h1>
+ <div class="stats"><div class="stat"><b>${A.vars.reduce((a,v)=>a+(v.stock||0),0)}</b>مجموع القطع</div>
+ <div class="stat"><b>${lowVars.length}</b>صنف عند حد التنبيه أو أقل</div>
+ <div class="stat"><b>${A.vars.filter(v=>v.stock<=0).length}</b>صنف نافد</div></div>
+ <div class="opCard"><div class="toolbar"><label>حد تنبيه المخزون المنخفض</label>
+ <input id="lowThreshold" type="number" min="0" value="${lowThreshold}" style="max-width:110px">
+ <button class="btn small" id="saveLowThreshold">حفظ الحد</button>
+ <button class="btn small ghost" id="exportInventory">تصدير المخزون CSV</button>
+ <button class="btn small ghost" id="exportReorder">قائمة إعادة الطلب CSV</button>
+ <a class="btn small ghost" href="#/admin/transfers">المواقع والتحويلات ›</a></div>
+ ${lowVars.length?`<p class="err">تنبيه: ${lowVars.length} صنف يحتاج إعادة طلب.</p>`:`<p class="ok">لا توجد تنبيهات مخزون منخفض.</p>`}</div>
  <div class="opCard">
  ${A.vars.length?`<div style="overflow-x:auto"><table><tr><th>المنتج</th><th>اللون/القياس</th><th>المخزون</th><th>الحالة</th><th></th></tr>
  ${A.vars.map(v=>{const p=A.prods.find(x=>x.id===v.product_id);
  return `<tr><td>${esc(p?p.name:"")}</td><td>${esc(v.name)}</td>
  <td><input type="number" min="0" value="${v.stock}" data-invstock="${v.id}" style="width:90px"></td>
- <td>${v.stock<=0?'<span class="badge riskHigh">نفد</span>':v.stock<=1?'<span class="badge riskMed">قليل</span>':'<span class="badge riskLow">متوفر</span>'}</td>
+ <td>${v.stock<=0?'<span class="badge riskHigh">نفد</span>':v.stock<=lowThreshold?'<span class="badge riskMed">قليل</span>':'<span class="badge riskLow">متوفر</span>'}</td>
  <td><button class="btn small" data-saveinv="${v.id}">حفظ</button></td></tr>`;}).join("")}</table></div>`
  :`<p class="emptyState">لا توجد ألوان/قياسات بعد — أضف منتج من قسم المنتجات.</p>`}
  <p>المخزون ينقص وحده عندما تأكد طلب أو ترسله لـDHD، ويعود عندما تلغي أو يعود.</p></div>`);
+ document.getElementById("saveLowThreshold").onclick=async()=>{
+ try{await saveSetting("low_stock_threshold",String(Math.max(0,Number(document.getElementById("lowThreshold").value)||0)));
+ alert("تم حفظ حد التنبيه ✓");tabInventory(tab);}
+ catch(e){alert("لم يُحفظ — شغّل supabase-schema-v20.sql أولاً");}};
+ document.getElementById("exportInventory").onclick=()=>csvDownload("inventory.csv",
+ [["product","variant","sku","stock"],...A.vars.map(v=>{const pr=A.prods.find(x=>x.id===v.product_id);
+ return [pr?pr.name:"",v.name,v.sku||"",v.stock];})]);
+ document.getElementById("exportReorder").onclick=()=>csvDownload("reorder.csv",
+ [["product","variant","sku","stock","suggested_qty"],...lowVars.map(v=>{
+ const pr=A.prods.find(x=>x.id===v.product_id);
+ return [pr?pr.name:"",v.name,v.sku||"",v.stock,Math.max(5,lowThreshold*3-v.stock)];})]);
  app.querySelectorAll("[data-saveinv]").forEach(b=>b.onclick=async()=>{
  const id=b.dataset.saveinv;
  const stock=Math.max(0,Number(app.querySelector(`[data-invstock="${id}"]`).value)||0);
  const {error}=await sb.from("variants").update({stock}).eq("id",id);
  if(error){alert("لم يُحفظ المخزون");return;}
  const v=A.vars.find(x=>x.id===id); if(v)v.stock=stock;
- alert("تحفظ المخزون ✓"); tabInventory(tab); });
+ alert("تم حفظ المخزون ✓"); tabInventory(tab); });
 }
 
 function tabTeam(){
- const roles=[
- ["المالك","كل شيء: الطلبات، المالية، الإعدادات، المفاتيح","مفعّل — حسابك أنت فقط"],
- ["ماجعل","الطلبات والمنتجات والتتبع، دون مفاتيح سرية","قريباً"],
- ["تأكيد الطلبات","الاتصال بالعملاء وتأكيد/إلغاء الطلبات فقط","قريباً"],
- ["مالية","المالية والتقارير فقط، دون تعديل منتجات","قريباً"],
- ["مشاهدة","عرض الطلبات والتتبع دون تعديل","قريباً"]];
+ const roles=[["المالك","كل شيء: الطلبات، المالية، الإعدادات، المفاتيح"],
+ ["معاون","الطلبات والمنتجات والتتبع، دون مفاتيح سرية"],
+ ["تأكيد الطلبات","الاتصال بالعملاء وتأكيد/إلغاء الطلبات فقط"],
+ ["مالية","المالية والتقارير فقط، دون تعديل منتجات"],
+ ["مشاهدة","عرض الطلبات والتتبع دون تعديل"]];
+ const members=A.teamMembers||[];
  adminShell("team", `<h1 class="adminH">الفريق والصلاحيات</h1>
  <div class="opCard"><h2>أعضاء الفريق</h2>
  <div class="checkRow"><span class="checkMark">✓</span><span class="checkText">
- <b>صاحب المتجر (المالك)</b><small>الدخول الوحيد الحالي — اللوحة لا تظهر للعملاء،
- وأي حساب آخر يُرفض ويُسجَّل خروجه.</small></span>
+ <b>صاحب المتجر (المالك)</b><small>الدخول الوحيد المفعّل حاليًا؛ أي حساب آخر يُرفض.</small></span>
  <span class="badge riskLow">مفعّل</span></div>
- <div class="toolbar"><input placeholder="بريد عضو جديد (قريباً)" disabled style="max-width:280px">
- <select disabled><option>تأكيد الطلبات</option><option>ماجعل</option><option>مالية</option><option>مشاهدة</option></select>
- <button class="btn small" disabled>دعوة عضو — قريباً</button></div>
- <p class="emptyState">دعوات الفريق فقط مفعّلة بعد بحدثحة: تفعيلها يحتاج حسابات
- Supabase Auth إضافية وسياسات صلاحيات لكل دور، أي لا يرى المعاون المالية أو المفاتيح.</p></div>
- <div class="opCard"><h2>الأدوار المخططة</h2>
- <div style="overflow-x:auto"><table><tr><th>الدور</th><th>الصلاحيات</th><th>الحالة</th></tr>
- ${roles.map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("")}
- </table></div></div>`);
+ ${members.map(m=>`<div class="checkRow"><span class="checkText"><b>${esc(m.email)}</b>
+ <small>${esc(m.role)} · ${esc(m.status||"pending")}</small></span>
+ <button class="btn small danger" data-teamdel="${m.id}">حذف الدعوة</button></div>`).join("")}
+ <div class="toolbar"><input id="teamEmail" type="email" placeholder="بريد عضو جديد" style="max-width:280px">
+ <select id="teamRole">${roles.slice(1).map(r=>`<option>${r[0]}</option>`).join("")}</select>
+ <button class="btn small" id="teamInvite">حفظ دعوة معلّقة</button></div>
+ <p class="emptyState">الدعوة تُحفظ هنا كطلب معلّق. تفعيل دخول العضو يحتاج إنشاء حسابه في Supabase Auth وتوسيع سياسات الصلاحيات لكل دور؛ حتى ذلك الحين لا يستطيع الدخول إلى اللوحة.</p></div>
+ <div class="opCard"><h2>مصفوفة الأدوار</h2><div style="overflow-x:auto"><table>
+ <tr><th>الدور</th><th>الصلاحيات</th></tr>
+ ${roles.map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td></tr>`).join("")}</table></div></div>`);
+ document.getElementById("teamInvite").onclick=async()=>{
+ const email=document.getElementById("teamEmail").value.trim().toLowerCase();
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){alert("اكتب بريدًا صحيحًا");return;}
+ const {error}=await sb.from("team_members").insert({email,role:document.getElementById("teamRole").value,status:"pending"});
+ if(error){alert("لم تُحفظ — شغّل supabase-schema-v20.sql أولاً");return;}
+ await loadAdmin();tabTeam();};
+ app.querySelectorAll("[data-teamdel]").forEach(b=>b.onclick=async()=>{
+ await sb.from("team_members").delete().eq("id",b.dataset.teamdel);await loadAdmin();tabTeam();});
 }
 function tabShipping(){
  const shipped=A.orders.filter(x=>x.tracking).length;
@@ -4489,10 +4600,10 @@ function tabShipping(){
  <p>المفتاح يُحفظ في قاعدة بياناتك ولا يظهر للعملاء. لا ترسله في المحادثة.</p></div>
  <div class="opCard"><h2>كيف يعمل الإرسال</h2>
  <p>1) أكّد الطلب مع العميل بالهاتف. 2) اضغط «إرسال لـDHD للموافقة» في الطلبات:
- يُنشأ الطلب في DHD دون تأكيد ويعود رقم التتبع، والحالة تبقي «مؤكد» والمخزون ينقص.
+ يُنشأ الطلب في DHD دون تأكيد ويعود رقم التتبع، والحالة تبقى «مؤكد» والمخزون ينقص.
  3) ادخل لمنصة DHD ووافق عليها بنفسك قبل الشحن، وبعد ذلك بدّل حالتها لـ«تم الشحن» هنا.
  التأكيد التلقائي معطّل افتراضياً ولا يعمل إلا إذا فعّلته بنفسك في الأعلى.
- الولايات 50/54/56 توصيلها يدوي، والمكتب فقط متوفر في بني عباس والمغير.</p></div>`);
+ الولايات 50/54/56 توصيلها يدوي، والمكتب غير متوفر في بني عباس والمغير.</p></div>`);
  bindDhdTokenForm(tabShipping);
  bindWhatsappForm(tabShipping);
 }
@@ -4533,10 +4644,18 @@ function tabApps(){
  ${row(A.aiKeySaved,"الذكاء الاصطناعي (صفحات الهبوط)",
  A.aiKeySaved?"التوليد بنموذج لغوي من صورة المنتج":"دون مفتاح: توليد ذكي بقالب من بيانات المنتج","#/admin/settings","الإعدادات")}
  </div>
+ <div class="opCard"><h2>الدفع والعملات والتوصيل اليدوي</h2>
+ ${row(paymentMethodsCfg().cod,"الدفع عند الاستلام","مفعّل في صفحة الطلب","#/admin/payment-methods","طرق الدفع")}
+ ${row(paymentMethodsCfg().bank,"تحويل بنكي / CCP","يظهر للعميل ويُؤكد عبر واتساب","#/admin/payment-methods","الإعداد")}
+ ${row((parseJsonSetting("delivery_companies",[])).length>0,"شركات توصيل يدوية",
+ (parseJsonSetting("delivery_companies",[])).length+" شركة مسجلة دون API","#/admin/delivery-companies","الشركات")}
+ ${row((parseJsonSetting("currencies",[])).length>1,"عملات العرض","تحويل تقريبي بسعر صرف يدخله المالك","#/admin/currencies","العملات")}
+ ${row((parseJsonSetting("seo_redirects",[])).length>0,"إعادة توجيه SEO","روابط قديمة إلى روابط جديدة","#/admin/redirects","الإعداد")}
+ </div>
  <div class="opCard"><h2>Webhooks ومفاتيح API</h2>
- <p class="emptyState">قريباً — غير مفعّل بعد بحدثحة. لا توجد مفاتيح API للمنصة
+ <p class="emptyState">قريباً — غير مفعّل بعد بصراحة. لا توجد مفاتيح API للمنصة
  ولا توجد Webhooks خارجية الآن، أي لا نعطيك مفتاحاً وهمياً لا يعمل.</p>
- <p>ما يعمل الآن: تصاجعل CSV/Google Sheets من <a href="#/admin/import">الاستيراد والتصاجعل</a>،
+ <p>ما يعمل الآن: تصدير CSV/Google Sheets من <a href="#/admin/import">الاستيراد والتصدير</a>،
  وربط DHD والبكسلات وواتساب من الأعلى. عند الحاجة الحقيقية (محاسبة/CRM)،
  تُبنى Webhooks كدالة خادم موقعة بمفتاح سري لديك في Supabase.</p></div>
  <div class="opCard"><h2>تكاملات أخرى</h2>
@@ -4556,7 +4675,7 @@ function backupJSON(){
  return JSON.stringify({app:"lil-shopping", version:8,
  exported_at:new Date().toISOString(),
  orders:A.orders, products:A.prods, variants:A.vars,
- customers:customerAgg(), expenses:A.expenses, discounts:A.discounts,
+ customers:customerAgg(), expenses:A.expenses, discounts:A.discounts, teamMembers:A.teamMembers||[], giftCards:A.giftCards||[], inventoryLocations:A.invLocations||[], stockTransfers:A.stockTransfers||[],
  landings:A.landings, reviews:A.reviews, settings}, null, 2);
 }
 function productsCsv(){
@@ -4598,7 +4717,7 @@ async function restoreBackup(data){
  return done;
 }
 function tabImport(){
- adminShell("import", `<h1 class="adminH">الاستيراد والتصاجعل</h1>
+ adminShell("import", `<h1 class="adminH">الاستيراد والتصدير</h1>
  <div class="opCard"><h2>نسخ احتياطي كامل</h2>
  <p>نزّل نسخة من طلباتك ومنتجاتك وعملاءك وإعداداتك (دون مفاتيح سرية —
  مفتاح DHD وAI وواتساب لا يدخلان في النسخة أبداً). اتركها لديك،
@@ -4615,7 +4734,7 @@ function tabImport(){
  <p>يعود المنتجات والألوان والطلبات (يغيّر الموجود بنفس الرقم، ما يحذف شيئاً).</p>
  <input type="file" id="restoreFile" accept=".json,application/json">
  <p id="restoreMsg"></p></div>
- <div class="opCard"><h2>تصاجعل الطلبات (CSV)</h2>
+ <div class="opCard"><h2>تصدير الطلبات (CSV)</h2>
  <p>نزّل كل الطلبات في ملف يفتح في Excel.</p>
  <button class="btn" id="exportCsv">تنزيل CSV (${A.orders.length} طلب)</button></div>
  <div class="opCard"><h2>استيراد طلبات (CSV)</h2>
@@ -4689,7 +4808,7 @@ const DEFAULT_LP_FAQ = [
  {q:"كيف أدفع؟", a:"الدفع عند الاستلام: تدفع عند وصول الطلب إليك."},
  {q:"كم تبلغ رسوم التوصيل؟", a:"تظهر رسوم التوصيل في استمارة الطلب بحسب ولايتك، إلى المكتب أو إلى المنزل."},
  {q:"متى تؤكدون الطلب؟", a:"سنتصل بك عبر الهاتف للتأكيد قبل إرسال الطلب."},
- {q:"هل يمكن الاستبدأل إذا كان بالمنتج عيب أو وصل بلون خاطئ؟", a:"نعم، تواصل معنا عبر واتساب خلال 24 ساعة مع إرفاق صورة."}];
+ {q:"هل يمكن الاستبدال إذا كان بالمنتج عيب أو وصل بلون خاطئ؟", a:"نعم، تواصل معنا عبر واتساب خلال 24 ساعة مع إرفاق صورة."}];
 
 async function viewLanding(slug){
  app.innerHTML = `<p>جاري التحميل…</p>`;
@@ -4698,7 +4817,7 @@ async function viewLanding(slug){
  const {data} = await sb.from("landings").select("*").eq("id",slug).maybeSingle();
  lp = data || null;
  }
- if (!lp){ app.innerHTML = `<h1>هذه الصفحة فقط موجودة أو لم تُنشر بعد</h1>
+ if (!lp){ app.innerHTML = `<h1>هذه الصفحة غير موجودة أو لم تُنشر بعد</h1>
  <p><a class="btn" href="#/">العودة إلى المتجر</a></p>`; return; }
  const prod = products.find(x=>x.id===lp.product_id) || null;
  const variants = prod ? (prod.variants||[]).map(v=>({...v,...parseVariant(v)})) : [];
@@ -4805,7 +4924,7 @@ async function viewLanding(slug){
  function refresh(){
  const wid=Number(el("wilaya").value)||0, fees=FEES[wid];
  const deskOk=!!(fees&&fees[1]>0);
- document.getElementById("lpFeeDesk").textContent=fees?(deskOk?"("+fmt(fees[1])+")":"(فقط متوفر)"):"(يُؤكد عبر واتساب)";
+ document.getElementById("lpFeeDesk").textContent=fees?(deskOk?"("+fmt(fees[1])+")":"(غير متوفر)"):"(يُؤكد عبر واتساب)";
  document.getElementById("lpFeeHome").textContent=fees?"("+fmt(fees[0])+")":"(يُؤكد عبر واتساب)";
  const dtype=(f.querySelector('input[name="dtype"]:checked')||{}).value;
  document.getElementById("lpLblDesk").className=deskOk?(dtype==="desk"?"on":""):"off";
@@ -4872,7 +4991,7 @@ async function viewLanding(slug){
  const order={customer_name:name,phone,customer_email:email||null,wilaya_id:noShip?null:wid,
  wilaya_name:noShip?null:WILAYAS[wid-1],commune:noShip?null:commune,
  delivery_type:noShip?productType(prod):dtype,address:el("address").value.trim()||null,
- custom_fields:custom.fields,
+ custom_fields:custom.fields, payment_method:(f.querySelector('input[name="paymethod"]:checked')||{}).value||"cod",
  items:[{product:prod?prod.name:lp.title,product_type:prod?productType(prod):"physical",variant:chosen?optionsName(v.options):"",options:chosen?v.options:[],color:chosen?v.color:"",size:chosen?v.size:"",variant_id:v.id||null,qty,price:unitPrice}],
  subtotal:sub,delivery_fee:fee||0,total,status:"new",
  risk_score:Math.max(clientRisk(name,phone,el("address").value,dtype).score,Number(guard.risk)||0),
@@ -4880,7 +4999,7 @@ async function viewLanding(slug){
  utm:{...utmParams(),landing:slug}};
  let saved=false;
  if(sb){let {error}=await sb.from("orders").insert(order);
- if(error){const o2={...order};delete o2.custom_fields;delete o2.risk_score;delete o2.risk_reasons;delete o2.customer_email;
+ if(error){const o2={...order};delete o2.custom_fields;delete o2.risk_score;delete o2.risk_reasons;delete o2.customer_email; delete o2.payment_method;
  if(noShip){o2.wilaya_id=28;o2.wilaya_name=WILAYAS[27];o2.commune="رقمي/خدمة";o2.delivery_type="desk";}
  ({error}=await sb.from("orders").insert(o2));}
  saved=!error; if(error)console.error(error);}
@@ -4922,7 +5041,7 @@ function generateLandingDraft(prod, imageUrl){
  images:[imageUrl||((prod.variants||[])[0]||{}).image_url||"assets/logo.png"].filter(Boolean),
  faq:DEFAULT_LP_FAQ, whatsapp:WA, published:false};
 }
-/* إذا ضع صاحب المتجر مفتاح AI في الإعدادات: توليد بنموذج لغوي (المفتاح يبقي عند صاحب المتجر) */
+/* إذا ضع صاحب المتجر مفتاح AI في الإعدادات: توليد بنموذج لغوي (المفتاح يبقى عند صاحب المتجر) */
 async function aiGenerateLanding(prod, imageUrl){
  const {data:row}=await sb.from("settings").select("value").eq("key","ai_api_key").maybeSingle();
  const key=(row&&row.value||"").trim();
@@ -5044,7 +5163,7 @@ function landingEditor(){
  <div class="row"><label>العنوان الفرعي</label><textarea id="lpSubtitle" rows="2">${esc(lp.subtitle||"")}</textarea></div>
  <div class="toolbar">
  <span>السعر <input id="lpPrice" type="number" min="0" value="${lp.price||0}" style="width:130px;display:inline-block"></span>
- <span>السعر القديم (فقط إذا كان حقيقي) <input id="lpOldPrice" type="number" min="0"
+ <span>السعر القديم (فقط إذا كان حقيقيًا) <input id="lpOldPrice" type="number" min="0"
  value="${lp.old_price||""}" style="width:130px;display:inline-block"></span></div>
  <div class="row"><label>المزايا (كل ميزة في سطر)</label>
  <textarea id="lpBenefits" rows="5">${esc((lp.benefits||[]).join("\n"))}</textarea></div>
@@ -5087,9 +5206,9 @@ function landingEditor(){
  published:document.getElementById("lpPublished").checked,
  updated_at:new Date().toISOString()};
  const {error}=await sb.from("landings").upsert(row);
- if(error){msg.textContent="ما لم يُحفظ — شغّل schema v3 أولاً ("+error.message+")";return;}
+ if(error){msg.textContent="لم يُحفظ — شغّل schema v3 أولاً ("+error.message+")";return;}
  await loadAdmin(); landingEdit=null;
- alert("تحفظت صفحة الهبوط ✓\nرابطها: "+landingUrl(slug));
+ alert("تم الحفظ صفحة الهبوط ✓\nرابطها: "+landingUrl(slug));
  tabLandings(); };
 }
 
@@ -5117,7 +5236,7 @@ function tabSpam(){
  app.querySelectorAll("[data-blacklist]").forEach(b=>b.onclick=async()=>{
  const phone=b.dataset.blacklist;
  if(!confirm("تضع الرقم "+phone+" في القائمة السوداء؟"))return;
- const {error}=await sb.from("blacklist").upsert({phone,reason:"طلب وهمية/مشبوهة"});
+ const {error}=await sb.from("blacklist").upsert({phone,reason:"طلب وهمي/مشبوه"});
  if(error) alert("لم يُنشأ — شغّل schema v2 أولاً");
  else { A.blacklist.push({phone}); tabSpam(); } });
  app.querySelectorAll("[data-unblack]").forEach(b=>b.onclick=async()=>{
@@ -5163,7 +5282,7 @@ function tabOffers(){
  const lpOffers=(A.landings||[]).filter(l=>l.old_price && l.old_price>l.price);
  const prodOffers=A.prods.filter(p=>p.old_price && p.old_price>p.price);
  adminShell("offers", `<h1 class="adminH">العروض</h1>
- <p>العرض يظهر هنا فقط إذا السعر القديم حقيقي وأعلى من سعر البيع — دون تخفيضات وهمية.</p>
+ <p>العرض يظهر هنا فقط إذا كان السعر القديم حقيقي وأعلى من سعر البيع — دون تخفيضات وهمية.</p>
  ${prodOffers.length?`<div class="opCard"><h2>منتجات بعرض</h2>
  ${prodOffers.map(p=>`<div class="checkRow"><span class="checkText"><b>${esc(p.name)}</b>
  <small>${fmt(p.price)} بدل ${fmt(p.old_price)}</small></span>
@@ -5219,7 +5338,7 @@ function tabTeamPerformance(){
 function tabMarketing(){
  const ev=t=>A.events.filter(x=>x.type===t).length;
  const funnel=[["زيارات",ev("visit")],["مشاهدة منتج",ev("product_view")],
- ["بدء الطلب",ev("checkout_start")],["طلب مكتملة",ev("order")],["ضغط واتساب",ev("whatsapp_click")]];
+ ["بدء الطلب",ev("checkout_start")],["طلبات مكتملة",ev("order")],["ضغط واتساب",ev("whatsapp_click")]];
  const src={};
  A.orders.forEach(o=>{ const u=o.utm||{};
  const k=[u.utm_source,u.utm_medium,u.utm_campaign].filter(Boolean).join(" / ") ||
@@ -5231,8 +5350,8 @@ function tabMarketing(){
  adminShell("marketing", `<h1 class="adminH">التسويق</h1>
  <div class="opCard"><h2>قمع التحويل</h2>
  ${A.events.length?barRows(funnel)
- :`<p class="emptyState">لا توجد أحداث بعد — تبدأ تُسجل عندما العملاء يزورو المتجر.</p>`}
- <p>بكسلات التتبع: ${pixelOn?'<span class="ok">'+pixelsOnCount(A)+' من 4 موضوعة ✓</span>':'<span class="err">أي واحدة موضوعة</span> — <a href="#/admin/pixels">ضعهم من البكسلات والتتبع</a>'}</p></div>
+ :`<p class="emptyState">لا توجد أحداث بعد — تبدأ التسجيل عندما يزور العملاء المتجر.</p>`}
+ <p>بكسلات التتبع: ${pixelOn?'<span class="ok">'+pixelsOnCount(A)+' من 4 موضوعة ✓</span>':'<span class="err">لا توجد أي واحدة موضوعة</span> — <a href="#/admin/pixels">ضعها من البكسلات والتتبع</a>'}</p></div>
  <div class="opCard"><h2>الطلبات حسب مصدر الإعلان (UTM)</h2>
  ${rows.length?`<div style="overflow-x:auto"><table><tr><th>المصدر</th><th>طلبات</th><th>مسلّمة</th></tr>
  ${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.orders}</td><td>${v.delivered}</td></tr>`).join("")}</table></div>`
@@ -5243,11 +5362,11 @@ function tabMarketing(){
 
 const PIXEL_PLATFORMS=[
  {key:"meta_pixel_id", field:"setPixelMeta", label:"Facebook / Meta Pixel ID",
- hint:"من Meta Events Manager ← Data Sources ← اختار الـPixel ← الـID يظهر الفوق (أرقام)."},
+ hint:"من Meta Events Manager ← Data Sources ← اختر الـPixel ← الـID يظهر في الأعلى (أرقام)."},
  {key:"tiktok_pixel_id", field:"setPixelTikTok", label:"TikTok Pixel ID",
  hint:"من TikTok Ads Manager ← Tools ← Events ← Web Events ← Create Pixel، انسخ الـPixel ID."},
  {key:"google_measurement_id", field:"setPixelGoogle", label:"Google Measurement ID (GA4 / Google Ads)",
- hint:"GA4: Admin ← Data Streams ← Measurement ID يبدأ بـG-. Google Ads: يبدأ بـAW-. يمكنك تضع الزوج مفصولين بفاصلة."},
+ hint:"GA4: Admin ← Data Streams ← Measurement ID يبدأ بـG-. Google Ads: يبدأ بـAW-. يمكنك وضع الزوج مفصولين بفاصلة."},
  {key:"snapchat_pixel_id", field:"setPixelSnap", label:"Snapchat Pixel ID",
  hint:"من Snap Ads Manager ← Events Manager ← Create Pixel، انسخ الـPixel ID."}];
 const pixelValue=(A,key)=> (A.settings[key]||(key==="meta_pixel_id"?PIXEL_ID:"")||"").trim();
@@ -5257,37 +5376,37 @@ function tabPixels(){
  const ev=t=>A.events.filter(x=>x.type===t).length;
  adminShell("pixels", `<h1 class="adminH">البكسلات والتتبع</h1>
  <div class="summary">
- <p>ضع الـID الخاص بـ كل منصة إعلانات تستعملها، واترك فارغ الذي لا تستعمله —
- البكسل يتحمّل في المتجر وصفحات الهبوط فقط إذا الـID موضوع، ولا يوجد أي ID مكتوب في الكود.
- الأحداث الذي تترسل: زيارة الصفحة، مشاهدة منتج، زيادة للسلة، بدء الطلب، وطلب مكتملة
+ <p>ضع الـID الخاص بكل منصة إعلانات تستعملها، واترك فارغ التي لا تستعملها —
+ البكسل يتحمّل في المتجر وصفحات الهبوط فقط إذا كان الـID موضوع، ولا يوجد أي ID مكتوب في الكود.
+ الأحداث التي تُرسل: زيارة الصفحة، مشاهدة منتج، إضافة إلى السلة، بدء الطلب، وطلبات مكتملة
  (Purchase / CompletePayment) بالقيمة بالدينار.</p>
  ${PIXEL_PLATFORMS.map(p=>`<div class="row">
- <label>${p.label} ${pixelValue(A,p.key)?'<span class="ok">— موضوع ✓</span>':"— فقط موضوع"}</label>
+ <label>${p.label} ${pixelValue(A,p.key)?'<span class="ok">— موضوع ✓</span>':"— غير موضوع"}</label>
  <input id="${p.field}" value="${esc(pixelValue(A,p.key))}" autocomplete="off"
- placeholder="اتركه فارغ إذا ليس لديك">
+ placeholder="اتركه فارغًا إذا لم يكن لديك">
  <small>${p.hint}</small></div>`).join("")}
  <button class="btn" id="savePixels">حفظ البكسلات</button>
- <p>يبدأو يعملون من الزيارة القادمة للمتجر بعد الحفظ. الـIDs عامة بطبيعتها
+ <p>تبدأ العمل من الزيارة القادمة للمتجر بعد الحفظ. الـIDs عامة بطبيعتها
  (تظهر في صفحة المتجر مثل أي بكسل)، لكن مفاتيح DHD وAI تبقى خاصة بك ولا تظهر للعملاء.</p></div>
  <div class="opCard"><h2>أحداث مسجلة في منصتك</h2>
  ${barRows([["زيارات",ev("visit")],["مشاهدة منتج",ev("product_view")],
- ["بدء الطلب",ev("checkout_start")],["طلب مكتملة",ev("order")],["ضغط واتساب",ev("whatsapp_click")]])}
- <p><a href="#/admin/marketing">اعرض التسويق وقمع التحويل ›</a></p></div>`);
+ ["بدء الطلب",ev("checkout_start")],["طلبات مكتملة",ev("order")],["ضغط واتساب",ev("whatsapp_click")]])}
+ <p><a href="#/admin/marketing">عرض التسويق وقمع التحويل ›</a></p></div>`);
  document.getElementById("savePixels").onclick=async()=>{
  const rows=PIXEL_PLATFORMS.map(p=>({key:p.key,
  value:document.getElementById(p.field).value.trim()}));
  const google=rows.find(r=>r.key==="google_measurement_id").value;
  if(google && google.split(/[\s,;]+/).filter(Boolean)
  .some(id=>!/^(G|AW)-[A-Za-z0-9-]+$/.test(id))){
- alert("Google Measurement ID يجب أن يبدأ بـG- (GA4) ولا AW- (Google Ads)"); return; }
+ alert("Google Measurement ID يجب أن يبدأ بـG- (GA4) أو AW- (Google Ads)"); return; }
  if(rows.some(r=>r.value && /[<>"'\s]/.test(r.value.replace(/[\s,;]+/g,"")))){
- alert("الـID فيه رموز غير صالحة — انسخو مثل هو من المنصة"); return; }
+ alert("الـID فيه رموز غير صالحة — انسخه كما هو من المنصة"); return; }
  const {error}=await sb.from("settings").upsert(rows);
  if(error){alert("لم يُحفظ — شغّل schema v4 أولاً");return;}
  rows.forEach(r=>{ A.settings[r.key]=r.value; });
  PIXEL_ID=rows[0].value; TRACK.meta=PIXEL_ID;
  TRACK.tiktok=rows[1].value; TRACK.google=rows[2].value; TRACK.snap=rows[3].value;
- alert("تحفظت البكسلات ✓ ("+pixelsOnCount(A)+" من 4 موضوعة)"); tabPixels(); };
+ alert("تم الحفظ البكسلات ✓ ("+pixelsOnCount(A)+" من 4 موضوعة)"); tabPixels(); };
 }
 
 function tabDomains(){
@@ -5296,7 +5415,7 @@ function tabDomains(){
  adminShell("domains", `<h1 class="adminH">رابط المتجر والنطاق</h1>
  <div class="opCard"><h2>رابط متجرك الحالي</h2>
  <p><b dir="ltr">${esc(storeUrl)}</b></p>
- <p>هذا رابط Vercel المجاني المنشور عليه متجرك الآن، ويعمل للإعلانات عادي.</p>
+ <p>هذا رابط Vercel المجاني المنشور عليه متجرك الآن، ويصلح للإعلانات.</p>
  <div class="toolbar">
  <button class="btn small" id="copyStoreUrl">انسخ رابط المتجر</button>
  <a class="btn small ghost" href="${esc(storeUrl)}" target="_blank" rel="noopener">افتح المتجر</a>
@@ -5306,19 +5425,19 @@ function tabDomains(){
  صفحات الهبوط روابطها في <a href="#/admin/landings">صفحات الهبوط</a>.</small></p></div>
  <div class="opCard"><h2>نطاق خاص بك (مثلاً lil-shopping.dz)</h2>
  <p>الحالة: <b>${custom?esc(custom)+" — محفوظ هنا، لكن الربط الفعلي يتم في Vercel":"لا يوجد نطاق خاص مرتبط بعد"}</b></p>
- <div class="row"><label>النطاق الذي اشترِته أو تنوي شراءه</label>
+ <div class="row"><label>النطاق الذي اشتريته أو تنوي شراءه</label>
  <input id="customDomain" dir="ltr" value="${esc(custom)}" placeholder="lil-shopping.dz"></div>
  <button class="btn small" id="saveDomain">حفظ النطاق</button><p id="domainMsg"></p>
  <ol class="lpBenefits">
  <li>اشترِ النطاق من مسجّل نطاقات باسمك.</li>
  <li>في Vercel ← مشروعك ← Settings ← Domains أضف النطاق.</li>
- <li>انسخ سجلات DNS التي يعطيك Vercel (A / CNAME) وضعها عند مسجّل النطاق.</li>
+ <li>انسخ سجلات DNS التي يعطيك إياها Vercel (A / CNAME) وضعها عند مسجّل النطاق.</li>
  <li>بعد انتشار DNS يصبح متجرك على نطاقك، دون تغيير في الطلبات أو اللوحة.</li>
  </ol>
  <p><small>لا تحتاج نطاقاً خاصاً لتبدأ البيع — اتركه حتى تكبر المبيعات.</small></p></div>`);
  const copy=async(txt,msg)=>{ try{ await navigator.clipboard.writeText(txt);
  document.getElementById("copyMsg").textContent=msg; }
- catch(e){ document.getElementById("copyMsg").textContent="انسخه يدوياً: "+txt; } };
+ catch(e){ document.getElementById("copyMsg").textContent="انسخه يدويًا: "+txt; } };
  document.getElementById("copyStoreUrl").onclick=()=>copy(storeUrl,"تم نسخ رابط المتجر ✓");
  document.getElementById("copyTrackUrl").onclick=()=>copy(storeUrl+"#/track","تم نسخ رابط التتبع ✓");
  document.getElementById("saveDomain").onclick=async()=>{
@@ -5406,8 +5525,8 @@ function tabSecurity(){
  document.getElementById("saveSec").onclick=async()=>{
  const out={}; app.querySelectorAll("[data-sec]").forEach(c=>out[c.dataset.sec]=c.checked);
  const {error}=await sb.from("settings").upsert({key:"security_checklist",value:JSON.stringify(out)});
- if(error){alert("ما لم يُحفظ — شغّل schema v14 أولاً");return;}
- A.settings.security_checklist=JSON.stringify(out); alert("تحفظت قائمة الأمان ✓"); };
+ if(error){alert("لم يُحفظ — شغّل schema v14 أولاً");return;}
+ A.settings.security_checklist=JSON.stringify(out); alert("تم الحفظ قائمة الأمان ✓"); };
 }
 
 function tabSpamProtection(){
@@ -5428,10 +5547,10 @@ function tabSpamProtection(){
  اخلق widget في حسابك في Cloudflare (Turnstile) وضع الـ<b>site key</b> هنا.
  الـ<b>secret key</b> ما يوضعش هنا أبداً — يوضع في Supabase ← Edge Functions ←
  <b>verify-captcha</b> كمخفٍ <b>TURNSTILE_SECRET_KEY</b>، وهو الذي يتحقق في الخادم.
- دون site key، السؤال الحسابي يبقي هو التحقق.</p>
- <div class="row"><label>Turnstile site key ${A.settings.turnstile_site_key?'<span class="ok">— موضوع ✓</span>':"— فقط موضوع (السؤال الحسابي فقط)"}</label>
+ دون site key، السؤال الحسابي يبقى هو التحقق.</p>
+ <div class="row"><label>Turnstile site key ${A.settings.turnstile_site_key?'<span class="ok">— موضوع ✓</span>':"— غير موضوع (السؤال الحسابي فقط)"}</label>
  <input id="setTurnstile" value="${esc(A.settings.turnstile_site_key||"")}"
- autocomplete="off" placeholder="اتركه فارغ إذا ليس لديك"></div>
+ autocomplete="off" placeholder="اتركه فارغًا إذا لم يكن لديك"></div>
  <button class="btn small" id="saveTurnstile">حفظ مفتاح Turnstile</button></div>
  <div class="opCard"><h2>القائمة السوداء</h2>
  <div class="toolbar"><input id="blPhone" placeholder="رقم الهاتف (05/06/07…)" style="max-width:240px">
@@ -5444,7 +5563,7 @@ function tabSpamProtection(){
  </div>`);
  document.getElementById("saveTurnstile").onclick=async()=>{
  const value=document.getElementById("setTurnstile").value.trim();
- if(value && /[<>"'\s]/.test(value)){alert("المفتاح فيه رموز غير صالحة — انسخو مثل هو من Cloudflare");return;}
+ if(value && /[<>"'\s]/.test(value)){alert("المفتاح فيه رموز غير صالحة — انسخه كما هو من Cloudflare");return;}
  const {error}=await sb.from("settings").upsert({key:"turnstile_site_key",value});
  if(error){alert("لم يُحفظ — شغّل schema v7 أولاً");return;}
  A.settings.turnstile_site_key=value; TURNSTILE_SITE_KEY=value;
@@ -5454,7 +5573,7 @@ function tabSpamProtection(){
  document.getElementById("addBlacklist").onclick=async()=>{
  const phone=normPhone(document.getElementById("blPhone").value);
  if(!phoneOk(phone)){alert("اكتب رقم هاتف جزائري صحيح");return;}
- const reason=document.getElementById("blReason").value.trim()||"طلب وهمية/مشبوهة";
+ const reason=document.getElementById("blReason").value.trim()||"طلب وهمي/مشبوه";
  const {error}=await sb.from("blacklist").upsert({phone,reason});
  if(error){alert("لم يُضف — شغّل schema v2 أولاً");return;}
  A.blacklist.push({phone,reason}); tabSpamProtection(); };
@@ -5477,7 +5596,7 @@ function tabDrafts(){
  <div class="row"><label>التركيبة (اللون/المقاس/كل الخيارات)</label><select id="drVariant"></select></div>
  <div class="row"><label>الولاية (رقم)</label><input id="drWilaya" type="number" min="1" max="58" value="28"></div>
  <div class="row"><label>${esc(EDITOR.checkoutLabels.commune)}</label><input id="drCommune"></div>
- <div class="row"><label>وسوم (tags، مفصولة بفاصلة)</label><input id="drTags" placeholder="واتساب، عميل قديمة"></div>
+ <div class="row"><label>وسوم (tags، مفصولة بفاصلة)</label><input id="drTags" placeholder="واتساب، عميل سابق"></div>
  <button class="btn" id="drSave">حفظ كمسودة</button> <button class="btn ghost" id="drSaveNew">حفظ كطلب جديد</button>
  <p id="drMsg"></p></div>
  ${drafts.length?drafts.map(o=>`<div class="opCard"><b>${esc(o.customer_name)}</b> ${esc(o.phone)} — ${fmt(o.total)}
@@ -5505,7 +5624,7 @@ function tabDrafts(){
  notes:document.getElementById("drTags").value.trim()||null,utm:{source:"manual"}};
  if(!row.customer_name||!phoneOk(row.phone)){document.getElementById("drMsg").textContent="الاسم ورقم هاتف صحيح مطلوبان";return;}
  const {error}=await sb.from("orders").insert(row);
- if(error){document.getElementById("drMsg").textContent="ما لم يُحفظ: "+error.message;return;}
+ if(error){document.getElementById("drMsg").textContent="لم يُحفظ: "+error.message;return;}
  await loadAdmin(); tabDrafts();};
  document.getElementById("drSave").onclick=()=>save("draft");
  document.getElementById("drSaveNew").onclick=()=>save("new");
@@ -5518,12 +5637,12 @@ function tabAbandoned(){
  const done=A.events.filter(e=>e.type==="order").length;
  const list=(A.incomplete||[]).filter(x=>x.status!=="recovered");
  const recovered=(A.incomplete||[]).filter(x=>x.status==="recovered").length;
- adminShell("abandoned",`<h1 class="adminH">طلبات فقط مكتملة</h1>
+ adminShell("abandoned",`<h1 class="adminH">طلبات غير مكتملة</h1>
  <div class="stats"><div class="stat"><b>${starts}</b>بدء طلب</div>
- <div class="stat"><b>${done}</b>طلب مكتملة</div>
- <div class="stat"><b>${list.length}</b>فقط مكتملة ببيانات اتصال</div>
+ <div class="stat"><b>${done}</b>طلبات مكتملة</div>
+ <div class="stat"><b>${list.length}</b>غير مكتملة ببيانات اتصال</div>
  <div class="stat"><b>${recovered}</b>تم استردادها</div></div>
- <div class="opCard"><h2>عملاء بدأن الطلب ولم يكملنه</h2>
+ <div class="opCard"><h2>عملاء بدؤوا الطلب ولم يكملوه</h2>
  <p><small>تُحفظ فقط بعد كتابة الاسم ورقم هاتف صحيح في استمارة الطلب — لاستردادها برسالة واتساب مهذبة.</small></p>
  ${list.length?list.map(x=>{
  const msg="مرحباً "+(x.customer_name||"")+"، معك متجر Lil Shopping 🌸 لاحظنا أنك بدأت طلباً ولم تكمله. هل نساعدك في إتمامه؟ الدفع عند الاستلام.";
@@ -5531,16 +5650,16 @@ function tabAbandoned(){
  <b>${esc(x.customer_name||"—")} — ${esc(x.phone||"")}</b>
  <small>${esc((x.items||[]).map(i=>i.product+(i.variant?" ("+i.variant+")":"")+" × "+(i.qty||1)).join(" + "))}
  · ${fmt(x.total)} · ${x.created_at?new Date(x.created_at).toLocaleString("fr-DZ"):""}
- ${x.status==="contacted"?"· تم الاتصال ✓":""}</small></span>
+ ${x.status==="contacted"?"· تم الاتصال ✓":""} · مرحلة الاسترداد: ${ageH<3?"تذكير أول":ageH<24?"تذكير ثانٍ":"تذكير أخير"}</small></span>
  <a class="btn small" target="_blank" rel="noopener"
  href="https://wa.me/${esc(waPhone(x.phone||""))}?text=${encodeURIComponent(msg)}">استرداد بواتساب</a>
  <button class="btn small ghost" data-inccontacted="${x.id}">تم الاتصال</button>
  <button class="btn small ghost" data-increcovered="${x.id}">استُردت</button>
  <button class="btn small danger" data-incdel="${x.id}">حذف</button></div>`;}).join("")
- :`<p class="emptyState">لا توجد طلبات فقط مكتملة ببيانات اتصال بعد — شغّل schema v13 لتفعيل الحفظ.</p>`}
+ :`<p class="emptyState">لا توجد طلبات غير مكتملة ببيانات اتصال بعد — شغّل schema v13 لتفعيل الحفظ.</p>`}
  </div>
- <div class="opCard"><p>تقاجعل الأحداث: ${Math.max(0,starts-done)} بدء طلب دون إكمال.
- نقصيها بـ: السعر الكلي واضح، التوصيل إلى المكتب أرخص، وزر واتساب يظهر.</p>
+ <div class="opCard"><p>تقدير الأحداث: ${Math.max(0,starts-done)} بدء طلب دون إكمال.
+ قلّلها بـ: السعر الكلي واضح، التوصيل إلى المكتب أرخص، وزر واتساب يظهر.</p>
  <p><a href="#/admin/reports">اعرض قمع التحويل في التقارير ›</a></p></div>`);
  const setStatus=async(id,status)=>{
  const {error}=await sb.from("incomplete_orders").update({status}).eq("id",id);
@@ -5562,28 +5681,78 @@ function customerAgg(){
 function tabSegments(){
  const cs=customerAgg();
  const seg=[["عملاء جدد (طلب واحدة)",cs.filter(c=>c.orders===1)],
- ["عملاء متكررات (2+)",cs.filter(c=>c.orders>=2)],
+ ["عملاء متكررون (2+)",cs.filter(c=>c.orders>=2)],
  ["أفضل العملاء (مسلّمة وصرف 6000+)",cs.filter(c=>c.spent>=6000)],
- ["طلبت وما استلمتش",cs.filter(c=>c.orders>0&&c.delivered===0)]];
+ ["طلب دون استلام",cs.filter(c=>c.orders>0&&c.delivered===0)]];
  const wil={}; cs.forEach(c=>{wil[c.wilaya]=(wil[c.wilaya]||0)+1;});
  adminShell("segments",`<h1 class="adminH">شرائح العملاء</h1>
  ${seg.map(([t,list])=>`<div class="opCard"><h2>${t} (${list.length})</h2>
  ${list.length?list.slice(0,20).map(c=>`<div class="checkRow"><span class="checkText"><b>${esc(c.name)}</b>
- <small>${esc(c.phone)} · ${c.orders} طلب · صرفت ${fmt(c.spent)} · ${esc(String(c.wilaya))}</small></span>
+ <small>${esc(c.phone)} · ${c.orders} طلب · المشتريات ${fmt(c.spent)} · ${esc(String(c.wilaya))}</small></span>
  <a class="btn small ghost" target="_blank" href="https://wa.me/${esc(normPhone(c.phone).replace(/^0/,"213"))}">واتساب</a></div>`).join("")
  :`<p class="emptyState">لا توجد في هذه الشريحة بعد.</p>`}</div>`).join("")}
  <div class="opCard"><h2>العملاء حسب الولاية</h2>${Object.keys(wil).length?barRows(Object.entries(wil).sort((a,b)=>b[1]-a[1])):`<p class="emptyState">لا توجد عملاء بعد.</p>`}</div>`);
 }
 function tabCollections(){ tabCategories(); }
 function tabTransfers(){
+ const locs=A.invLocations||[], transfers=A.stockTransfers||[];
  adminShell("transfers",`<h1 class="adminH">تحويلات المخزون</h1>
- ${placeholderCard("تحويل بين مواقع","لديك موقع مخزون واحد الآن (لديك في المنزل/المحل)، فلا توجد تحويلات. عندما يصبح لديك مخزن أيضاً، التحويلات تُسجل هنا.")}
- <p><a href="#/admin/inventory">اعرض المخزون الحالي ›</a></p>`);
+ <div class="opCard"><h2>مواقع المخزون</h2>
+ ${locs.length?locs.map(l=>`<div class="checkRow"><span class="checkText"><b>${esc(l.name)}</b>
+ <small>${esc(l.address||"")}</small></span></div>`).join(""):`<p class="emptyState">الموقع الرئيسي فقط حتى الآن.</p>`}
+ <div class="toolbar"><input id="locName" placeholder="اسم موقع جديد: مخزن / محل">
+ <input id="locAddress" placeholder="العنوان (اختياري)">
+ <button class="btn small" id="locAdd">+ موقع</button></div></div>
+ <div class="opCard"><h2>تسجيل تحويل</h2>
+ <div class="toolbar"><select id="trVariant">${A.vars.map(v=>{const pr=A.prods.find(x=>x.id===v.product_id);
+ return `<option value="${v.id}">${esc(pr?pr.name:"")} — ${esc(v.name)} (المخزون ${v.stock})</option>`;}).join("")}</select>
+ <input id="trQty" type="number" min="1" value="1" style="max-width:110px">
+ <input id="trFrom" placeholder="من موقع" value="الموقع الرئيسي">
+ <input id="trTo" placeholder="إلى موقع">
+ <button class="btn small" id="trSave">سجّل التحويل</button></div>
+ <p><small>التحويل سجل تنظيمي بين المواقع ولا يغيّر مجموع مخزون المتجر المعروض للعملاء.</small></p>
+ ${transfers.length?`<div style="overflow-x:auto"><table><tr><th>التاريخ</th><th>الصنف</th><th>الكمية</th><th>من</th><th>إلى</th></tr>
+ ${transfers.map(t=>{const v=A.vars.find(x=>String(x.id)===String(t.variant_id));
+ return `<tr><td>${new Date(t.created_at).toLocaleDateString("fr-DZ")}</td><td>${esc(v?v.name:t.variant_id)}</td>
+ <td>${t.qty}</td><td>${esc(t.from_location||"")}</td><td>${esc(t.to_location||"")}</td></tr>`;}).join("")}</table></div>`
+ :`<p class="emptyState">لا توجد تحويلات مسجلة بعد.</p>`}</div>`);
+ document.getElementById("locAdd").onclick=async()=>{
+ const name=document.getElementById("locName").value.trim();if(!name){alert("اكتب اسم الموقع");return;}
+ const {error}=await sb.from("inventory_locations").insert({name,address:document.getElementById("locAddress").value.trim()||null});
+ if(error){alert("لم يُحفظ — شغّل supabase-schema-v20.sql أولاً");return;}await loadAdmin();tabTransfers();};
+ document.getElementById("trSave").onclick=async()=>{
+ const to=document.getElementById("trTo").value.trim();if(!to){alert("اكتب موقع الوصول");return;}
+ const {error}=await sb.from("stock_transfers").insert({variant_id:document.getElementById("trVariant").value,
+ qty:Math.max(1,Number(document.getElementById("trQty").value)||1),
+ from_location:document.getElementById("trFrom").value.trim(),to_location:to});
+ if(error){alert("لم يُسجل — شغّل supabase-schema-v20.sql أولاً");return;}await loadAdmin();tabTransfers();};
 }
 function tabGiftCards(){
+ const cards=A.giftCards||[];
  adminShell("gift-cards",`<h1 class="adminH">بطاقات الهدايا</h1>
- ${placeholderCard("بطاقات هدايا مدفوعة مسبقاً","الدفع عند الاستلام لا يدعم بطاقات مدفوعة مسبقاً بأمان الآن. البديل الذي يعمل: أكواد التخفيض.")}
- <p><a href="#/admin/discounts">روح لأكواد التخفيض ›</a></p>`);
+ <div class="opCard"><h2>إصدار بطاقة هدية يدوية</h2>
+ <p>بطاقة برصيد تستعملها عند تأكيد الطلب أو في نقطة البيع. لا تُخصم تلقائيًا عند الدفع عند الاستلام حتى لا يُساء استعمال رمز مسرّب.</p>
+ <div class="toolbar"><input id="gcCode" placeholder="رمز البطاقة" style="text-transform:uppercase">
+ <input id="gcAmount" type="number" min="100" placeholder="الرصيد دج">
+ <button class="btn small" id="gcCreate">إصدار البطاقة</button></div><p id="gcMsg"></p></div>
+ ${cards.length?cards.map(c=>`<div class="opCard"><b>${esc(c.code)}</b> — الرصيد ${fmt(c.balance)}
+ · ${c.active?"مفعّلة":"موقوفة"}
+ <button class="btn small ghost" data-gctoggle="${c.id}" data-on="${c.active?0:1}">${c.active?"أوقف":"فعّل"}</button>
+ <button class="btn small danger" data-gcdel="${c.id}">حذف</button></div>`).join("")
+ :`<div class="opCard"><p class="emptyState">لا توجد بطاقات هدايا بعد.</p></div>`}`);
+ document.getElementById("gcCreate").onclick=async()=>{
+ const code=document.getElementById("gcCode").value.trim().toUpperCase();
+ const amount=Number(document.getElementById("gcAmount").value)||0;
+ if(code.length<6||amount<100){document.getElementById("gcMsg").textContent="الرمز 6 أحرف على الأقل والرصيد 100 دج على الأقل";return;}
+ const {error}=await sb.from("gift_cards").insert({code,balance:amount,initial_amount:amount,active:true});
+ if(error){document.getElementById("gcMsg").textContent="لم تُصدر — شغّل supabase-schema-v20.sql أولاً أو الرمز مستعمل";return;}
+ await loadAdmin();tabGiftCards();};
+ app.querySelectorAll("[data-gctoggle]").forEach(b=>b.onclick=async()=>{
+ await sb.from("gift_cards").update({active:b.dataset.on==="1"}).eq("id",b.dataset.gctoggle);
+ await loadAdmin();tabGiftCards();});
+ app.querySelectorAll("[data-gcdel]").forEach(b=>b.onclick=async()=>{
+ if(!confirm("حذف بطاقة الهدية؟"))return;
+ await sb.from("gift_cards").delete().eq("id",b.dataset.gcdel);await loadAdmin();tabGiftCards();});
 }
 function tabContent(){
  adminShell("content",`<h1 class="adminH">المحتوى</h1>
@@ -5637,7 +5806,7 @@ function tabPages(){
  const basic={title:row.title,body:row.body,published:row.published};
  ({error}=editing?await sb.from("pages").update(basic).eq("id",editing.id)
  :await sb.from("pages").insert(basic));}
- if(error){msg.textContent="ما لم يُحفظ — شغّل schema v13 أولاً";return;}
+ if(error){msg.textContent="لم يُحفظ — شغّل schema v13 أولاً";return;}
  logActivity(editing?"page_update":"page_create",title);
  pageEditId=null;await loadAdmin();await loadData();tabPages();};
  const cancel=document.getElementById("pgCancel");
@@ -5655,10 +5824,19 @@ function tabPages(){
  await loadAdmin();await loadData();tabPages();});
 }
 function tabMenus(){
+ const nav=EDITOR.nav||{};
  adminShell("menus",`<h1 class="adminH">القوائم</h1>
- <div class="opCard"><h2>قائمة المتجر الحالية</h2>
- <p>المتجر · المفضلة · السلة (ثابتة في التصميم الآن).</p>
- ${placeholderCard("تعديل القوائم","تخصيص روابط القائمة قريباً — الروابط الأساسية تعمل ودون أن تثقل المتجر.")}</div>`);
+ <div class="opCard"><h2>قائمة المتجر الرئيسية</h2>
+ ${[["shop","المتجر"],["favorites","المفضلة"],["blog","المدونة"],["track","تتبع الطلب"],["cart","السلة"]]
+ .map(([k,l])=>`<div class="row"><label>${l}</label><input data-menu="${k}" value="${esc(nav[k]||l)}"></div>`).join("")}
+ <button class="btn" id="menuSave">حفظ القائمة</button><p id="menuMsg"></p>
+ <p>روابط التذييل والتواصل الاجتماعي تُعدّل من <a href="#/admin/store-editor">محرر المتجر ›</a></p></div>`);
+ document.getElementById("menuSave").onclick=async()=>{
+ const cfg=editorClone(EDITOR);
+ app.querySelectorAll("[data-menu]").forEach(i=>cfg.nav[i.dataset.menu]=i.value.trim());
+ try{await saveSetting("store_editor",cfg);applyStoreEditor(cfg);
+ document.getElementById("menuMsg").textContent="تم حفظ القائمة ✓";}
+ catch(e){document.getElementById("menuMsg").textContent="لم يُحفظ — شغّل supabase-schema-v17.sql أولاً";}};
 }
 function tabReports(){
  const byDay={}; A.orders.forEach(o=>{const d=new Date(o.created_at).toLocaleDateString("fr-DZ");
@@ -5668,13 +5846,36 @@ function tabReports(){
  src[k]=(src[k]||0)+1;});
  const ev=t=>A.events.filter(x=>x.type===t).length;
  adminShell("reports",`<h1 class="adminH">التقارير</h1>
+ <div class="toolbar"><button class="btn small" id="repOrdersCsv">تصدير الطلبات CSV</button>
+ <button class="btn small ghost" id="repCustomersCsv">تصدير العملاء CSV</button>
+ <button class="btn small ghost" id="repInventoryCsv">تصدير المخزون CSV</button>
+ <button class="btn small ghost" id="repUtmCsv">تصدير UTM CSV</button>
+ <button class="btn small ghost" id="repFinanceCsv">تصدير المالية CSV</button></div>
  <div class="opCard"><h2>المبيعات عبر الوقت</h2>
  ${Object.keys(byDay).length?`<div style="overflow-x:auto"><table><tr><th>اليوم</th><th>طلبات</th><th>مداخيل مسلّمة</th></tr>
  ${Object.entries(byDay).slice(-14).map(([d,v])=>`<tr><td>${d}</td><td>${v.n}</td><td>${fmt(v.rev)}</td></tr>`).join("")}</table></div>`
  :`<p class="emptyState">لا توجد مبيعات بعد.</p>`}</div>
  <div class="opCard"><h2>أفضل المنتجات</h2>${Object.keys(prod).length?barRows(Object.entries(prod).sort((a,b)=>b[1]-a[1])):`<p class="emptyState">لا توجد بعد.</p>`}</div>
  <div class="opCard"><h2>الجلسات/الطلبات حسب المصدر</h2>${barRows([["زيارات",ev("visit")],...Object.entries(src)])}</div>
- <div class="opCard"><h2>قمع التحويل</h2>${barRows([["زيارات",ev("visit")],["مشاهدة منتج",ev("product_view")],["بدء الطلب",ev("checkout_start")],["طلب",ev("order")]])}</div>`);
+ <div class="opCard"><h2>قمع التحويل</h2>${barRows([["زيارات",ev("visit")],["مشاهدة منتج",ev("product_view")],["بدء الطلب",ev("checkout_start")],["طلب",ev("order")]])}</div>
+ <div class="opCard"><h2>UTM: الطلبات والمداخيل</h2>${barRows(Object.entries(src))}</div>`);
+ bindReportExports();
+}
+function bindReportExports(){
+ const on=(id,fn)=>{const b=document.getElementById(id);if(b)b.onclick=fn;};
+ on("repOrdersCsv",()=>downloadFile("orders.csv",ordersCsv(),"text/csv;charset=utf-8"));
+ on("repCustomersCsv",()=>csvDownload("customers.csv",[["name","phone","orders","delivered","spent","wilaya"],
+ ...customerAgg().map(c=>[c.name,c.phone,c.orders,c.delivered,c.spent,c.wilaya])]));
+ on("repInventoryCsv",()=>csvDownload("inventory.csv",[["product","variant","sku","stock"],
+ ...A.vars.map(v=>{const pr=A.prods.find(x=>x.id===v.product_id);return [pr?pr.name:"",v.name,v.sku||"",v.stock];})]));
+ on("repUtmCsv",()=>{const m={};A.orders.forEach(o=>{const u=o.utm||{};
+ const k=[u.utm_source,u.utm_medium,u.utm_campaign].filter(Boolean).join(" / ")||"مباشر";
+ (m[k]=m[k]||{orders:0,delivered:0,revenue:0});m[k].orders++;
+ if(o.status==="delivered"){m[k].delivered++;m[k].revenue+=o.total;}});
+ csvDownload("utm.csv",[["source","orders","delivered","revenue"],
+ ...Object.entries(m).map(([k,v])=>[k,v.orders,v.delivered,v.revenue])]);});
+ on("repFinanceCsv",()=>csvDownload("finance.csv",[["day","delivered","revenue","delivery","cogs","returns","expenses","ads","net"],
+ ...dailyProfitRows(30).map(r=>[r.label,r.orders,r.revenue,r.delivery,r.cogs,r.returns,r.expenses,r.ads,r.net])]));
 }
 function tabMarketingHub(){
  adminShell("marketing-hub",`<h1 class="adminH">التسويق والحملات</h1>
@@ -5703,21 +5904,44 @@ function tabCampaigns(){
  document.getElementById("utMsg").textContent="تنسخ ✓ ضعه في إعلانك";}catch(e){}};
 }
 function tabAutomations(){
- adminShell("automations",`<h1 class="adminH">الأتمتة</h1>
- ${placeholderCard("رسائل تلقائية","لا توجد إرسال تلقائي للعملاء الآن (يحتاج واتساب Business API). الذي يعمل: قوالب رسائل تنسخها وترسلها بنفسك.")}
- <p><a href="#/admin/notifications">قوالب الإشعارات ›</a></p>`);
+ const rules=parseJsonSetting("automation_rules",{});
+ const templates=[
+ ["تأكيد الطلب","مرحباً {name}، معك متجر Lil Shopping. طلبك: {items}، المجموع {total}. هل تؤكد الطلب؟"],
+ ["تذكير غير مؤكد","مرحباً {name}، ما زال طلبك بانتظار التأكيد. هل نرسله إليك؟ الدفع عند الاستلام."],
+ ["استرداد طلب غير مكتمل","مرحباً {name}، بدأت طلبًا ولم تكمله. هل نساعدك في إتمامه؟"],
+ ["وصول إلى الولاية","مرحباً {name}، وصل طلبك إلى ولايتك. رقم التتبع: {tracking}."],
+ ["طلب تقييم بعد التسليم","شكرًا لثقتك {name}. كيف كانت الجودة والتوصيل؟ رأيك يساعدنا على التحسن."]];
+ adminShell("automations",`<h1 class="adminH">الأتمتة وقوالب الرسائل</h1>
+ <div class="opCard"><h2>قواعد تذكير داخلية</h2>
+ ${[["remindUnconfirmed","تنبيه الطلبات غير المؤكدة بعد 3 ساعات"],
+ ["abandonedRecovery","قائمة استرداد الطلبات غير المكتملة"],
+ ["arrivalNotice","تنبيه إشعار الوصول عند بلوغ الولاية"],
+ ["lowStock","تنبيه المخزون المنخفض"]]
+ .map(([k,l])=>`<label class="checkRow"><input type="checkbox" data-autorule="${k}" ${rules[k]!==false?"checked":""}>
+ <span class="checkText"><b>${l}</b></span></label>`).join("")}
+ <button class="btn" id="autoSave">حفظ القواعد</button><p id="autoMsg"></p>
+ <p class="emptyState">الإرسال التلقائي للعملاء يحتاج WhatsApp Business API وقالبًا معتمدًا؛ القوالب أدناه تعمل الآن بالنسخ أو روابط واتساب الجاهزة.</p></div>
+ ${templates.map(([t,txt],i)=>`<div class="opCard"><h2>${t}</h2><p>${esc(txt)}</p>
+ <button class="btn small ghost" data-copytpl="${i}">نسخ القالب</button></div>`).join("")}`);
+ document.getElementById("autoSave").onclick=async()=>{
+ const cfg={};app.querySelectorAll("[data-autorule]").forEach(c=>cfg[c.dataset.autorule]=c.checked);
+ try{await saveSetting("automation_rules",cfg);
+ document.getElementById("autoMsg").textContent="تم حفظ القواعد ✓";}
+ catch(e){document.getElementById("autoMsg").textContent="لم يُحفظ — شغّل supabase-schema-v20.sql أولاً";}};
+ app.querySelectorAll("[data-copytpl]").forEach(b=>b.onclick=async()=>{
+ try{await navigator.clipboard.writeText(templates[Number(b.dataset.copytpl)][1]);b.textContent="تم النسخ ✓";}catch(e){}});
 }
 function tabDiscounts(){
  adminShell("discounts",`<h1 class="adminH">التخفيضات</h1>
  <div class="opCard"><h2>كود تخفيض جديد</h2>
  <div class="row"><label>الكود</label><input id="dcCode" placeholder="LIL10" style="text-transform:uppercase"></div>
- <div class="row"><label>النوع</label><select id="dcKind"><option value="percent">نسبة %</option><option value="fixed">مبلغ ثابت دج</option></select></div>
+ <div class="row"><label>النوع</label><select id="dcKind"><option value="percent">نسبة %</option><option value="fixed">مبلغ ثابت دج</option><option value="bogo">اشترِ واحدًا واحصل على الثاني مجانًا</option><option value="free_shipping">توصيل مجاني</option></select></div>
  <div class="row"><label>القيمة</label><input id="dcVal" type="number" value="10"></div>
  <div class="row"><label>أدنى مجموع (اختياري)</label><input id="dcMin" type="number" value="0"></div>
  <button class="btn" id="dcSave">إنشاء الكود</button><p id="dcMsg"></p>
- <p><small>العميل تضع الكود في صفحة الطلب، والتخفيض يتنقص من المجموع قبل التوصيل.</small></p></div>
+ <p><small>يضع العميل الكود في صفحة الطلب. «الثاني مجانًا» يخصم أرخص وحدة من كل قطعتين، و«توصيل مجاني» يلغي رسم التوصيل.</small></p></div>
  ${(A.discounts||[]).length?A.discounts.map(d=>`<div class="opCard"><b>${esc(d.code)}</b>
- — ${d.kind==="percent"?d.value+"%":fmt(d.value)} ${d.min_subtotal?"· من "+fmt(d.min_subtotal):""}
+ — ${d.kind==="percent"?d.value+"%":d.kind==="bogo"?"الثاني مجانًا":d.kind==="free_shipping"?"توصيل مجاني":fmt(d.value)} ${d.min_subtotal?"· من "+fmt(d.min_subtotal):""}
  · ${d.active?"يعمل ✓":"موقف"}
  <button class="btn small ghost" data-dctoggle="${d.id}" data-on="${d.active?0:1}">${d.active?"أوقف":"فعّل"}</button>
  <button class="btn small danger" data-dcdel="${d.id}">حذف</button></div>`).join("")
@@ -5725,9 +5949,10 @@ function tabDiscounts(){
  document.getElementById("dcSave").onclick=async()=>{
  const code=document.getElementById("dcCode").value.trim().toUpperCase();
  const value=Number(document.getElementById("dcVal").value)||0;
- if(!code||!value){document.getElementById("dcMsg").textContent="الكود والقيمة مطلوبان";return;}
+ const kind=document.getElementById("dcKind").value;
+ if(!code||(!value&&!["bogo","free_shipping"].includes(kind))){document.getElementById("dcMsg").textContent="الكود والقيمة مطلوبان";return;}
  const {error}=await sb.from("discounts").upsert({code,kind:document.getElementById("dcKind").value,
- value,min_subtotal:Number(document.getElementById("dcMin").value)||0,active:true},{onConflict:"code"});
+ value:["bogo","free_shipping"].includes(kind)?0:value,min_subtotal:Number(document.getElementById("dcMin").value)||0,active:true},{onConflict:"code"});
  if(error){document.getElementById("dcMsg").textContent="لم يُنشأ — شغّل schema v5 أولاً";return;}
  await loadAdmin(); tabDiscounts();};
  app.querySelectorAll("[data-dctoggle]").forEach(b=>b.onclick=async()=>{
@@ -5768,7 +5993,7 @@ function tabStoreDetails(){
  if(error){ msg.textContent="لم يُحفظ"; msg.className="err"; return; }
  rows.forEach(r=>A.settings[r.key]=r.value);
  WA=rows[1].value||WA; applyWa();
- msg.textContent="تحفظ ✓ (شريط الإعلان يتغير من الزيارة القادمة للمتجر)"; msg.className="ok"; };
+ msg.textContent="تم حفظ ✓ (شريط الإعلان يتغير من الزيارة القادمة للمتجر)"; msg.className="ok"; };
 }
 /* الإعدادات العامة: مدخل واحد لكل إعدادات المتجر الأساسية */
 function tabGeneral(){
@@ -5806,12 +6031,16 @@ function tabGeneral(){
 function tabLocations(){
  const stock=A.vars.reduce((a,v)=>a+(v.stock||0),0);
  settingsCard("locations","المواقع",`<div class="opCard"><h2>الموقع الرئيسي</h2>
- <p>مخزون واحد عند صاحب المتجر — ${A.vars.length} لون/صنف، مجموع المخزون ${stock}.</p>
+ <p>مخزون المتجر المعروض للعملاء: ${A.vars.length} صنف، مجموع المخزون ${stock}.</p>
  <p><a href="#/admin/inventory">إدارة المخزون ›</a></p></div>
- ${placeholderCard("مواقع إضافية","مخزن/محل أيضاً قريباً عندما تكبر الخدمة.")}`);
+ <div class="opCard"><h2>مواقع إضافية</h2>
+ ${(A.invLocations||[]).length?A.invLocations.map(l=>`<div class="checkRow"><span class="checkText">
+ <b>${esc(l.name)}</b><small>${esc(l.address||"")}</small></span></div>`).join("")
+ :`<p class="emptyState">لا توجد مواقع إضافية بعد.</p>`}
+ <p><a class="btn small" href="#/admin/transfers">إضافة موقع وتسجيل تحويل ›</a></p></div>`);
 }
 function tabShippingZones(){
- const rows=Object.entries(FEES).map(([id,f])=>`<tr><td>${id} ${WILAYAS[id-1]||""}</td><td>${fmt(f[0])}</td><td>${f[1]?fmt(f[1]):"فقط متوفر"}</td></tr>`).join("");
+ const rows=Object.entries(FEES).map(([id,f])=>`<tr><td>${id} ${WILAYAS[id-1]||""}</td><td>${fmt(f[0])}</td><td>${f[1]?fmt(f[1]):"غير متوفر"}</td></tr>`).join("");
  settingsCard("shipping-zones","مناطق وأسعار الشحن",`<div class="opCard">
  <p>أسعار DHD الحية لكل ولاية (منزل / مكتب). الولايات الغائبة (50، 54، 56) توصيلها يدوي يتأكد في واتساب.
  رسم الإرجاع ${fmt(RETURN_FEE)} للطرد.</p>
@@ -5820,7 +6049,7 @@ function tabShippingZones(){
 function tabTaxes(){
  settingsCard("taxes","الضرائب",`<div class="opCard"><h2>الدفع عند الاستلام</h2>
  <p>الأسعار في المتجر نهائية للعميل (منتج + توصيل)، ولا توجد ضريبة مضافة في صفحة الطلب.
- الالتزامات الجبائية الخاص بـ نشاطك (تصريح/بطاقة مقاول ذاتي إذا قمت بها) تُحسب خارج المنصة — استشر محاسب عندما تكبر المبيعات.</p></div>`);
+ الالتزامات الجبائية الخاصة بنشاطك (تصريح/بطاقة مقاول ذاتي إذا قمت بها) تُحسب خارج المنصة — استشر محاسب عندما تكبر المبيعات.</p></div>`);
 }
 function tabCheckoutSettings(){
  const fields=parseCheckoutFields(A.settings.checkout_fields||"[]");
@@ -5866,6 +6095,10 @@ function tabCheckoutSettings(){
  placeholder="اكتب عرضاً حقيقياً فقط — دون عدّاد وهمي ولا خصم غير موجود">${esc(A.settings.popup_text||"")}</textarea></div>
  <div class="row"><label>كود تخفيض حقيقي (اختياري، أنشئه في التخفيضات أولاً)</label>
  <input id="csPopupCode" value="${esc(A.settings.popup_code||"")}" placeholder="LIL10"></div></div>
+ <div class="opCard"><h2>العروض السريعة</h2>
+ <div class="row"><label>تاريخ ووقت انتهاء العرض الحقيقي (اتركه فارغًا لإخفاء العدّاد)</label>
+ <input id="csFlashEnd" type="datetime-local" value="${esc(String(A.settings.flash_sale_end||"").slice(0,16))}">
+ <small>يظهر العدّاد فقط إذا كان التاريخ في المستقبل وكانت هناك أسعار قديمة حقيقية.</small></div></div>
  <button class="btn" id="csSave">حفظ إعدادات الطلب</button><p id="csMsg"></p>
  <p><a href="#/admin/discounts">أكواد التخفيض ›</a> · <a href="#/admin/spam-protection">الحماية من السبام ›</a> ·
  <a href="#/admin/shipping-zones">أسعار الشحن ›</a></p>`);
@@ -5890,7 +6123,8 @@ function tabCheckoutSettings(){
  {key:"popup_text",value:document.getElementById("csPopupText").value.trim()},
  {key:"popup_code",value:document.getElementById("csPopupCode").value.trim().toUpperCase()},
  {key:"inspect_before_pay",value:document.getElementById("csInspect").checked?"1":"0"},
- {key:"preparation_time",value:document.getElementById("csPrep").value.trim().slice(0,60)}];
+ {key:"preparation_time",value:document.getElementById("csPrep").value.trim().slice(0,60)},
+ {key:"flash_sale_end",value:document.getElementById("csFlashEnd").value?new Date(document.getElementById("csFlashEnd").value).toISOString():""}];
  const {error}=await sb.from("settings").upsert(rows);
  const msg=document.getElementById("csMsg");
  if(error){msg.textContent="لم يُحفظ — شغّل supabase-schema-v18.sql أولاً";msg.className="err";return;}
@@ -5899,7 +6133,7 @@ function tabCheckoutSettings(){
  STORE_CFG.checkoutFields=parseCheckoutFields(rows[2].value);
  STORE_CFG.inspectBeforePay=rows[7].value==="1";
  STORE_CFG.preparationTime=rows[8].value; EDITOR.preparationTime=rows[8].value; updateAnnouncementBar();
- msg.textContent="تحفظت إعدادات الطلب ✓";msg.className="ok"; };
+ msg.textContent="تم الحفظ إعدادات الطلب ✓";msg.className="ok"; };
 }
 function tabNotifications(){
  const prefs=notifPrefs();
@@ -5918,7 +6152,7 @@ function tabNotifications(){
  ${evRow("new_order","طلب جديد","صوت وإشعار في المتصفح واللوحة مفتوحة (فحص كل 30 ثانية)")}
  ${evRow("status_change","تغيّر حالة طلب","عند تبديل حالة طلب من اللوحة")}
  ${evRow("low_stock","مخزون قليل","عند فتح اللوحة، مرة في اليوم، إذا بقي صنف واحد أو نفد")}
- ${evRow("abandoned","طلبات فقط مكتملة","عند فتح اللوحة، مرة في اليوم، لاستردادها بواتساب")}
+ ${evRow("abandoned","طلبات غير مكتملة","عند فتح اللوحة، مرة في اليوم، لاستردادها بواتساب")}
  ${evRow("visitors","زوار اليوم","ملخص زيارات اليوم عند فتح اللوحة، مرة في اليوم")}
  </div>
  <div class="opCard"><h2>قنوات الإشعار</h2>
@@ -5931,7 +6165,7 @@ function tabNotifications(){
  :"يدوي الآن: رسائل جاهزة ترسلها بنفسك؛ التلقائي يحتاج WhatsApp Business API وقالباً معتمداً")}
  ${chRow("email","البريد الإلكتروني","غير مرتبط بمزوّد بريد بعد — لا يُرسل شيء عبره الآن",true)}
  ${chRow("sms","SMS","غير مرتبط بمزوّد SMS بعد — لا يُرسل شيء عبره الآن",true)}
- <p><small>بحدثحة: الإشعار والمنصة مغلقة تماماً يحتاج Push من خادم (VAPID) —
+ <p><small>بصراحة: الإشعار والمنصة مغلقة تماماً يحتاج Push من خادم (VAPID) —
  تثبيت التطبيق (PWA) يجعل الإشعار يعمل واللوحة في الخلفية.</small></p>
  </div>
  <div class="opCard"><h2>ساعات الهدوء</h2>
@@ -6153,7 +6387,7 @@ async function tabAccount(){
 }
 function tabUsers(){
  settingsCard("users","المستعملون والصلاحيات",`<div class="opCard"><h2>صاحب المتجر</h2>
- <p>دخول واحد فقط الآن (إيميلك وكلمة السر في Supabase Auth) — اللوحة تظهر فقط لك، والعملاء ياعرضوا المنتجات فقط.</p></div>
+ <p>دخول واحد فقط الآن (إيميلك وكلمة السر في Supabase Auth) — اللوحة تظهر فقط لك، والعملاء يرون المنتجات فقط.</p></div>
  <p>أدوار الفريق المخططة في <a href="#/admin/team">الفريق والصلاحيات ›</a></p></div>`);
 }
 function tabPolicies(){
@@ -6304,7 +6538,7 @@ function tabSeo(){
  const msg=document.getElementById("seoMsg");
  if(error){msg.textContent="لم يُحفظ — شغّل schema v13 أولاً";msg.className="err";return;}
  rows.forEach(r=>A.settings[r.key]=r.value);
- msg.textContent="تحفظ SEO ✓";msg.className="ok";};
+ msg.textContent="تم حفظ SEO ✓";msg.className="ok";};
  document.getElementById("dlSitemap").onclick=()=>
  downloadFile("sitemap.xml",sitemap,"application/xml");
  document.getElementById("dlRobots").onclick=()=>
@@ -6315,11 +6549,11 @@ function tabSettings(){
  <div class="summary">
  <div class="row"><label>رقم واتساب المتجر (بصيغة دولية دون +)</label>
  <input id="setWa" value="${esc(A.settings.whatsapp||WA)}"></div>
- <div class="row"><label>Facebook Pixel ID (اتركه فارغ إذا ليس لديك)</label>
+ <div class="row"><label>Facebook Pixel ID (اتركه فارغًا إذا لم يكن لديك)</label>
  <input id="setPixel" value="${esc(A.settings.meta_pixel_id||PIXEL_ID)}"></div>
  <button class="btn" id="saveSettings">حفظ الإعدادات</button>
- <p>بكسلات تيك توك وقوقل وسناب تلقاهم في <a href="#/admin/pixels">البكسلات والتتبع</a>.
- يبدأو يعملون من الزيارة القادمة للمتجر بعد الحفظ.</p></div>
+ <p>بكسلات تيك توك وقوقل وسناب تجدها في <a href="#/admin/pixels">البكسلات والتتبع</a>.
+ تبدأ العمل من الزيارة القادمة للمتجر بعد الحفظ.</p></div>
  ${dhdTokenCard()}
  <div class="summary"><h3>مفتاح الذكاء الاصطناعي (اختياري)</h3>
  <p>إذا وضعت مفتاح OpenAI، توليد صفحات الهبوط يكون بنموذج لغوي من صورة المنتج.
@@ -6338,10 +6572,10 @@ function tabSettings(){
  const rows=[{key:"whatsapp",value:document.getElementById("setWa").value.replace(/\D/g,"")},
  {key:"meta_pixel_id",value:document.getElementById("setPixel").value.trim()}];
  const {error}=await sb.from("settings").upsert(rows);
- if(error){ alert("ما لم يُحفظ — شغّل schema v2 أولاً"); return; }
+ if(error){ alert("لم يُحفظ — شغّل schema v2 أولاً"); return; }
  WA=rows[0].value||WA; applyWa(); A.settings.whatsapp=WA; A.settings.meta_pixel_id=rows[1].value;
  PIXEL_ID=rows[1].value; TRACK.meta=PIXEL_ID;
- alert("تحفظت الإعدادات"); };
+ alert("تم الحفظ الإعدادات"); };
  bindDhdTokenForm(tabSettings);
  document.getElementById("saveAiKey").onclick=async()=>{
  const input=document.getElementById("setAiKey"), value=input.value.trim();
@@ -6349,7 +6583,7 @@ function tabSettings(){
  const {error}=await sb.from("settings").upsert({key:"ai_api_key",value});
  input.value="";
  if(error){alert("لم يُحفظ — شغّل schema v2 أولاً");return;}
- A.aiKeySaved=true; alert("تحفظ مفتاح AI ✓"); tabSettings(); };
+ A.aiKeySaved=true; alert("تم حفظ مفتاح AI ✓"); tabSettings(); };
  const clearAi=document.getElementById("clearAiKey");
  if(clearAi) clearAi.onclick=async()=>{
  if(!confirm("هل تحذف مفتاح AI؟ التوليد يعود للقالب الذكي."))return;
@@ -6364,7 +6598,7 @@ function tabSettings(){
  بالرابط المباشر #/admin فقط، وفقط إيميل صاحب المتجر يمكنه الدخول.
  أي حساب آخر يُسجل خروجه مباشرة. الجلسة تُغلق وحدها بعد 30 دقيقة
  دون نشاط. زيادة: عطّل التسجيلات الجديدة وفعّل 2FA في Supabase Auth
- (اعرض README — خطوة في لوحة Supabase). */
+ (راجع README — خطوة في لوحة Supabase). */
 const OWNER_EMAIL = "khalilmailbi600@gmail.com";
 const ADMIN_IDLE_MS = 30*60*1000;
 let adminIdleTimer = null;
@@ -6394,8 +6628,112 @@ function armAdminIdleTimer(){
  if (adminIdleTimer && location.hash.startsWith("#/admin")) armAdminIdleTimer();
  }, {passive:true}));
 
+/* ===== v20: تدقيق المنصة — إكمال النواقص القابلة للعمل ===== */
+const parseJsonSetting=(k,fallback)=>{try{const v=JSON.parse((A&&A.settings&&A.settings[k])||"");return v==null?fallback:v;}catch(e){return fallback;}};
+async function saveSetting(key,value){const {error}=await sb.from("settings").upsert({key,value:typeof value==="string"?value:JSON.stringify(value)});
+ if(error)throw error; if(A)A.settings[key]=typeof value==="string"?value:JSON.stringify(value);}
+function paymentMethodsCfg(){const d={cod:true,bank:false,bankInfo:"",card:false,cardNote:""};
+ return {...d,...(STORE_CFG.paymentMethods||parseJsonSetting("payment_methods",{}))};}
+function paymentMethodsHTML(){const m=paymentMethodsCfg();const opts=[];
+ if(m.cod)opts.push(["cod","الدفع عند الاستلام","ادفع نقدًا عند وصول الطلب"]);
+ if(m.bank)opts.push(["bank","تحويل بنكي / CCP","يُؤكد التحويل عبر واتساب قبل الإرسال"+(m.bankInfo?" — "+m.bankInfo:"")]);
+ if(m.card)opts.push(["card","بطاقة دفع","رابط دفع آمن يُرسل بعد تأكيد الطلب"+(m.cardNote?" — "+m.cardNote:"")]);
+ if(!opts.length)opts.push(["cod","الدفع عند الاستلام",""]);
+ return `<fieldset class="payMethods"><legend>طريقة الدفع</legend>${opts.map((o,i)=>
+ `<label class="payMethod"><input type="radio" name="paymethod" value="${o[0]}" ${i===0?"checked":""}>
+ <span><b>${esc(o[1])}</b><small>${esc(o[2])}</small></span></label>`).join("")}</fieldset>`;}
+function csvDownload(name,rows){const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+ downloadFile(name,"\ufeff"+rows.map(r=>r.map(q).join(",")).join("\n"),"text/csv;charset=utf-8");}
+function orderTimelineHTML(x){const calls=(A.callLog||[]).filter(c=>String(c.order_id)===String(x.id));
+ const ev=[["إنشاء الطلب",x.created_at,"الحالة الحالية: "+(STATUS[x.status]||x.status)]];
+ if(x.confirmation_sent_at)ev.push(["إرسال تأكيد واتساب",x.confirmation_sent_at,""]);
+ if(x.reminder_sent_at)ev.push(["إرسال تذكير",x.reminder_sent_at,""]);
+ calls.forEach(c=>ev.push(["مكالمة: "+(CALL_OUTCOMES[c.outcome]||c.outcome||"ملاحظة"),c.created_at,c.note||""]));
+ if(x.tracking)ev.push(["إرسال إلى DHD للموافقة",x.dhd_stage_at||x.created_at,"رقم التتبع: "+x.tracking+" · المرحلة: "+stageOf(x)]);
+ if(x.notified_at)ev.push(["إشعار الوصول",x.notified_at,""]);
+ if(x.notes)ev.push(["ملاحظة داخلية",x.created_at,x.notes]);
+ return `<div class="summary timelineBox"><h3>الخط الزمني للطلب #${esc(x.id)} — ${esc(x.customer_name)}</h3>
+ <ol class="timeline">${ev.sort((a,b)=>new Date(a[1])-new Date(b[1])).map(e=>
+ `<li><b>${esc(e[0])}</b><small>${e[1]?new Date(e[1]).toLocaleString("fr-DZ"):""}</small>${e[2]?`<p>${esc(e[2])}</p>`:""}</li>`).join("")}</ol>
+ <div class="toolbar">${labelBtn(x)}<button class="btn small ghost" data-printinvoice="${x.id}">طباعة الفاتورة</button>
+ ${waConfirmBtn(x)}</div></div>`;}
+function tabPaymentMethods(){const m=paymentMethodsCfg();
+ settingsCard("payment-methods","طرق الدفع",`<div class="opCard">
+ <label class="checkRow"><input type="checkbox" id="pmCod" ${m.cod?"checked":""}><span class="checkText"><b>الدفع عند الاستلام COD</b><small>الطريقة الأساسية في الجزائر</small></span></label>
+ <label class="checkRow"><input type="checkbox" id="pmBank" ${m.bank?"checked":""}><span class="checkText"><b>تحويل بنكي / CCP</b><small>تظهر للعميل، ويُؤكد التحويل عبر واتساب قبل الإرسال</small></span></label>
+ <div class="row"><label>بيانات التحويل التي تظهر للعميل</label><textarea id="pmBankInfo" rows="2">${esc(m.bankInfo||"")}</textarea></div>
+ <label class="checkRow"><input type="checkbox" id="pmCard" ${m.card?"checked":""}><span class="checkText"><b>بطاقة دفع عبر رابط</b><small>لا توجد بوابة دفع مرتبطة داخل المنصة؛ فعّلها فقط إذا كنت ترسل رابط دفع آمنًا من مزود خارجي بعد التأكيد</small></span></label>
+ <div class="row"><label>ملاحظة البطاقة</label><input id="pmCardNote" value="${esc(m.cardNote||"")}"></div>
+ <button class="btn" id="pmSave">حفظ طرق الدفع</button><p id="pmMsg"></p></div>`);
+ document.getElementById("pmSave").onclick=async()=>{const cfg={cod:document.getElementById("pmCod").checked,
+ bank:document.getElementById("pmBank").checked,bankInfo:document.getElementById("pmBankInfo").value.trim(),
+ card:document.getElementById("pmCard").checked,cardNote:document.getElementById("pmCardNote").value.trim()};
+ try{await saveSetting("payment_methods",cfg);STORE_CFG.paymentMethods=cfg;
+ document.getElementById("pmMsg").textContent="تم حفظ طرق الدفع ✓";}catch(e){
+ document.getElementById("pmMsg").textContent="لم يُحفظ — شغّل supabase-schema-v20.sql أولاً";}};}
+function tabDeliveryCompanies(){const list=parseJsonSetting("delivery_companies",[]);
+ settingsCard("delivery-companies","شركات التوصيل",`<div class="opCard"><h2>DHD — مرتبطة عبر API</h2>
+ <p>${A.dhdTokenSaved?"المفتاح محفوظ والإرسال للموافقة ومزامنة المراحل يعملان.":"ضع مفتاح DHD من التوصيل والشحن."}</p>
+ <a class="btn small" href="#/admin/shipping">إعداد DHD ›</a></div>
+ <div class="opCard"><h2>شركات يدوية إضافية</h2>
+ <p>سجّل شركات تستعملها يدويًا (دون API): الاسم ورقم الهاتف وملاحظة الأسعار. لا تُرسل الطلبات إليها تلقائيًا.</p>
+ <div id="dcList">${list.map((c,i)=>`<div class="toolbar" data-dcompany="${i}">
+ <input data-dcname value="${esc(c.name||"")}" placeholder="اسم الشركة">
+ <input data-dcphone value="${esc(c.phone||"")}" placeholder="الهاتف">
+ <input data-dcnote value="${esc(c.note||"")}" placeholder="الأسعار / الولايات">
+ <button class="btn small danger" data-dcdel2="${i}">حذف</button></div>`).join("")}</div>
+ <button class="btn small ghost" id="dcAdd">+ شركة يدوية</button>
+ <button class="btn" id="dcSave2">حفظ الشركات</button><p id="dcMsg2"></p></div>`);
+ const collect=()=>[...app.querySelectorAll("[data-dcompany]")].map(r=>({
+ name:r.querySelector("[data-dcname]").value.trim(),phone:r.querySelector("[data-dcphone]").value.trim(),
+ note:r.querySelector("[data-dcnote]").value.trim()})).filter(c=>c.name);
+ document.getElementById("dcAdd").onclick=async()=>{try{await saveSetting("delivery_companies",[...collect(),{name:"",phone:"",note:""}]);}catch(e){}
+ A.settings.delivery_companies=JSON.stringify([...collect(),{name:"شركة جديدة",phone:"",note:""}]);tabDeliveryCompanies();};
+ app.querySelectorAll("[data-dcdel2]").forEach(b=>b.onclick=()=>{const l=collect();l.splice(Number(b.dataset.dcdel2),1);
+ A.settings.delivery_companies=JSON.stringify(l);tabDeliveryCompanies();});
+ document.getElementById("dcSave2").onclick=async()=>{try{await saveSetting("delivery_companies",collect());
+ STORE_CFG.deliveryCompanies=collect();document.getElementById("dcMsg2").textContent="تم الحفظ ✓";}
+ catch(e){document.getElementById("dcMsg2").textContent="لم يُحفظ — شغّل supabase-schema-v20.sql أولاً";}};}
+function tabCurrencies(){const list=parseJsonSetting("currencies",[{code:"DZD",symbol:"دج",rate:1}]);
+ settingsCard("currencies","العملات",`<div class="opCard"><p>العملة الأساسية للطلب والدفع هي الدينار الجزائري. العملات الإضافية للعرض التقريبي فقط بسعر صرف تدخله بنفسك.</p>
+ <div id="curList">${list.map((c,i)=>`<div class="toolbar" data-cur="${i}">
+ <input data-curcode value="${esc(c.code||"")}" placeholder="EUR" style="max-width:110px">
+ <input data-cursym value="${esc(c.symbol||"")}" placeholder="€" style="max-width:90px">
+ <input data-currate type="number" step="0.000001" value="${Number(c.rate)||""}" placeholder="سعر صرف 1 دج">
+ <button class="btn small danger" data-curdel="${i}">حذف</button></div>`).join("")}</div>
+ <button class="btn small ghost" id="curAdd">+ عملة عرض</button>
+ <button class="btn" id="curSave">حفظ العملات</button><p id="curMsg"></p></div>`);
+ const collect=()=>[...app.querySelectorAll("[data-cur]")].map(r=>({
+ code:r.querySelector("[data-curcode]").value.trim().toUpperCase(),
+ symbol:r.querySelector("[data-cursym]").value.trim(),
+ rate:Number(r.querySelector("[data-currate]").value)||0})).filter(c=>c.code&&c.rate>0);
+ document.getElementById("curAdd").onclick=()=>{A.settings.currencies=JSON.stringify([...collect(),{code:"EUR",symbol:"€",rate:0.0065}]);tabCurrencies();};
+ app.querySelectorAll("[data-curdel]").forEach(b=>b.onclick=()=>{const l=collect();l.splice(Number(b.dataset.curdel),1);
+ A.settings.currencies=JSON.stringify(l);tabCurrencies();});
+ document.getElementById("curSave").onclick=async()=>{try{await saveSetting("currencies",collect());
+ STORE_CFG.currencies=collect();document.getElementById("curMsg").textContent="تم الحفظ ✓";}
+ catch(e){document.getElementById("curMsg").textContent="لم يُحفظ — شغّل supabase-schema-v20.sql أولاً";}};}
+function tabRedirects(){const list=parseJsonSetting("seo_redirects",[]);
+ settingsCard("redirects","إعادة التوجيه SEO",`<div class="opCard">
+ <p>حوّل رابطًا قديمًا داخل المتجر إلى رابط جديد، مثل <span dir="ltr">#/page/old</span> إلى <span dir="ltr">#/page/new</span>.</p>
+ <div id="redList">${list.map((r,i)=>`<div class="toolbar" data-red="${i}">
+ <input data-redfrom dir="ltr" value="${esc(r.from||"")}" placeholder="#/page/old">
+ <input data-redto dir="ltr" value="${esc(r.to||"")}" placeholder="#/page/new">
+ <button class="btn small danger" data-reddel="${i}">حذف</button></div>`).join("")}</div>
+ <button class="btn small ghost" id="redAdd">+ إعادة توجيه</button>
+ <button class="btn" id="redSave">حفظ</button><p id="redMsg"></p></div>`);
+ const collect=()=>[...app.querySelectorAll("[data-red]")].map(r=>({
+ from:r.querySelector("[data-redfrom]").value.trim(),to:r.querySelector("[data-redto]").value.trim()}))
+ .filter(r=>r.from.startsWith("#/")&&r.to.startsWith("#/")&&r.from!==r.to);
+ document.getElementById("redAdd").onclick=()=>{A.settings.seo_redirects=JSON.stringify([...collect(),{from:"#/page/old",to:"#/"}]);tabRedirects();};
+ app.querySelectorAll("[data-reddel]").forEach(b=>b.onclick=()=>{const l=collect();l.splice(Number(b.dataset.reddel),1);
+ A.settings.seo_redirects=JSON.stringify(l);tabRedirects();});
+ document.getElementById("redSave").onclick=async()=>{try{await saveSetting("seo_redirects",collect());
+ STORE_CFG.seoRedirects=collect();document.getElementById("redMsg").textContent="تم الحفظ ✓";}
+ catch(e){document.getElementById("redMsg").textContent="لم يُحفظ — شغّل supabase-schema-v20.sql أولاً";}};}
+
 async function viewAdmin(tab){
- if (!sb){ app.innerHTML = `<h1>لوحة التحكم</h1><p class="err">Supabase ليس مرتبط بعد: عمّر SUPABASE_URL و SUPABASE_ANON_KEY في config.js (اعرض README).</p>`; return; }
+ if (!sb){ app.innerHTML = `<h1>لوحة التحكم</h1><p class="err">Supabase ليس مرتبط بعد: عمّر SUPABASE_URL و SUPABASE_ANON_KEY في config.js (راجع README).</p>`; return; }
  const {data:{session}} = await sb.auth.getSession();
  if (session && !isOwnerSession(session)){
  await adminSignOut();
@@ -6444,12 +6782,12 @@ async function viewAdmin(tab){
  automations:tabAutomations, discounts:tabDiscounts, "store-details":tabStoreDetails,
  locations:tabLocations, "shipping-zones":tabShippingZones, taxes:tabTaxes,
  "checkout-settings":tabCheckoutSettings, notifications:tabNotifications,
- users:tabUsers, account:tabAccount, policies:tabPolicies, general:tabGeneral, pos:tabPos, activity:tabActivity, seo:tabSeo, reviews:tabReviews}[tab] || tabToday)();
+ users:tabUsers, account:tabAccount, "payment-methods":tabPaymentMethods, "delivery-companies":tabDeliveryCompanies, currencies:tabCurrencies, redirects:tabRedirects, policies:tabPolicies, general:tabGeneral, pos:tabPos, activity:tabActivity, seo:tabSeo, reviews:tabReviews}[tab] || tabToday)();
 }
 
 /* ===== لغات المتجر: عربي / Français / English =====
  ترجمة واجهة العملاء (تنقل، منتج، سلة، طلب، تتبع) — أسماء المنتجات
- والمحتوى الذي يكتبه صاحب المتجر يبقي كما هو. اللوحة تبقي بالعربية. */
+ والمحتوى الذي يكتبه صاحب المتجر يبقى كما هو. اللوحة تبقى بالعربية. */
 const I18N={
 "المتجر":["Boutique","Shop"],"المفضلة":["Favoris","Favorites"],
 "تتبع طلبك":["Suivre ma commande","Track my order"],
@@ -6513,7 +6851,7 @@ const I18N={
 "تثبيت تطبيق Lil Shopping":["Installer l'application Lil Shopping","Install the Lil Shopping app"],
 "من المدونة":["Du blog","From the blog"],"كل المقالات":["Tous les articles","All articles"],
 "اقرأ المقال":["Lire l'article","Read article"],
-"المنتج فقط موجود":["Produit introuvable","Product not found"],
+"المنتج غير موجود":["Produit introuvable","Product not found"],
 "اختر اللون":["Choisissez la couleur","Choose color"],
 "اختر المقاس":["Choisissez la taille","Choose size"],
 "اللون":["Couleur","Color"],"المقاس":["Taille","Size"],"الحجم":["Volume","Size/Volume"],
@@ -6568,7 +6906,9 @@ function initI18n(){
 }
 let firstRoute=true;
 async function route(){
- const h = location.hash || "#/";
+ let h = location.hash || "#/";
+ const red=(STORE_CFG.seoRedirects||[]).find(r=>r&&r.from===h);
+ if(red&&red.to&&red.to!==h){ location.hash=red.to; return; }
  if(firstRoute) firstRoute=false;
  else if(!h.startsWith("#/admin")) pixel("PageView");
  if (h.startsWith("#/lp/")) viewLanding(decodeURIComponent(h.split("/")[2]||""));
@@ -6598,5 +6938,11 @@ document.addEventListener("DOMContentLoaded", ()=>{
  if (b) b.onclick=async()=>{ if(!deferredInstall) return;
  deferredInstall.prompt(); await deferredInstall.userChoice;
  deferredInstall=null; b.hidden=true; }; });
-loadData().then(()=>{ saveCart(); initI18n(); route(); maybeShowPopup();
+loadData().then(()=>{ saveCart(); initI18n();
+ const cs=document.getElementById("currencySelect");
+ if(cs){(STORE_CFG.currencies||[]).filter(c=>c.code&&c.code!=="DZD").forEach(c=>{
+ const o=document.createElement("option");o.value=c.code;o.textContent=c.symbol||c.code;cs.appendChild(o);});
+ cs.value=localStorage.getItem("lil_currency")||"DZD";
+ cs.onchange=()=>{localStorage.setItem("lil_currency",cs.value);route();};}
+ route(); maybeShowPopup();
  if(!sessionStorage.getItem("lil_visited")){ sessionStorage.setItem("lil_visited","1"); trackEvent("visit"); } });
