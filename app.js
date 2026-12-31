@@ -8343,7 +8343,13 @@ function orderTimelineHTML(x){const calls=(A.callLog||[]).filter(c=>String(c.ord
  <div class="toolbar">${labelBtn(x)}<button class="btn small ghost" data-printinvoice="${x.id}">طباعة الفاتورة</button>
  ${waConfirmBtn(x)}</div></div>`;}
 function tabPaymentMethods(){const m=paymentMethodsCfg();
- settingsCard("payment-methods","طرق الدفع",`<div class="opCard">
+ settingsCard("payment-methods","طرق الدفع",`<div class="opCard"><h2>صوت النقر</h2>
+ <div class="row"><label>مستوى صوت النقر على الأيقونات</label>
+ <input id="tapVolume" type="range" min="0" max="100" step="5"
+ value="${Math.round(parseFloat(localStorage.getItem('lil_tap_volume')||'0.6')*100)}">
+ <b id="tapVolumeVal"></b></div>
+ <p>حرّك المؤشر واضغط أي زر لسماع المستوى. صفر يعني كتم الصوت.</p></div>
+ <div class="opCard">
  <label class="checkRow"><input type="checkbox" id="pmCod" ${m.cod?"checked":""}><span class="checkText"><b>الدفع عند الاستلام COD</b><small>الطريقة الأساسية في الجزائر</small></span></label>
  <label class="checkRow"><input type="checkbox" id="pmBank" ${m.bank?"checked":""}><span class="checkText"><b>تحويل بنكي / CCP</b><small>تظهر للعميل، ويُؤكد التحويل عبر واتساب قبل الإرسال</small></span></label>
  <div class="row"><label>بيانات التحويل التي تظهر للعميل</label><textarea id="pmBankInfo" rows="2">${esc(m.bankInfo||"")}</textarea></div>
@@ -9269,10 +9275,20 @@ async function syncSheets(order){
    o.frequency.setValueAtTime(880,t);
    o.frequency.exponentialRampToValueAtTime(660,t+0.09);
    g.gain.setValueAtTime(0.0001,t);
-   g.gain.exponentialRampToValueAtTime(0.06,t+0.015);
+   var vol=parseFloat(localStorage.getItem('lil_tap_volume')||'0.6');
+   g.gain.exponentialRampToValueAtTime(Math.max(0.001,vol*0.35),t+0.015);
    g.gain.exponentialRampToValueAtTime(0.0001,t+0.12);
    o.connect(g);g.connect(ctx.destination);
    o.start(t);o.stop(t+0.13);
   }catch(err){}
  },true);
 })();
+
+/* v78: tap volume control */
+document.addEventListener("input",function(e){
+ if(e.target.id!=="tapVolume")return;
+ var v=Number(e.target.value)/100;
+ localStorage.setItem("lil_tap_volume",String(v));
+ var lbl=document.getElementById("tapVolumeVal");
+ if(lbl)lbl.textContent=e.target.value+"٪";
+});
