@@ -24,14 +24,14 @@ const PUBLIC_SETTING_KEYS = ["whatsapp","store_name","meta_pixel_id","tiktok_pix
  "popup_enabled","popup_title","popup_text","popup_code",
  "seo_title","seo_description","inspect_before_pay","preparation_time","store_editor",
  "payment_methods","currencies","seo_redirects","delivery_companies","flash_sale_end",
- "collections_v31","bundles_v31","lead_form_v31"];
+ "collections_v31","bundles_v31","lead_form_v31","track_scan_enabled"];
 let TURNSTILE_SITE_KEY = "";
 /* v13: إعدادات متجر عامة (توصيل مجاني/وزن/حقول طلب/نافذة عرض/SEO) */
 const STORE_CFG={freeThreshold:0,weightFeePerKg:0,checkoutFields:[],
  popupEnabled:false,popupTitle:"",popupText:"",popupCode:"",
  seoTitle:"",seoDescription:"",inspectBeforePay:false,announcement:"",preparationTime:"",
  paymentMethods:null,currencies:[],seoRedirects:[],deliveryCompanies:[],flashSaleEnd:"",
- collections:[],bundles:[],leadForm:null};
+ collections:[],bundles:[],leadForm:null,trackScan:true};
 /* ===== محرر المتجر (v17): كل واجهة العميل من settings.store_editor =====
  JSON واحد عام (دون أسرار) يعدّله المالك من اللوحة ← محرر المتجر،
  وينعكس في الرئيسية/المنتج/الهبوط/إتمام الطلب/التذييل. المفاتيح القديمة
@@ -702,6 +702,7 @@ async function loadData(){
  if(r.key==="collections_v31"){try{STORE_CFG.collections=JSON.parse(r.value||"[]");}catch(e){}}
  if(r.key==="bundles_v31"){try{STORE_CFG.bundles=JSON.parse(r.value||"[]");}catch(e){}}
  if(r.key==="lead_form_v31"){try{STORE_CFG.leadForm=JSON.parse(r.value||"null");}catch(e){}}
+ if(r.key==="track_scan_enabled")STORE_CFG.trackScan=!["0","false","off","no"].includes(String(r.value).toLowerCase());
  if(r.key==="store_name" && r.value){ const b=document.querySelector(".brand span");
  if(b) b.textContent=r.value; document.title=r.value+" — الدفع عند الاستلام"; } });
  applyStoreEditor(editorFromSettingsMap(settingsMap));
@@ -1780,6 +1781,7 @@ function viewProduct(id){
  const btn=f.querySelector('button[type="submit"]');
  if(btn){if(btn.dataset.submitting)return;btn.dataset.submitting="1";
  btn.disabled=true;btn.textContent="جاري إرسال الطلب…";}
+ const orderRef=makeOrderRef();
  const x=parseVariant(ctx.v);
  const item={product:p.name,product_type:productType(p),variant:optionsName(x.options),
  options:x.options,color:x.color,size:x.size,variant_id:ctx.v.id,qty,price:ctx.price};
@@ -1789,7 +1791,7 @@ function viewProduct(id){
  commune:ctx.noShip?null:commune,
  delivery_type:ctx.noShip?productType(p):dtype,address:address||null,
  custom_fields:custom.fields, payment_method:(f.querySelector('input[name="paymethod"]:checked')||{}).value||"cod",items:[item],subtotal:sub,delivery_fee:fee||0,
- total,status:"new",utm:{...utmParams(),source:"product_quick",product_id:p.id},
+ total,status:"new",utm:{...utmParams(),source:"product_quick",product_id:p.id,ref:orderRef},
  risk_score:Math.max(risk.score,Number(guard.risk)||0),
  risk_reasons:[...risk.reasons,...(guard.reasons||[])].join("، ")||null};
  let saved=false;
@@ -1812,13 +1814,15 @@ function viewProduct(id){
  ...custom.fields.map(c=>`${c.label}: ${c.value}`),
  address?`العنوان: ${address}`:"",
  STORE_CFG.preparationTime?`مدة التحضير: ${STORE_CFG.preparationTime}`:"",
- `المجموع عند الاستلام: ${fee===null&&!ctx.noShip?fmt(sub)+" + التوصيل":fmt(total)}`]
+ `المجموع عند الاستلام: ${fee===null&&!ctx.noShip?fmt(sub)+" + التوصيل":fmt(total)}`,
+ `رمز تتبع الطلب: ${orderRef}`]
  .filter(Boolean).join("\n");
  app.innerHTML=`<h1>وصلنا طلبك، شكراً لك ${esc(name)} 🌸</h1>
  <div class="summary"><div><span>${esc(p.name)} — ${esc(itemVariantText(item))} × ${qty}</span><b>${fmt(sub)}</b></div>
  <div class="total"><span>${esc(EDITOR.checkoutLabels.total)}</span><b>${fee===null&&!ctx.noShip?fmt(sub)+" + التوصيل":fmt(total)}</b></div></div>
  <p>${saved?"تم تسجيل طلبك في منصتنا.":""} سنتصل بك للتأكيد قبل الإرسال، والدفع عند الاستلام.
  ${STORE_CFG.preparationTime?`مدة التحضير قبل الإرسال: <b>${esc(STORE_CFG.preparationTime)}</b>.`:""}</p>
+ ${saved?trackQrHTML(orderRef):""}
  <p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/${WA}?text=${encodeURIComponent(msg)}">أكد أيضاً عبر واتساب</a></p>
  <p><a href="#/track">تتبع طلبك من هنا</a> · <a href="#/product/${p.id}">عد إلى المنتج</a> · <a href="#/">عد إلى المتجر</a></p>`;
  window.scrollTo(0,0);
@@ -2180,6 +2184,7 @@ function viewCheckout(){
  if(submitBtn){ if(submitBtn.dataset.submitting) return;
  submitBtn.dataset.submitting="1"; submitBtn.disabled=true;
  submitBtn.textContent="جاري إرسال الطلب…"; }
+ const orderRef=makeOrderRef();
  const discAmt = discAmt0;
  const total = sub - discAmt + (fee || 0);
  const order = { customer_name:name, phone, customer_email:email||null,
@@ -2188,7 +2193,7 @@ function viewCheckout(){
  delivery_type:noShip?noShipType:dtype, address:el("address").value.trim()||null,
  custom_fields:custom.fields, payment_method:(f.querySelector('input[name="paymethod"]:checked')||{}).value||"cod",
  items:lines.map(l=>{ const x=parseVariant(l.v); return {product:l.p.name, product_type:productType(l.p), variant:optionsName(x.options), options:x.options, color:x.color, size:x.size, variant_id:l.variant_id, qty:l.qty, price:linePrice(l), ...(l.bundle_id?{bundle_id:l.bundle_id,bundle_name:l.bundle_name}:{})}; }),
- subtotal:sub, delivery_fee:fee||0, total, status:"new", utm:utmParams(),
+ subtotal:sub, delivery_fee:fee||0, total, status:"new", utm:{...utmParams(),ref:orderRef},
  risk_score:Math.max(clientRisk(name,phone,el("address").value,dtype).score,Number(guard.risk)||0),
  risk_reasons:[...clientRisk(name,phone,el("address").value,dtype).reasons,...(guard.reasons||[])].join("، ")||null,
  ...(appliedDiscount?{discount_code:appliedDiscount.code,discount_amount:discAmt}:{}) };
@@ -2212,11 +2217,13 @@ function viewCheckout(){
  noShip?"":`التوصيل: ${dtype==="desk"?"إلى المكتب":"إلى المنزل"}${fee===null?" (سيُؤكد السعر)":" — "+fmt(fee)}`,
  ...custom.fields.map(c=>`${c.label}: ${c.value}`),
  order.address?`العنوان: ${order.address}`:"",
- `المجموع عند الاستلام: ${fee===null?fmt(sub)+" + التوصيل":fmt(total)}`].filter(Boolean).join("\n");
+ `المجموع عند الاستلام: ${fee===null?fmt(sub)+" + التوصيل":fmt(total)}`,
+ `رمز تتبع الطلب: ${orderRef}`].filter(Boolean).join("\n");
  cart = []; saveCart();
  app.innerHTML = `<h1>وصلنا طلبك، شكراً لك ${esc(name)} 🌸</h1>
  <div class="summary">${order.items.map(i=>`<div><span>${esc(i.product)} — ${esc(itemVariantText(i))} × ${i.qty}</span><b>${fmt(i.price*i.qty)}</b></div>`).join("")}</div>
  <p>${saved?"تم تسجيل طلبك في منصتنا.":""} سنتصل بك للتأكيد قبل الإرسال، والدفع عند الاستلام.</p>
+ ${saved?trackQrHTML(orderRef):""}
  <p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/${WA}?text=${encodeURIComponent(msg)}">أكد أيضاً عبر واتساب</a></p>
  <p><a href="#/track">تتبع طلبك من هنا</a> · <a href="#/">عد إلى المتجر</a></p>`;
  };
@@ -2265,21 +2272,182 @@ function maybeShowPopup(){
  box.querySelector("a.btn").onclick=close;
  },2500);
 }
+
+/* ===== v32: رمز QR ومسح الكود لتتبع الطلب (اختياري) =====
+ QR يُولّد محلياً (byte mode، تصحيح M، إصدارات 1-6) دون مكتبة خارجية،
+ ويرمز لرابط صفحة التتبع مع رمز الطلب. المسح اختياري دائماً:
+ الكتابة اليدوية لرقم التتبع أو رقم الطلب تبقى متاحة. */
+/* QR encoder: byte mode, EC level M, versions 1-6, fixed mask 2 */
+const QR_M=[null,
+ {ec:10,blocks:[16],align:[],rem:0},
+ {ec:16,blocks:[28],align:[18],rem:7},
+ {ec:26,blocks:[44],align:[22],rem:7},
+ {ec:18,blocks:[32,32],align:[26],rem:7},
+ {ec:24,blocks:[43,43],align:[30],rem:7},
+ {ec:16,blocks:[27,27,27,27],align:[34],rem:7}];
+const QR_EXP=new Array(512),QR_LOG=new Array(256);
+(()=>{let x=1;for(let i=0;i<255;i++){QR_EXP[i]=x;QR_LOG[x]=i;x<<=1;if(x&0x100)x^=0x11d;}for(let i=255;i<512;i++)QR_EXP[i]=QR_EXP[i-255];})();
+const qrMul=(a,b)=>a&&b?QR_EXP[QR_LOG[a]+QR_LOG[b]]:0;
+function qrEC(data,ecLen){
+ let gen=[1];
+ for(let i=0;i<ecLen;i++){const next=new Array(gen.length+1).fill(0);
+  for(let j=0;j<gen.length;j++){next[j]^=qrMul(gen[j],QR_EXP[i]);next[j+1]^=gen[j];}
+  gen=next;}
+ const res=new Array(ecLen).fill(0);
+ for(const b of data){const f=b^res.shift();res.push(0);
+  if(f)for(let i=0;i<ecLen;i++)res[i]^=qrMul(gen[ecLen-1-i],f);}
+ return res;
+}
+function qrMatrix(text){
+ const bytes=[...new TextEncoder().encode(String(text))];
+ let ver=0,spec=null;
+ for(let v=1;v<=6;v++){const cap=QR_M[v].blocks.reduce((a,b)=>a+b,0);
+  if(4+8+bytes.length*8<=cap*8){ver=v;spec=QR_M[v];break;}}
+ if(!spec)return null;
+ const cap=spec.blocks.reduce((a,b)=>a+b,0);
+ const bits=[];
+ const push=(val,len)=>{for(let i=len-1;i>=0;i--)bits.push((val>>i)&1);};
+ push(0b0100,4);push(bytes.length,8);bytes.forEach(b=>push(b,8));
+ const term=Math.min(4,cap*8-bits.length);
+ for(let i=0;i<term;i++)bits.push(0);
+ while(bits.length%8)bits.push(0);
+ const data=[];
+ for(let i=0;i<bits.length;i+=8){let b=0;for(let j=0;j<8;j++)b=(b<<1)|bits[i+j];data.push(b);}
+ for(let p=0;data.length<cap;p++)data.push(p%2?0x11:0xec);
+ const blocks=[];let off=0;
+ for(const len of spec.blocks){const d=data.slice(off,off+len);off+=len;
+  blocks.push({d,ec:qrEC(d,spec.ec)});}
+ const codewords=[];
+ const maxD=Math.max(...spec.blocks);
+ for(let i=0;i<maxD;i++)for(const b of blocks)if(i<b.d.length)codewords.push(b.d[i]);
+ for(let i=0;i<spec.ec;i++)for(const b of blocks)codewords.push(b.ec[i]);
+ const size=17+4*ver;
+ const m=Array.from({length:size},()=>new Array(size).fill(null));
+ const set=(x,y,v)=>{if(x>=0&&x<size&&y>=0&&y<size)m[y][x]=v;};
+ const finder=(cx,cy)=>{for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+  const d=Math.max(Math.abs(dx),Math.abs(dy));
+  set(cx+dx,cy+dy,(d!==2&&d!==4)?1:0);}};
+ finder(3,3);finder(size-4,3);finder(3,size-4);
+ for(let i=8;i<size-8;i++){const v=i%2?0:1;set(i,6,v);set(6,i,v);}
+ for(const cy of spec.align)for(const cx of spec.align){
+  if(m[cy][cx]!==null)continue;
+  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)
+   set(cx+dx,cy+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1?1:0);}
+ /* format info areas reserved (filled after data) */
+ for(let i=0;i<9;i++){if(m[8][i]===null)set(i,8,0);if(m[i][8]===null)set(8,i,0);}
+ for(let i=0;i<8;i++){set(size-1-i,8,0);set(8,size-1-i,0);}
+ set(8,size-8,1);
+ /* data placement, mask 2: column % 3 == 0 */
+ const allBits=[];
+ codewords.forEach(b=>{for(let i=7;i>=0;i--)allBits.push((b>>i)&1);});
+ for(let i=0;i<spec.rem;i++)allBits.push(0);
+ let bi=0,up=true;
+ for(let x=size-1;x>0;x-=2){
+  if(x===6)x=5;
+  for(let k=0;k<size;k++){
+   const y=up?size-1-k:k;
+   for(const xx of [x,x-1]){
+    if(m[y][xx]===null){
+     let bit=bi<allBits.length?allBits[bi++]:0;
+     if(xx%3===0)bit^=1;
+     m[y][xx]=bit;
+    }
+   }
+  }
+  up=!up;
+ }
+ /* format information: EC M indicator 00, mask 2 */
+ const fdata=(0<<3)|2;
+ let rem=fdata<<10;
+ for(let i=14;i>=10;i--)if(rem&(1<<i))rem^=0x537<<(i-10);
+ const fbits=((fdata<<10)|rem)^0x5412;
+ for(let i=0;i<15;i++){
+  const bit=(fbits>>i)&1;
+  if(i>=7)set(i>=9?14-i:(i===8?7:8),8,bit);
+  if(i<=7)set(8,i<=5?i:(i===6?7:8),bit);
+  if(i<=7)set(size-8+(7-i),8,bit);
+  if(i>=8)set(8,size-7+(i-8),bit);
+ }
+ set(8,size-8,1);
+ return m;
+}
+
+function qrSVG(text,px){
+ const m=qrMatrix(text); if(!m)return "";
+ const n=m.length,q=4,size=n+q*2;
+ let d="";
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(m[y][x])d+=`M${x+q} ${y+q}h1v1h-1z`;
+ return `<svg class="qrSvg" width="${px||150}" height="${px||150}" viewBox="0 0 ${size} ${size}" role="img" aria-label="رمز QR لتتبع الطلب"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#111"/></svg>`;
+}
+const trackUrlFor=code=>location.origin+location.pathname+"#/track?code="+encodeURIComponent(code);
+function makeOrderRef(){
+ const abc="ABCDEFGHJKMNPQRSTUVWXYZ23456789";let s="";
+ const buf=new Uint8Array(8);
+ if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(buf);
+ else for(let i=0;i<8;i++)buf[i]=Math.floor(Math.random()*256);
+ for(const b of buf)s+=abc[b%abc.length];
+ return "LIL-"+s;
+}
+/* كتلة رمز التتبع: QR + الرقم مكتوباً (لمن لا يمسح) */
+function trackQrHTML(code){
+ if(!code)return "";
+ if(!STORE_CFG.trackScan)
+  return `<div class="trackQr"><div class="trackingText" dir="ltr">${esc(code)}</div>
+  <small>احتفظ بهذا الرقم لتتبع طلبك من صفحة «تتبع طلبك» مع رقم هاتفك.</small></div>`;
+ return `<div class="trackQr">${qrSVG(trackUrlFor(code),150)}
+ <div class="trackingText" dir="ltr">${esc(code)}</div>
+ <small>امسح الرمز لاحقاً من صفحة «تتبع طلبك» (أو بكاميرا الهاتف)،
+ أو اكتب الرقم يدوياً مع رقم هاتفك لمعرفة أين وصل طلبك.</small></div>`;
+}
+function scannedCode(text){
+ const t=String(text||"").trim();
+ try{const u=new URL(t);
+  const h=u.hash.includes("?")?u.hash.slice(u.hash.indexOf("?")+1):"";
+  const c=new URLSearchParams(h).get("code")||u.searchParams.get("code");
+  if(c)return c.trim();
+ }catch(e){}
+ const m=t.match(/code=([A-Za-z0-9-]+)/);
+ return (m?m[1]:t).replace(/\s+/g,"");
+}
+let zxingLoading=null;
+function loadZxing(){
+ if(window.ZXingBrowser)return Promise.resolve(true);
+ if(zxingLoading)return zxingLoading;
+ zxingLoading=new Promise(resolve=>{
+  const s=document.createElement("script");
+  s.src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/index.min.js";
+  s.onload=()=>resolve(!!window.ZXingBrowser);
+  s.onerror=()=>{zxingLoading=null;resolve(false);};
+  document.head.appendChild(s);
+ });
+ return zxingLoading;
+}
 /* ===== تتبع العميل لطلبه (#/track) ===== */
 function viewTrack(){
+ const params=new URLSearchParams((location.hash.split("?")[1]||""));
+ let savedPhone="";
+ try{savedPhone=(JSON.parse(localStorage.getItem("lil_customer")||"null")||{}).phone||"";}catch(e){}
+ const scanOn=STORE_CFG.trackScan;
  app.innerHTML = `<h1>تتبع طلبك</h1>
- <p>اكتب رقم الهاتف الذي طلبت به ورقم التتبع الذي أرسلناه إليك، لتعرف أين وصل طلبك دون الحاجة إلى الاتصال بنا.</p>
+ <p>اكتب رقم الهاتف الذي طلبت به ورقم التتبع (أو رقم الطلب) لتعرف أين وصل طلبك دون الحاجة إلى الاتصال بنا.${scanOn?" يمكنك أيضاً مسح رمز QR أو الكود بالكاميرا بدل كتابته.":""}</p>
  <form id="trackForm">
  <div class="row"><label>${esc(EDITOR.checkoutLabels.phone)}</label>
- <input name="phone" required inputmode="tel" placeholder="مثال: 0550 12 34 56" dir="ltr" style="text-align:left"></div>
+ <input name="phone" required inputmode="tel" placeholder="مثال: 0550 12 34 56" dir="ltr" style="text-align:left" value="${esc(params.get("phone")||savedPhone)}"></div>
  <div class="row"><label>رقم التتبع (أو رقم الطلب)</label>
- <input name="code" required placeholder="مثال: DHD........"></div>
+ <input name="code" required placeholder="مثال: DHD........ أو LIL-........" value="${esc(params.get("code")||"")}"></div>
+ ${scanOn?`<div class="row"><button class="btn ghost" type="button" id="scanBtn" style="width:100%">📷 مسح الكود بالكاميرا (اختياري)</button>
+ <div id="scanBox" hidden>
+ <video id="scanVideo" playsinline muted></video>
+ <p id="scanStatus">وجّه الكاميرا نحو رمز QR أو الكود على الملصق…</p>
+ <button class="btn small danger" type="button" id="scanStop">إيقاف الكاميرا</button>
+ </div></div>`:""}
  <p class="err" id="trackErr"></p>
  <button class="btn" type="submit" style="width:100%">عرض حالة طلبي</button>
  </form>
  <div id="trackResult"></div>
- <p><a href="#/track">تتبع طلبك من هنا</a> · <a href="#/">عد إلى المتجر</a></p>`;
+ <p><a href="#/">عد إلى المتجر</a></p>`;
  const form=document.getElementById("trackForm");
+ if(scanOn)bindTrackScanner(form);
  form.onsubmit=async e=>{
  e.preventDefault();
  const err=document.getElementById("trackErr"), box=document.getElementById("trackResult");
@@ -2305,10 +2473,94 @@ function viewTrack(){
  ${o.tracking?`<div><span>رقم التتبع</span><b>${esc(o.tracking)}</b></div>`:""}
  <div><span>آخر تحديث</span><b>${o.updated_at?new Date(o.updated_at).toLocaleString("fr-DZ"):"—"}</b></div>
  </div>
+ ${trackQrHTML(o.tracking||String(o.id||""))}
  <p>${o.delivery_type==="desk"
- ? "عند وصول الطلب إلى المكتب سنرسل إليك رسالة عبر واتساب، لتستلمه من مكتب التوصيل وتدفع عند الاستلام."
- : "عند وصول الطلب إلى ولايتك سنرسل إليك رسالة عبر واتساب، فابق هاتفك قريباً — سيتصل بك عامل التوصيل وتدفع عند الاستلام."}</p>
+ ? "عند وصول الطلب إلى المكتب سنرسل رسالة عبر واتساب، ليُستلم من مكتب التوصيل ويُدفع ثمنه عند الاستلام."
+ : "عند وصول الطلب إلى الولاية سنرسل رسالة عبر واتساب، فابق الهاتف قريباً — سيتصل عامل التوصيل ويُدفع الثمن عند الاستلام."}</p>
  </section>`;
+ };
+ if(params.get("code")&&(params.get("phone")||savedPhone))form.requestSubmit();
+}
+function bindTrackScanner(form){
+ const btn=document.getElementById("scanBtn"),box=document.getElementById("scanBox"),
+ video=document.getElementById("scanVideo"),status=document.getElementById("scanStatus"),
+ stopBtn=document.getElementById("scanStop");
+ if(!btn)return;
+ let stream=null,controls=null,timer=null,stopped=true;
+ const stop=()=>{
+  stopped=true;
+  if(timer){clearTimeout(timer);timer=null;}
+  if(controls){try{controls.stop();}catch(e){}controls=null;}
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  video.srcObject=null;box.hidden=true;btn.hidden=false;
+ };
+ const onCode=text=>{
+  const code=scannedCode(text);
+  if(!code)return;
+  form.querySelector('[name="code"]').value=code;
+  stop();
+  const phone=form.querySelector('[name="phone"]');
+  if(phone.value.trim())form.requestSubmit();
+  else{phone.focus();status.textContent="تمت قراءة الكود ✓ اكتب رقم الهاتف ثم اضغط «عرض حالة طلبي».";}
+ };
+ stopBtn.onclick=stop;
+ window.addEventListener("hashchange",stop,{once:true});
+ btn.onclick=async()=>{
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+   status.textContent="الكاميرا غير متاحة في هذا المتصفح — اكتب رقم التتبع أو رقم الطلب يدوياً.";
+   box.hidden=false;return;
+  }
+  btn.hidden=true;box.hidden=false;stopped=false;
+  status.textContent="جاري فتح الكاميرا… اسمح باستعمالها عند ظهور طلب الإذن.";
+  try{
+   stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
+  }catch(e){
+   status.textContent=e&&e.name==="NotAllowedError"
+    ?"لم يُسمح باستعمال الكاميرا — يمكنك كتابة رقم التتبع أو رقم الطلب يدوياً بدل المسح."
+    :"تعذّر فتح الكاميرا — اكتب رقم التتبع أو رقم الطلب يدوياً بدل المسح.";
+   btn.hidden=false;return;
+  }
+  if(stopped){stream.getTracks().forEach(t=>t.stop());stream=null;return;}
+  video.srcObject=stream;
+  try{await video.play();}catch(e){}
+  status.textContent="وجّه الكاميرا نحو رمز QR أو الكود على الملصق…";
+  /* المسار الأول: BarcodeDetector المدمج في المتصفح */
+  if("BarcodeDetector" in window){
+   try{
+    let formats=["qr_code","code_128","code_39","ean_13","ean_8","upc_a","upc_e","itf","codabar"];
+    if(window.BarcodeDetector.getSupportedFormats){
+     const sup=await window.BarcodeDetector.getSupportedFormats();
+     formats=formats.filter(f=>sup.includes(f));
+    }
+    if(formats.length){
+     const detector=new window.BarcodeDetector({formats});
+     const tick=async()=>{
+      if(stopped)return;
+      try{const found=await detector.detect(video);
+       if(found&&found.length&&found[0].rawValue){onCode(found[0].rawValue);return;}
+      }catch(e){}
+      timer=setTimeout(tick,250);
+     };
+     tick();return;
+    }
+   }catch(e){}
+  }
+  /* المسار الثاني: مكتبة ZXing تُحمّل عند الحاجة فقط */
+  status.textContent="جاري تجهيز قارئ الكود…";
+  if(await loadZxing()&&!stopped){
+   try{
+    const reader=new window.ZXingBrowser.BrowserMultiFormatReader();
+    controls=await reader.decodeFromVideoElement(video,result=>{
+     if(result)onCode(result.getText());
+    });
+    status.textContent="وجّه الكاميرا نحو رمز QR أو الكود على الملصق…";
+    return;
+   }catch(e){}
+  }
+  if(!stopped){
+   status.textContent="قارئ الكود غير متاح الآن — اكتب رقم التتبع أو رقم الطلب يدوياً بدل المسح.";
+   stop();box.hidden=false;btn.hidden=false;
+  }
  };
 }
 
@@ -2691,12 +2943,6 @@ const unconfirmedLate = () => A.orders.filter(x=>x.status==="new" &&
  ملصق من المنصة بمعلومات الطلب ورقم التتبع. ملاحظة: DHD عندها
  ملصقها الرسمي (label API) — هذا للتنظيم واللصق على الطرد لديك،
  والملصق الرسمي يبقى الخاص بـ DHD عندما توافق على الطرد في منصتهم. */
-function barcodeBars(text){
- let seed=0; for (const c of String(text)) seed=(seed*31+c.charCodeAt(0))>>>0;
- let bars=""; for (let i=0;i<48;i++){ seed=(seed*1103515245+12345)>>>0;
- bars+=`<i style="width:${1+(seed%4)}px"></i>`; }
- return bars;
-}
 function labelHTML(x){ return `<div class="parcelLabel">
  <div class="labelHead"><img src="assets/logo.png" alt=""><b>Lil Shopping</b>
  <span>الدفع عند الاستلام</span></div>
@@ -2708,9 +2954,8 @@ function labelHTML(x){ return `<div class="parcelLabel">
  <b>${x.delivery_type==="desk"?"مكتب (Stop Desk)":"إلى المنزل"}${x.address?" — "+esc(x.address):""}</b></div>
  <div class="labelRow"><span>المنتج</span><b>${esc(orderItemsText(x))}</b></div>
  <div class="labelTotal">المجموع عند الاستلام: ${fmt(x.total)}</div>
- ${x.tracking?`<div class="barcode">${barcodeBars(x.tracking)}</div>
- <div class="trackingText" dir="ltr">${esc(x.tracking)}</div>`
- :`<div class="trackingText">رقم الطلب: ${esc(x.id)} — رقم التتبع يظهر بعد الإرسال لـDHD</div>`}
+ ${trackQrHTML(x.tracking||String(x.id))}
+ ${x.tracking?"":`<div class="trackingText">رقم الطلب: ${esc(x.id)} — رقم التتبع يظهر بعد الإرسال لـDHD</div>`}
  <small>ملصق تنظيمي من منصة Lil Shopping — الملصق الرسمي الخاص بـ DHD يخرج من منصتهم بعد الموافقة.</small>
  </div>`; }
 function printLabel(x){ let box=document.getElementById("printLabel");
@@ -2735,7 +2980,7 @@ function invoiceHTML(x){ const disc=Number(x.discount_amount)||0;
  ${disc?`<div class="labelRow"><span>التخفيض ${esc(x.discount_code||"")}</span><b>−${fmt(disc)}</b></div>`:""}
  <div class="labelRow"><span>التوصيل</span><b>${fmt(x.delivery_fee)}</b></div>
  <div class="labelTotal">المجموع عند الاستلام: ${fmt(x.total)}</div>
- ${x.tracking?`<div class="trackingText" dir="ltr">${esc(x.tracking)}</div>`:""}
+ ${trackQrHTML(x.tracking||String(x.id))}
  <small>الدفع عند الاستلام — شكراً لثقتك بـLil Shopping 🌸</small>
  </div>`; }
 function printInvoice(x){ let box=document.getElementById("printLabel");
@@ -5199,6 +5444,7 @@ async function viewLanding(slug){
  if(lpBtn){if(lpBtn.dataset.submitting)return;lpBtn.dataset.submitting="1";
  lpBtn.disabled=true;lpBtn.textContent="جاري إرسال الطلب…";}
  const total=sub+(fee||0);
+ const orderRef=makeOrderRef();
  const order={customer_name:name,phone,customer_email:email||null,wilaya_id:noShip?null:wid,
  wilaya_name:noShip?null:WILAYAS[wid-1],commune:noShip?null:commune,
  delivery_type:noShip?productType(prod):dtype,address:el("address").value.trim()||null,
@@ -5207,7 +5453,7 @@ async function viewLanding(slug){
  subtotal:sub,delivery_fee:fee||0,total,status:"new",
  risk_score:Math.max(clientRisk(name,phone,el("address").value,dtype).score,Number(guard.risk)||0),
  risk_reasons:[...clientRisk(name,phone,el("address").value,dtype).reasons,...(guard.reasons||[])].join("، ")||null,
- utm:{...utmParams(),landing:slug}};
+ utm:{...utmParams(),landing:slug,ref:orderRef}};
  let saved=false;
  if(sb){let {error}=await sb.from("orders").insert(order);
  if(error){const o2={...order};delete o2.custom_fields;delete o2.risk_score;delete o2.risk_reasons;delete o2.customer_email; delete o2.payment_method;
@@ -5222,10 +5468,12 @@ async function viewLanding(slug){
  `البلدية: ${commune}`,
  `التوصيل: ${dtype==="desk"?"إلى المكتب":"إلى المنزل"}${fee===null?" (سيُؤكد السعر)":" — "+fmt(fee)}`,
  order.address?`العنوان: ${order.address}`:"",
- `المجموع عند الاستلام: ${fee===null?fmt(sub)+" + التوصيل":fmt(total)}`].filter(Boolean).join("\n");
+ `المجموع عند الاستلام: ${fee===null?fmt(sub)+" + التوصيل":fmt(total)}`,
+ `رمز تتبع الطلب: ${orderRef}`].filter(Boolean).join("\n");
  app.innerHTML=`<h1>وصلنا طلبك، شكراً لك ${esc(name)} 🌸</h1>
  ${chosen?`<div class="summary"><div><span>${esc(lp.title)} — ${esc(variantLabel(v))} × ${qty}</span><b>${fmt(sub)}</b></div></div>`:""}
  <p>${saved?"تم تسجيل طلبك في منصتنا.":""} سنتصل بك للتأكيد قبل الإرسال، والدفع عند الاستلام.</p>
+ ${saved?trackQrHTML(orderRef):""}
  <p><a class="btn" target="_blank" rel="noopener"
  href="https://wa.me/${esc(waNum)}?text=${encodeURIComponent(msg)}">أكد أيضاً عبر واتساب</a></p>
  <p><a href="#/track">تتبع طلبك من هنا</a> · <a href="#/">عد إلى المتجر</a></p>`;
@@ -6313,6 +6561,12 @@ function tabCheckoutSettings(){
  <small>فعّلها فقط إذا كنت تسمح فعلاً للعميل بفحص المنتج عند الاستلام قبل الدفع — تظهر في صفحة المنتج وإتمام الطلب وصفحات الهبوط.</small></span></label>
  <p><small>يُحسب الوزن من وزن المنتج في محرر المنتج × الكمية، ويظهر للعميل في ملخص الطلب.
  التوصيل المجاني يلغي رسم DHD ورسم الوزن معاً فوق العتبة.</small></p></div>
+ <div class="opCard"><h2>تتبع الطلب بالكود (QR)</h2>
+ <label class="checkRow"><input type="checkbox" id="csTrackScan"
+ ${!["0","false","off","no"].includes(String(A.settings.track_scan_enabled??"1").toLowerCase())?"checked":""}>
+ <span class="checkText"><b>مسح الكود بالكاميرا في صفحة التتبع</b>
+ <small>اختياري للعميل دائماً: يمسح رمز QR أو الكود بدل كتابة رقم التتبع أو رقم الطلب،
+ ويظهر رمز QR في تأكيد الطلب والملصق والفاتورة. إيقافه يخفي المسح والرمز وتبقى الكتابة اليدوية.</small></span></label></div>
  <div class="opCard"><h2>حقول مخصصة في استمارة الطلب</h2>
  <p>تظهر في إتمام الطلب وصفحات الهبوط وتُحفظ مع الطلب (مثال: وقت الاتصال المفضل، ملاحظة الهدية).</p>
  <div id="csFields">${fields.map((f,i)=>`<div class="toolbar" data-csfield="${i}">
@@ -6366,15 +6620,17 @@ function tabCheckoutSettings(){
  {key:"popup_code",value:document.getElementById("csPopupCode").value.trim().toUpperCase()},
  {key:"inspect_before_pay",value:document.getElementById("csInspect").checked?"1":"0"},
  {key:"preparation_time",value:document.getElementById("csPrep").value.trim().slice(0,60)},
- {key:"flash_sale_end",value:document.getElementById("csFlashEnd").value?new Date(document.getElementById("csFlashEnd").value).toISOString():""}];
+ {key:"flash_sale_end",value:document.getElementById("csFlashEnd").value?new Date(document.getElementById("csFlashEnd").value).toISOString():""},
+ {key:"track_scan_enabled",value:document.getElementById("csTrackScan").checked?"1":"0"}];
  const {error}=await sb.from("settings").upsert(rows);
  const msg=document.getElementById("csMsg");
- if(error){msg.textContent="لم يُحفظ — شغّل supabase-schema-v18.sql أولاً";msg.className="err";return;}
+ if(error){msg.textContent="لم يُحفظ — شغّل supabase-schema-v32.sql أولاً";msg.className="err";return;}
  rows.forEach(r=>A.settings[r.key]=r.value);
  STORE_CFG.freeThreshold=Number(rows[0].value);STORE_CFG.weightFeePerKg=Number(rows[1].value);
  STORE_CFG.checkoutFields=parseCheckoutFields(rows[2].value);
  STORE_CFG.inspectBeforePay=rows[7].value==="1";
  STORE_CFG.preparationTime=rows[8].value; EDITOR.preparationTime=rows[8].value; updateAnnouncementBar();
+ STORE_CFG.trackScan=rows[10].value==="1";
  msg.textContent="تم الحفظ إعدادات الطلب ✓";msg.className="ok"; };
 }
 function tabNotifications(){
@@ -7599,7 +7855,7 @@ async function route(){
  else if (h.startsWith("#/collection/")) viewCollection(decodeURIComponent(h.split("/")[2]||""));
  else if (h === "#/cart") viewCart();
  else if (h === "#/checkout") viewCheckout();
- else if (h === "#/track") viewTrack();
+ else if (h.startsWith("#/track")) viewTrack();
  else if (h === "#/blog") viewBlog();
  else if (h.startsWith("#/page/")) viewPage(decodeURIComponent(h.split("/")[2]||""));
  else if (h === "#/favorites"){ shopState.favOnly=true; viewHome(); }

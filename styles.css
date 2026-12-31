@@ -988,3 +988,15 @@ tbody tr:hover td{background:var(--blush)}
 @media(max-width:760px){.collectionGrid{grid-template-columns:repeat(2,1fr);gap:10px}
 .collectionCard{min-height:170px}.collectionCard b{font-size:17px}}
 @media(prefers-reduced-motion:reduce){.collectionCard img{transition:none}}
+
+/* ===== v32: مسح كود التتبع ورمز QR ===== */
+.trackQr{text-align:center;margin:16px auto;max-width:320px}
+.trackQr .qrSvg{border:1px solid var(--line,#e5d5c8);border-radius:12px;background:#fff}
+.trackQr .trackingText{font-weight:800;letter-spacing:.5px;margin:8px 0 4px}
+.trackQr small{display:block;color:var(--muted,#8a6d5c);line-height:1.7}
+#scanBox{margin-top:10px;text-align:center}
+#scanVideo{width:100%;max-width:420px;aspect-ratio:4/3;object-fit:cover;border-radius:14px;background:#111}
+#scanStatus{font-weight:600}
+.parcelLabel .trackQr,.invoice .trackQr{margin:10px auto}
+.parcelLabel .qrSvg,.invoice .qrSvg{width:120px;height:120px}
+@media print{.parcelLabel .qrSvg,.invoice .qrSvg{width:110px;height:110px}}
