@@ -5775,13 +5775,13 @@ function ordersCsv(){
  return "\ufeff"+head.join(",")+"\n"+rows.join("\n");
 }
 function tabApps(){
- const row=(ok,title,desc,href,label)=>`<div class="checkRow">
- <span class="checkMark">${ok?"✓":"○"}</span>
- <span class="checkText"><b>${title}</b><small>${desc}</small></span>
- <span class="badge ${ok?"riskLow":"riskMed"}">${ok?"مرتبط":"غير مرتبط"}</span>
- ${href?`<a class="btn small ghost" href="${href}">${label||"إعداد"}</a>`:""}</div>`;
+ const row=(ok,title,desc,href,label)=>`<article class="addonCard">
+ <div class="addonTop"><b>${title}</b>
+ <span class="badge ${ok?"riskLow":"riskMed"}">${ok?"مفعّل ✓":"جاهز للربط"}</span></div>
+ <p>${desc}</p>
+ ${href?`<a class="btn addonBtn" href="${href}">${label||"إعداد"}</a>`:""}</article>`;
  const px=k=>!!(A.settings[k]||"").trim();
- adminShell("apps", `<h1 class="adminH">التكاملات والتطبيقات</h1>
+ adminShell("apps", `<h1 class="adminH">الإضافات والتكاملات</h1><p>وسّع إمكانيات متجرك بربطه مع أدوات وخدمات احترافية.</p>
  <div class="opCard"><h2>التوصيل والطلبات</h2>
  ${row(A.dhdTokenSaved,"شركة التوصيل DHD",
  A.dhdTokenSaved?"إرسال مباشر للموافقة + مزامنة مراحل التتبع":"ضع مفتاح DHD API لكي ترسل الطلبات مباشرة",
