@@ -9255,7 +9255,11 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
  bar.querySelector("#installStore").onclick=async()=>{
   if(deferredInstall){deferredInstall.prompt();
    await deferredInstall.userChoice;deferredInstall=null;bar.remove();}
-  else alert("من قائمة المتصفح اختر: إضافة إلى الشاشة الرئيسية");
+  else{
+   bar.querySelector("span").innerHTML=
+    "<b>افتح المتجر في Chrome للتثبيت</b>"+
+    "<small>من قائمة المتصفح اختر: إضافة إلى الشاشة الرئيسية</small>";
+  }
  };
 })();
 window.addEventListener("beforeinstallprompt", e=>{
