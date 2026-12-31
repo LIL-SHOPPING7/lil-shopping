@@ -10,6 +10,13 @@ let PIXEL_ID = CFG.META_PIXEL_ID || "";
 /* بكسلات التتبع: الـIDs توضع من لوحة التحكم (settings) — لا يوجد أي ID مكتوب في الكود.
  كل منصة تُحمّل فقط إذا كان الـID الخاص بها موضوع. */
 const TRACK = {meta:PIXEL_ID, tiktok:"", google:"", snap:""};
+/* v29: صور بانر الواجهة التي اختارها المالك — ليست صور منتجات للبيع،
+ ولا تُستبدل تلقائيًا بصور المنتجات أو المتغيرات. */
+const HERO_BANNER_IMAGES=[
+ "assets/banner-robe-purple.webp","assets/banner-bag-black.webp",
+ "assets/banner-robe-blue.webp","assets/banner-bag-beige.webp",
+ "assets/banner-robe-burgundy.webp","assets/banner-bag-brown.webp",
+ "assets/banner-robe-teal.webp","assets/banner-robe-black.webp"];
 const PUBLIC_SETTING_KEYS = ["whatsapp","store_name","meta_pixel_id","tiktok_pixel_id",
  "google_measurement_id","snapchat_pixel_id","turnstile_site_key",
  "store_theme","theme_primary","theme_accent","theme_bg","announcement",
@@ -45,6 +52,9 @@ const EDITOR_DEFAULTS={
  announcement:{text:"الدفع عند الاستلام — التوصيل متوفر، ويظهر السعر الإجمالي قبل الطلب",visible:true},
  hero:{title:"Lil Shopping",subtitle:"ملابس — الدفع عند الاستلام في جميع الولايات",
  image:"assets/logo.png",buttonText:"تسوق الآن",buttonLink:"#/featured",
+ badge:"الدفع عند الاستلام · التوصيل إلى جميع الولايات",
+ bannerImages:[...HERO_BANNER_IMAGES],bannerAutoplay:true,bannerSpeed:3.2,
+ showLogo:true,showTitle:true,showSubtitle:true,showBadge:true,
  badges:["الدفع عند الاستلام","تأكيد بالهاتف قبل الإرسال","السعر الإجمالي يظهر قبل الطلب","التوصيل إلى المكتب أو إلى المنزل"]},
  sections:EDITOR_SECTION_DEFS.map(([id],i)=>({id,
  title:{hero:"",featured:"كل المنتجات",offers:"متوفر الآن",
@@ -112,9 +122,14 @@ function normalizeStoreEditor(raw){
  Object.keys(c.nav).forEach(k=>c.nav[k]=editorText(c.nav[k],40)||EDITOR_DEFAULTS.nav[k]);
  c.announcement.text=editorText(c.announcement.text,240);
  c.announcement.visible=c.announcement.visible!==false;
- ["title","subtitle","buttonText"].forEach(k=>c.hero[k]=editorText(c.hero[k],k==="subtitle"?300:120));
+ ["title","subtitle","buttonText","badge"].forEach(k=>c.hero[k]=editorText(c.hero[k],k==="subtitle"?300:160));
  c.hero.image=editorSafeUrl(c.hero.image,c.identity.logo);
  c.hero.buttonLink=editorSafeUrl(c.hero.buttonLink,"#/");
+ c.hero.bannerImages=(Array.isArray(c.hero.bannerImages)?c.hero.bannerImages:[])
+ .map(x=>editorSafeUrl(x,"")).filter(Boolean).slice(0,12);
+ c.hero.bannerAutoplay=c.hero.bannerAutoplay!==false;
+ c.hero.bannerSpeed=Math.min(10,Math.max(1.5,Number(c.hero.bannerSpeed)||3.2));
+ ["showLogo","showTitle","showSubtitle","showBadge"].forEach(k=>c.hero[k]=c.hero[k]!==false);
  c.hero.badges=(Array.isArray(c.hero.badges)?c.hero.badges:[])
  .map(x=>editorText(x,80)).filter(Boolean).slice(0,8);
  const seen=new Set(), sections=[];
@@ -1101,6 +1116,95 @@ function bindNewsletter(){
  href="https://wa.me/${esc(WA)}?text=${encodeURIComponent("أود الاشتراك في نشرة "+EDITOR.identity.name+": "+email)}">
  أكمل الاشتراك عبر واتساب ›</a>`; };
 }
+/* v30: كاروسيل صور البانر — انزلاق تلقائي سلس كتقليب الصور،
+ يتوقف عند اللمس/التمرير/التركيز، مع نقاط وسحب، ويحترم تقليل الحركة. */
+let heroCarouselTimer=null;
+function bindHeroCarousel(){
+ const carousel=app.querySelector("[data-hero-carousel]");
+ if(heroCarouselTimer){clearInterval(heroCarouselTimer);heroCarouselTimer=null;}
+ if(!carousel)return;
+ const section=carousel.closest(".heroBanner")||carousel;
+ const track=carousel.querySelector(".heroTrack");
+ const slides=[...carousel.querySelectorAll(".heroSlide")];
+ const dots=[...section.querySelectorAll("[data-hero-dot]")];
+ const count=EDITOR.hero.bannerImages.length;
+ if(!track||!count||slides.length<count)return;
+ let index=0,paused=false,resumeTimer=null,resetTimer=null,startX=null;
+ const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+ const slideWidth=()=>slides[0].getBoundingClientRect().width||carousel.clientWidth/4;
+ const draw=(animate=true)=>{
+  track.style.transition=animate&&!reduced?"transform .78s cubic-bezier(.22,.75,.25,1)":"none";
+  track.style.transform=`translate3d(${-index*slideWidth()}px,0,0)`;
+  slides.forEach((slide,i)=>slide.classList.toggle("is-active",i===index));
+  dots.forEach((dot,i)=>{
+   const active=i===(index%count);
+   dot.classList.toggle("on",active);
+   dot.setAttribute("aria-current",active?"true":"false");
+  });
+ };
+ const scheduleReset=()=>{
+  if(index!==count)return;
+  clearTimeout(resetTimer);
+  resetTimer=setTimeout(()=>{index=0;draw(false);},reduced?0:820);
+ };
+ const go=next=>{
+  index=Math.max(0,Math.min(count,next));
+  draw(true);scheduleReset();
+ };
+ const restart=()=>{
+  if(heroCarouselTimer)clearInterval(heroCarouselTimer);
+  heroCarouselTimer=null;
+  if(paused||reduced||document.hidden||!EDITOR.hero.bannerAutoplay||count<2)return;
+  const timer=setInterval(()=>{
+   if(!document.body.contains(carousel)){
+    clearInterval(timer);if(heroCarouselTimer===timer)heroCarouselTimer=null;return;
+   }
+   if(!paused&&!document.hidden)go(index+1);
+  },EDITOR.hero.bannerSpeed*1000);
+  heroCarouselTimer=timer;
+ };
+ const pause=()=>{
+  paused=true;clearTimeout(resumeTimer);
+  if(heroCarouselTimer)clearInterval(heroCarouselTimer);
+  heroCarouselTimer=null;
+ };
+ const resume=(delay=900)=>{
+  clearTimeout(resumeTimer);
+  resumeTimer=setTimeout(()=>{paused=false;restart();},delay);
+ };
+ dots.forEach(dot=>dot.addEventListener("click",()=>{
+  go(Number(dot.dataset.heroDot)||0);restart();
+ }));
+ section.addEventListener("mouseenter",pause);
+ section.addEventListener("mouseleave",()=>resume(500));
+ section.addEventListener("focusin",pause);
+ section.addEventListener("focusout",()=>resume(700));
+ section.addEventListener("touchstart",e=>{
+  pause();startX=e.changedTouches[0].clientX;
+ },{passive:true});
+ section.addEventListener("touchend",e=>{
+  if(startX!==null){
+   const dx=e.changedTouches[0].clientX-startX;startX=null;
+   if(Math.abs(dx)>=45)go(dx<0?index+1:Math.max(0,index-1));
+  }
+  resume(2600);
+ },{passive:true});
+ section.addEventListener("touchcancel",()=>{startX=null;resume(1200);},{passive:true});
+ section.addEventListener("pointerdown",e=>{
+  if(e.pointerType==="mouse")startX=e.clientX;
+ });
+ section.addEventListener("pointerup",e=>{
+  if(e.pointerType!=="mouse"||startX===null)return;
+  const dx=e.clientX-startX;startX=null;
+  if(Math.abs(dx)>=55)go(dx<0?index+1:Math.max(0,index-1));
+ });
+ document.addEventListener("visibilitychange",()=>{
+  if(!document.body.contains(carousel))return;
+  if(document.hidden)pause();else resume(500);
+ },{once:false});
+ window.addEventListener("resize",()=>{if(document.body.contains(carousel))draw(false);},{passive:true});
+ draw(false);restart();
+}
 function viewHome(){
  const cats = ["الكل", ...new Set(products.map(p=>p.category||"أخرى"))];
  let list = products.filter(p =>
@@ -1122,18 +1226,20 @@ function viewHome(){
  :`<button type="button" class="btn heroBtn" data-scroll-section="${esc(
  EDITOR.hero.buttonLink.replace(/^#\/?/,"")||"featured")}">${esc(EDITOR.hero.buttonText)}</button>`):"";
  const sectionHTML={
- hero:(()=>{const imgs=[...new Set(products.flatMap(prod=>(prod.variants||[]).map(v=>v.image_url).concat(prod.image_url||[])).filter(Boolean))];
- const collage=(imgs.length?imgs:["assets/pack-beige.jpg","assets/pack-cream.jpg","assets/pack-brown.jpg"]).slice(0,4);
- while(collage.length<4)collage.push(collage[collage.length-1]||EDITOR.identity.logo);
+ hero:(()=>{const images=EDITOR.hero.bannerImages;
+ const slides=images.length>1?images.concat(images):images;
  return `<section class="hero heroBanner" id="section-hero">
- <div class="heroCollage" aria-hidden="true">${collage.map(src=>`<img src="${esc(src)}" alt="">`).join("")}</div>
+ ${images.length?`<div class="heroCarousel" data-hero-carousel dir="ltr" aria-label="صور واجهة المتجر">
+ <div class="heroTrack">${slides.map((src,i)=>`<div class="heroSlide${i===0?" is-active":""}" ${i>=images.length?'aria-hidden="true"':""}><img src="${esc(src)}" alt="" loading="${i<4?"eager":"lazy"}" decoding="async" draggable="false"></div>`).join("")}</div></div>`:""}
  <div class="heroShade"></div>
  <div class="heroCopy">
- <img class="heroLogo" src="${esc(EDITOR.identity.logo)}" alt="${esc(EDITOR.identity.name)}">
- <span class="heroKicker">الدفع عند الاستلام · التوصيل إلى جميع الولايات</span>
- <h1>${esc(EDITOR.hero.title||EDITOR.identity.name)}</h1>
- ${EDITOR.hero.subtitle?`<p class="heroSubtitle">${esc(EDITOR.hero.subtitle)}</p>`:""}
- ${heroBtn}</div>`;})()+`
+ ${EDITOR.hero.showLogo?`<img class="heroLogo" src="${esc(EDITOR.identity.logo)}" alt="${esc(EDITOR.identity.name)}">`:""}
+ ${EDITOR.hero.showBadge&&EDITOR.hero.badge?`<span class="heroKicker">${esc(EDITOR.hero.badge)}</span>`:""}
+ ${EDITOR.hero.showTitle?`<h1>${esc(EDITOR.hero.title||EDITOR.identity.name)}</h1>`:""}
+ ${EDITOR.hero.showSubtitle&&EDITOR.hero.subtitle?`<p class="heroSubtitle">${esc(EDITOR.hero.subtitle)}</p>`:""}
+ ${heroBtn}
+ ${images.length>1?`<div class="heroDots" dir="ltr" aria-label="التنقل بين صور الواجهة">${images.map((_,i)=>`<button type="button" class="heroDot${i===0?" on":""}" data-hero-dot="${i}" aria-label="الصورة ${i+1}" aria-current="${i===0?"true":"false"}"></button>`).join("")}</div>`:""}
+ </div>`;})()+`
  <div class="bannerCarousel" aria-label="عروض المتجر">${products.filter(inStock).slice(0,5).map(prod=>
  `<a class="bannerSlide" href="#/product/${prod.id}"><img src="${esc((prod.variants[0]||{}).image_url||EDITOR.identity.logo)}" alt="">
  <span><b>${esc(prod.name)}</b><small>${fmt(prod.price)} · الدفع عند الاستلام</small></span></a>`).join("")}</div>
@@ -1190,6 +1296,7 @@ function viewHome(){
  document.getElementById("section-featured");
  if(target&&target.scrollIntoView)target.scrollIntoView({behavior:"smooth"}); });
  bindNewsletter();
+ bindHeroCarousel();
  bindFavs(app, viewHome);
  const fc=app.querySelector("[data-flash-end]");
  if(fc){const tick=()=>{const ms=new Date(fc.dataset.flashEnd)-new Date();
@@ -4119,6 +4226,16 @@ function seImageField(label,path,value){
  <label class="btn small ghost seUpload">رفع صورة
  <input type="file" accept="image/*" data-se-upload="${id}" hidden></label></div></div>`;
 }
+function seBannerRow(src,i,total){
+ return `<div class="seBannerRow" data-banner-row>
+ <img src="${esc(src||EDITOR.identity.logo)}" alt="" data-banner-preview>
+ <input data-banner-url value="${esc(src||"")}" dir="ltr" placeholder="رابط صورة البانر">
+ <label class="btn small ghost seUpload">رفع<input type="file" accept="image/*" data-banner-upload hidden></label>
+ <button type="button" class="btn small ghost" data-banner-move="-1" ${i===0?"disabled":""} aria-label="تقديم الصورة">↑</button>
+ <button type="button" class="btn small ghost" data-banner-move="1" ${i===total-1?"disabled":""} aria-label="تأخير الصورة">↓</button>
+ <button type="button" class="btn small ghost danger" data-banner-remove aria-label="حذف الصورة">حذف</button>
+ </div>`;
+}
 function seLines(a,fn){ return (a||[]).map(fn).join("\n"); }
 function storeEditorPreviewHTML(cfg){
  const c=normalizeStoreEditor(cfg);
@@ -4131,10 +4248,13 @@ function storeEditorPreviewHTML(cfg){
  const sample=(A&&A.prods?A.prods:products).slice(0,3);
  const cats=["الكل",...new Set((A&&A.prods?A.prods:products).map(p=>p.category||"أخرى"))];
  const sectionSample={
- hero:`<div class="sePrevHero sePrevBanner"><div class="sePrevCollage" aria-hidden="true">${sample.flatMap(prod=>(prod.variants||[]).map(v=>v.image_url)).filter(Boolean).slice(0,4).map(src=>`<img src="${esc(src)}" alt="">`).join("")}</div><div class="sePrevShade"></div><img class="sePrevHeroLogo" src="${esc(c.identity.logo)}" alt="">
- <span class="heroKicker">الدفع عند الاستلام · التوصيل إلى جميع الولايات</span>
- <h3>${esc(c.hero.title||c.identity.name)}</h3><p class="heroSubtitle">${esc(c.hero.subtitle)}</p>
+ hero:`<div class="sePrevHero sePrevBanner"><div class="sePrevCollage" aria-hidden="true">${c.hero.bannerImages.map(src=>`<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`).join("")}</div><div class="sePrevShade"></div>
+ ${c.hero.showLogo?`<img class="sePrevHeroLogo" src="${esc(c.identity.logo)}" alt="">`:""}
+ ${c.hero.showBadge&&c.hero.badge?`<span class="heroKicker">${esc(c.hero.badge)}</span>`:""}
+ ${c.hero.showTitle?`<h3>${esc(c.hero.title||c.identity.name)}</h3>`:""}
+ ${c.hero.showSubtitle&&c.hero.subtitle?`<p class="heroSubtitle">${esc(c.hero.subtitle)}</p>`:""}
  ${c.hero.buttonText?`<span class="sePrevBtn">${esc(c.hero.buttonText)}</span>`:""}
+ ${c.hero.bannerImages.length>1?`<div class="heroDots sePrevDots" dir="ltr">${c.hero.bannerImages.map((_,i)=>`<span class="heroDot${i===0?" on":""}"></span>`).join("")}</div>`:""}
  <div>${c.hero.badges.map(b=>`<span class="badge">${esc(b)}</span>`).join("")}</div></div>`,
  categories:`<div class="chips">${cats.map(x=>`<span class="chip">${esc(x)}</span>`).join("")}</div>`,
  featured:`<div class="sePrevGrid">${sample.map(p=>`<div class="sePrevCard">
@@ -4189,6 +4309,8 @@ function collectStoreEditorDraft(){
  const lines=id=>String((document.getElementById(id)||{}).value||"")
  .split(/\n/).map(x=>x.trim()).filter(Boolean);
  draft.hero.badges=lines("seHeroBadges");
+ draft.hero.bannerImages=[...form.querySelectorAll("[data-banner-url]")]
+ .map(el=>el.value.trim()).filter(Boolean);
  const parseLinks=id=>lines(id).map(line=>{
  const i=line.indexOf("|"); return i<0?null:
  {label:line.slice(0,i).trim(),url:line.slice(i+1).trim()};}).filter(Boolean);
@@ -4240,6 +4362,27 @@ function tabStoreEditor(draftIn){
  ${seField("نص الإعلان","announcement.text",cfg.announcement.text,{textarea:true,rows:2})}
  ${seField("عنوان الواجهة","hero.title",cfg.hero.title)}
  ${seField("النص تحت العنوان","hero.subtitle",cfg.hero.subtitle,{textarea:true,rows:2})}
+ ${seField("شارة الواجهة فوق العنوان","hero.badge",cfg.hero.badge)}
+ <div class="seToggleGrid">
+ <label class="checkRow"><input type="checkbox" data-se="hero.showLogo" ${cfg.hero.showLogo?"checked":""}> إظهار الشعار</label>
+ <label class="checkRow"><input type="checkbox" data-se="hero.showTitle" ${cfg.hero.showTitle?"checked":""}> إظهار العنوان</label>
+ <label class="checkRow"><input type="checkbox" data-se="hero.showSubtitle" ${cfg.hero.showSubtitle?"checked":""}> إظهار النص تحت العنوان</label>
+ <label class="checkRow"><input type="checkbox" data-se="hero.showBadge" ${cfg.hero.showBadge?"checked":""}> إظهار الشارة</label>
+ </div>
+ <div class="seBannerEditor">
+ <h3>صور بانر الواجهة</h3>
+ <p><small>رتّب الصور بالأسهم، أو ارفع صورًا جديدة، أو ضع رابطًا لكل صورة. الحد الأقصى 12 صورة.</small></p>
+ <div id="seBannerRows">${cfg.hero.bannerImages.map((src,i)=>seBannerRow(src,i,cfg.hero.bannerImages.length)).join("")}</div>
+ <div class="toolbar">
+ <button type="button" class="btn small ghost" id="seBannerAddUrl">+ إضافة رابط صورة</button>
+ <label class="btn small ghost seUpload">رفع صور جديدة<input type="file" id="seBannerAddFiles" accept="image/*" multiple hidden></label>
+ </div>
+ <div class="seGrid2">
+ <label class="checkRow"><input type="checkbox" data-se="hero.bannerAutoplay" ${cfg.hero.bannerAutoplay?"checked":""}> تشغيل انزلاق الصور تلقائيًا</label>
+ <div class="row"><label>سرعة الانزلاق (ثوانٍ بين كل صورة)</label>
+ <input data-se="hero.bannerSpeed" type="number" min="1.5" max="10" step="0.1" value="${esc(cfg.hero.bannerSpeed)}" dir="ltr">
+ <small>من 1.5 إلى 10 ثوانٍ. يتوقف الانزلاق عند لمس البانر أو تمرير المؤشر فوقه.</small></div>
+ </div></div>
  <div class="seGrid2">
  ${seField("نص زر الواجهة","hero.buttonText",cfg.hero.buttonText)}
  ${seField("رابط زر الواجهة","hero.buttonLink",cfg.hero.buttonLink,
@@ -4345,6 +4488,70 @@ function tabStoreEditor(draftIn){
  const target=document.getElementById(inp.dataset.seUpload);
  const img=document.getElementById(inp.dataset.seUpload+"Preview");
  if(target&&img&&target.value)img.src=target.value; });
+ form.querySelectorAll("[data-banner-row]").forEach(row=>{
+ const input=row.querySelector("[data-banner-url]");
+ const img=row.querySelector("[data-banner-preview]");
+ if(input&&img&&input.value.trim())img.src=input.value.trim(); });
+ };
+ const bindBannerControls=()=>{
+  const allRows=[...form.querySelectorAll("[data-banner-row]")];
+  allRows.forEach((row,rowIndex)=>{
+   row.querySelectorAll("[data-banner-move]").forEach(btn=>{
+    btn.disabled=Number(btn.dataset.bannerMove)<0?rowIndex===0:rowIndex===allRows.length-1;
+   });
+   row.querySelectorAll("[data-banner-move]").forEach(btn=>btn.onclick=()=>{
+    const draft=collectStoreEditorDraft();
+    const rows=[...form.querySelectorAll("[data-banner-row]")];
+    const i=rows.slice(0,rows.indexOf(row)+1)
+     .filter(r=>r.querySelector("[data-banner-url]").value.trim()).length-1;
+    const j=i+Number(btn.dataset.bannerMove);
+    if(i<0||j<0||j>=draft.hero.bannerImages.length)return;
+    [draft.hero.bannerImages[i],draft.hero.bannerImages[j]]=
+     [draft.hero.bannerImages[j],draft.hero.bannerImages[i]];
+    tabStoreEditor(draft);
+   });
+   const remove=row.querySelector("[data-banner-remove]");
+   if(remove)remove.onclick=()=>{
+    const draft=collectStoreEditorDraft();
+    const rows=[...form.querySelectorAll("[data-banner-row]")];
+    const i=rows.slice(0,rows.indexOf(row)+1)
+     .filter(r=>r.querySelector("[data-banner-url]").value.trim()).length-1;
+    if(i>=0)draft.hero.bannerImages.splice(i,1);
+    tabStoreEditor(draft);
+   };
+   const upload=row.querySelector("[data-banner-upload]");
+   if(upload)upload.onchange=async()=>{
+    const file=upload.files&&upload.files[0];if(!file)return;
+    const msg=document.getElementById("seMsg");msg.textContent="جاري رفع صورة البانر…";
+    try{
+     row.querySelector("[data-banner-url]").value=await uploadMedia(file,"image");
+     msg.textContent="ترفعت صورة البانر ✓ احفظ للنشر";refreshPreview();
+    }catch(e){msg.textContent=e.message||"لم تُرفع صورة البانر";}
+   };
+  });
+ };
+ bindBannerControls();
+ const bannerAddUrl=document.getElementById("seBannerAddUrl");
+ if(bannerAddUrl)bannerAddUrl.onclick=()=>{
+  const rows=document.getElementById("seBannerRows");
+  if(!rows||rows.children.length>=12)return;
+  rows.insertAdjacentHTML("beforeend",seBannerRow("",rows.children.length,rows.children.length+1));
+  bindBannerControls();
+  const input=rows.lastElementChild.querySelector("[data-banner-url]");
+  if(input)input.focus();
+ };
+ const bannerAddFiles=document.getElementById("seBannerAddFiles");
+ if(bannerAddFiles)bannerAddFiles.onchange=async()=>{
+  const files=[...(bannerAddFiles.files||[])];if(!files.length)return;
+  const draft=collectStoreEditorDraft();
+  const msg=document.getElementById("seMsg");msg.textContent="جاري رفع صور البانر…";
+  try{
+   for(const file of files.slice(0,Math.max(0,12-draft.hero.bannerImages.length)))
+    draft.hero.bannerImages.push(await uploadMedia(file,"image"));
+   tabStoreEditor(draft);
+   const nextMsg=document.getElementById("seMsg");
+   if(nextMsg)nextMsg.textContent="ترفعت صور البانر ✓ احفظ للنشر";
+  }catch(e){msg.textContent=e.message||"لم تُرفع صور البانر";}
  };
  form.addEventListener("input",refreshPreview);
  form.addEventListener("change",refreshPreview);
