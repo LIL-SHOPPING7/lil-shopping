@@ -25,14 +25,14 @@ const PUBLIC_SETTING_KEYS = ["whatsapp","store_name","meta_pixel_id","tiktok_pix
  "seo_title","seo_description","inspect_before_pay","preparation_time","store_editor",
  "payment_methods","currencies","seo_redirects","delivery_companies","flash_sale_end",
  "collections_v31","bundles_v31","lead_form_v31","track_scan_enabled","track_upload_enabled",
- "pinterest_pixel_id","x_pixel_id","linkedin_partner_id","gtm_id","category_icons_v34","referral_v34"];
+ "pinterest_pixel_id","x_pixel_id","linkedin_partner_id","gtm_id","category_icons_v34","referral_v34","human_verify_v37"];
 let TURNSTILE_SITE_KEY = "";
 /* v13: إعدادات متجر عامة (توصيل مجاني/وزن/حقول طلب/نافذة عرض/SEO) */
 const STORE_CFG={freeThreshold:0,weightFeePerKg:0,checkoutFields:[],
  popupEnabled:false,popupTitle:"",popupText:"",popupCode:"",
  seoTitle:"",seoDescription:"",inspectBeforePay:false,announcement:"",preparationTime:"",
  paymentMethods:null,currencies:[],seoRedirects:[],deliveryCompanies:[],flashSaleEnd:"",
- collections:[],bundles:[],leadForm:null,trackScan:true,trackUpload:true,categoryIcons:{},referral:null};
+ collections:[],bundles:[],leadForm:null,trackScan:true,trackUpload:true,categoryIcons:{},referral:null,humanVerify:{enabled:true,mode:'both',tolerance:7}};
 /* ===== محرر المتجر (v17): كل واجهة العميل من settings.store_editor =====
  JSON واحد عام (دون أسرار) يعدّله المالك من اللوحة ← محرر المتجر،
  وينعكس في الرئيسية/المنتج/الهبوط/إتمام الطلب/التذييل. المفاتيح القديمة
@@ -571,7 +571,7 @@ async function orderGuard(form,err,payload){
  if(!sb) return {ok:true,risk:0,reasons:[]};
  try{
  const {data,error}=await sb.functions.invoke("order-guard",
- {body:{...payload,turnstile_token:(form._ab||{}).token||""}});
+ {body:{...payload,turnstile_token:(form._ab||{}).token||"",human_proof:(form._ab||{}).proof||null}});
  if(error||!data) return {ok:true,unavailable:true,risk:0,reasons:[]};
  if(!data.ok){ err.textContent=data.message||"تعذر إرسال الطلب الآن — حاول لاحقاً أو تواصل عبر واتساب"; return data; }
  return data;
@@ -594,77 +594,126 @@ function abAttempts(){ try{ const now=Date.now();
  .filter(t=>now-t<AB_WINDOW_MS); }catch(e){ return []; } }
 function abRecordAttempt(){ try{ const list=abAttempts(); list.push(Date.now());
  localStorage.setItem("lil_order_attempts",JSON.stringify(list)); }catch(e){} }
+const HV_TILES=[["bag","👜","حقيبة يد"],["dress","👗","فستان"],["shoe","👠","حذاء"],["lipstick","💄","أحمر شفاه"],["glasses","🕶️","نظارة شمسية"],["watch","⌚","ساعة"]];
+function hvCfg(){ const c=STORE_CFG.humanVerify||{}; return {enabled:c.enabled!==false,mode:["both","slider","image"].includes(c.mode)?c.mode:"both",tolerance:Math.min(12,Math.max(4,Number(c.tolerance)||7))}; }
 function antiBotHTML(){
+ if(!hvCfg().enabled) return `<div class="hpField" aria-hidden="true"><label>اترك هذا الحقل فارغاً<input name="website" tabindex="-1" autocomplete="off"></label></div><div class="turnstileBox"></div>`;
  return `<div class="hpField" aria-hidden="true"><label>اترك هذا الحقل فارغاً
  <input name="website" tabindex="-1" autocomplete="off"></label></div>
- <div class="humanBox"><label class="humanCheck">
- <input type="checkbox" name="humanCheck">
- <span class="humanIcon" aria-hidden="true">✓</span>
- <span><b>أنا إنسان، ولست روبوتاً</b>
- <small>ضع علامة هنا وأجب عن السؤال التالي لتفعيل زر الطلب</small></span>
- </label></div>
- <div class="row captchaRow"><label>تحقق بسيط ضد الروبوتات: كم يساوي
- <b class="captchaQ" dir="ltr">…</b> ؟</label>
- <input name="captchaAnswer" inputmode="numeric" autocomplete="off"
- placeholder="اكتب الإجابة بالأرقام">
- <div class="toolbar"><button type="button" class="btn small ghost" data-captcha-audio>🔊 اسمع السؤال</button>
- <button type="button" class="btn small ghost" data-captcha-new>↻ سؤال جديد</button></div>
- <p class="captchaAudioMsg" role="status"></p>
- <small>لنتأكد من أنك إنسان ولست روبوتاً يرسل طلبات وهمية. يمكن سماع السؤال صوتياً بدل قراءته.</small></div>
+ <div class="hvBox" data-hv>
+  <div class="hvHead"><span class="hvShield" aria-hidden="true">🛡️</span>
+  <span><b>تحقق الأمان</b><small>أكمل التحقق لتفعيل زر الطلب. عند الخطأ يتغير التحدي تلقائياً.</small></span>
+  <span class="hvSteps" data-hv-steps></span></div>
+  <div data-hv-body></div>
+  <p class="hvMsg" data-hv-msg role="status" aria-live="polite"></p>
+  <div class="toolbar"><button type="button" class="btn small ghost" data-hv-audio>🔊 تحقق صوتي بديل</button></div>
+ </div>
  <div class="turnstileBox"></div>`;
 }
-function abNewChallenge(ab){ ab.a=2+Math.floor(Math.random()*8);
- ab.b=2+Math.floor(Math.random()*8); ab.answer=ab.a+ab.b; return ab; }
+function abNewChallenge(ab){
+ const cfg=hvCfg(); ab.mode=cfg.mode; ab.tolerance=cfg.tolerance;
+ ab.target=38+Math.floor(Math.random()*52); ab.pos=0; ab.sliderDone=cfg.mode==="image";
+ ab.imgDone=cfg.mode==="slider"; ab.done=false; ab.proof=null; ab.points=[]; ab.moves=0;
+ ab.tiles=[...HV_TILES].sort(()=>Math.random()-.5);
+ ab.imgTarget=ab.tiles[Math.floor(Math.random()*ab.tiles.length)];
+ ab.a=3+Math.floor(Math.random()*12); ab.b=3+Math.floor(Math.random()*12); ab.answer=ab.a+ab.b;
+ ab.challengeAt=Date.now(); return ab;
+}
 function abVerified(form){
  const ab=form._ab||{};
- const box=form.querySelector('[name="humanCheck"]');
- const ans=parseInt(abDigits((form.querySelector('[name="captchaAnswer"]')||{}).value),10);
- return !!(box&&box.checked&&ans===ab.answer&&(!TURNSTILE_SITE_KEY||ab.token));
+ if(!hvCfg().enabled) return !TURNSTILE_SITE_KEY||!!ab.token;
+ return !!(ab.done&&ab.proof&&Date.now()-ab.proof.at<5*60*1000&&(!TURNSTILE_SITE_KEY||ab.token));
 }
 function abSyncButton(form){
  const btn=form.querySelector('button[type="submit"]');
  if(!btn||btn.dataset.submitting) return;
  const ok=abVerified(form);
- btn.disabled=!ok;
- btn.classList.toggle("btnLocked",!ok);
- btn.title=ok?"":"علّم «أنا إنسان، ولست روبوتاً» وأجب على السؤال أولاً";
+ btn.disabled=!ok; btn.classList.toggle("btnLocked",!ok);
+ btn.title=ok?"":"أكمل تحقق الأمان أولاً";
+}
+function hvFail(form,msg){
+ const ab=form._ab; ab.fails=(ab.fails||0)+1;
+ const locked=ab.fails>=3; if(locked){ab.lockedUntil=Date.now()+30000;ab.fails=0;}
+ abNewChallenge(ab); initAntiBot(form,ab);
+ const m=form.querySelector("[data-hv-msg]");
+ if(m)m.textContent=locked?"محاولات خاطئة متكررة — انتظر 30 ثانية ثم أكمل التحدي الجديد.":(msg+" تغيّر التحدي تلقائياً، حاول مرة أخرى.");
+ abSyncButton(form);
+}
+function hvComplete(form,method){
+ const ab=form._ab; ab.done=true;
+ ab.proof={method,at:Date.now(),duration:Date.now()-ab.challengeAt,moves:ab.moves||0,points:(ab.points||[]).length,fails:ab.fails||0};
+ initAntiBot(form,ab);
+ const m=form.querySelector("[data-hv-msg]"); if(m)m.textContent="تم التحقق بنجاح ✓ يمكنك تأكيد الطلب الآن.";
+ abSyncButton(form);
 }
 function initAntiBot(form, prev){
- const ab = prev && prev.a ? prev : abNewChallenge({startedAt:Date.now(), token:""});
- if(!ab.startedAt) ab.startedAt=Date.now();
- form._ab = ab;
- const humanBox=form.querySelector('[name="humanCheck"]');
- if(humanBox){ humanBox.checked=!!ab.human;
- humanBox.addEventListener("change",()=>{ ab.human=humanBox.checked; abSyncButton(form); }); }
- const ansEl=form.querySelector('[name="captchaAnswer"]');
- if(ansEl) ansEl.addEventListener("input",()=>abSyncButton(form));
- const q=form.querySelector(".captchaQ");
- if(q) q.textContent = ab.a+" + "+ab.b;
- const audioBtn=form.querySelector("[data-captcha-audio]");
- if(audioBtn)audioBtn.onclick=()=>{
-  const msg=form.querySelector(".captchaAudioMsg");
-  try{
-   if(!("speechSynthesis" in window))throw new Error("unsupported");
-   window.speechSynthesis.cancel();
-   const u=new SpeechSynthesisUtterance("كم يساوي "+ab.a+" زائد "+ab.b+"؟ اكتب الإجابة بالأرقام.");
-   u.lang="ar-DZ";u.rate=.85;
-   const voice=window.speechSynthesis.getVoices().find(v=>/^ar/i.test(v.lang));
-   if(voice)u.voice=voice;
-   window.speechSynthesis.speak(u);
-   if(msg)msg.textContent="يُقرأ السؤال الآن صوتياً…";
-  }catch(e){ if(msg)msg.textContent="الصوت غير متاح في هذا المتصفح — اقرأ السؤال المكتوب أو اطلب سؤالاً جديداً."; }
- };
- const newBtn=form.querySelector("[data-captcha-new]");
- if(newBtn)newBtn.onclick=()=>{ abNewChallenge(ab); ab.human=false;
-  const hb=form.querySelector('[name="humanCheck"]'); if(hb)hb.checked=false;
-  const ae=form.querySelector('[name="captchaAnswer"]'); if(ae)ae.value="";
-  initAntiBot(form,ab); };
- // منع اللصق في حقل التحقق والحقل المخفي (البوتات تلصق، الإنسان يكتب)
- ["website","captchaAnswer"].forEach(n=>{ const el=form.querySelector(`[name="${n}"]`);
- if(el) el.addEventListener("paste",e=>e.preventDefault()); });
- if(TURNSTILE_SITE_KEY) renderTurnstile(form);
- abSyncButton(form);
- return ab;
+ const ab=(prev&&prev.target!==undefined)?prev:abNewChallenge({startedAt:Date.now(),token:"",fails:0});
+ if(!ab.startedAt)ab.startedAt=Date.now(); form._ab=ab;
+ const body=form.querySelector("[data-hv-body]"), steps=form.querySelector("[data-hv-steps]");
+ if(body){
+  const total=ab.mode==="both"?2:1, cur=ab.done?total:(ab.sliderDone?total:1);
+  if(steps)steps.textContent=ab.done?"✓":cur+" / "+total;
+  if(ab.done){
+   body.innerHTML=`<div class="hvDone">✓ تم التحقق من أنك إنسان</div>`;
+  } else if(ab.audioMode){
+   body.innerHTML=`<div class="row"><label>اسمع السؤال ثم اكتب الإجابة بالأرقام
+    <input name="captchaAnswer" inputmode="numeric" autocomplete="off" placeholder="اكتب الإجابة"></label>
+    <div class="toolbar"><button type="button" class="btn small" data-hv-listen>🔊 اسمع السؤال</button>
+    <button type="button" class="btn small" data-hv-audio-check>تأكيد الإجابة</button>
+    <button type="button" class="btn small ghost" data-hv-visual>عودة إلى التحقق المرئي</button></div></div>`;
+   const listen=body.querySelector("[data-hv-listen]");
+   listen.onclick=()=>{ const m=form.querySelector("[data-hv-msg]");
+    try{ if(!("speechSynthesis" in window))throw 0; speechSynthesis.cancel();
+     const u=new SpeechSynthesisUtterance("كم يساوي "+ab.a+" زائد "+ab.b+"؟"); u.lang="ar-DZ"; u.rate=.85;
+     const v=speechSynthesis.getVoices().find(x=>/^ar/i.test(x.lang)); if(v)u.voice=v; speechSynthesis.speak(u);
+     if(m)m.textContent="يُقرأ السؤال الآن صوتياً…";
+    }catch(e){ if(m)m.textContent="الصوت غير متاح في هذا المتصفح — استعمل التحقق المرئي."; } };
+   body.querySelector("[data-hv-visual]").onclick=()=>{ab.audioMode=false;abNewChallenge(ab);initAntiBot(form,ab);};
+   body.querySelector("[data-hv-audio-check]").onclick=()=>{
+    const given=parseInt(abDigits(body.querySelector('[name="captchaAnswer"]').value),10);
+    if(given===ab.answer){ab.audioMode=false;hvComplete(form,"audio");} else hvFail(form,"إجابة غير صحيحة."); };
+   const ae=body.querySelector('[name="captchaAnswer"]'); ae.addEventListener("paste",e=>e.preventDefault());
+  } else if(!ab.sliderDone){
+   body.innerHTML=`<p class="hvInstr"><b>الخطوة 1:</b> اسحب القطعة حتى تصل إلى العلامة الذهبية ثم اتركها.</p>
+    <div class="hvTrack" data-hv-track>
+     <span class="hvTarget" style="left:calc(${ab.target}% - 17px)" aria-hidden="true">◆</span>
+     <button type="button" class="hvPiece" data-hv-piece role="slider" aria-label="قطعة التحقق، اسحبها إلى العلامة أو استعمل الأسهم ثم Enter"
+      aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ab.pos)}" style="left:calc(${ab.pos}% - 22px)">⇆</button>
+    </div><small>يمكن استعمال لوحة المفاتيح: الأسهم للتحريك وEnter للتأكيد.</small>`;
+   const track=body.querySelector("[data-hv-track]"), piece=body.querySelector("[data-hv-piece]");
+   let dragging=false,dragStart=0;
+   const setPos=x=>{ const r=track.getBoundingClientRect();
+    ab.pos=Math.max(0,Math.min(100,((x-r.left)/r.width)*100));
+    piece.style.left="calc("+ab.pos+"% - 22px)"; piece.setAttribute("aria-valuenow",Math.round(ab.pos)); };
+   const check=dur=>{ if(ab.lockedUntil&&Date.now()<ab.lockedUntil){hvFail(form,"انتظر قليلاً.");return;}
+    if(Math.abs(ab.pos-ab.target)<=ab.tolerance&&dur>=300&&(ab.points.length>=4||ab.moves>=4)){
+     ab.sliderDone=true; if(ab.mode==="slider")hvComplete(form,"slider");
+     else {initAntiBot(form,ab); const m=form.querySelector("[data-hv-msg]"); if(m)m.textContent="أحسنت، أكمل الخطوة الثانية.";}
+    } else hvFail(form,"لم تصل القطعة إلى العلامة."); };
+   piece.addEventListener("pointerdown",e=>{dragging=true;dragStart=Date.now();ab.points=[];piece.setPointerCapture(e.pointerId);setPos(e.clientX);});
+   piece.addEventListener("pointermove",e=>{if(!dragging)return;setPos(e.clientX);ab.points.push(Date.now());});
+   piece.addEventListener("pointerup",e=>{if(!dragging)return;dragging=false;setPos(e.clientX);check(Date.now()-dragStart);});
+   piece.addEventListener("keydown",e=>{
+    if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();ab.moves++;
+     ab.pos=Math.max(0,Math.min(100,ab.pos+(e.key==="ArrowLeft"?-2:2)));
+     piece.style.left="calc("+ab.pos+"% - 22px)";piece.setAttribute("aria-valuenow",Math.round(ab.pos));}
+    if(e.key==="Enter"||e.key===" "){e.preventDefault();check(1000);} });
+  } else {
+   body.innerHTML=`<p class="hvInstr"><b>${ab.mode==="both"?"الخطوة 2:":""} اختر صورة ${esc(ab.imgTarget[2])}</b></p>
+    <div class="hvGrid">${ab.tiles.map(t=>`<button type="button" class="hvTile" data-hv-tile="${t[0]}" aria-label="${esc(t[2])}"><span aria-hidden="true">${t[1]}</span></button>`).join("")}</div>`;
+   body.querySelectorAll("[data-hv-tile]").forEach(b=>b.onclick=()=>{
+    if(ab.lockedUntil&&Date.now()<ab.lockedUntil){hvFail(form,"انتظر قليلاً.");return;}
+    if(b.dataset.hvTile===ab.imgTarget[0])hvComplete(form,ab.mode==="both"?"slider+image":"image");
+    else hvFail(form,"اختيار غير صحيح."); });
+  }
+  const audioBtn=form.querySelector("[data-hv-audio]");
+  if(audioBtn){audioBtn.style.display=ab.done||ab.audioMode?"none":"";
+   audioBtn.onclick=()=>{ab.audioMode=true;abNewChallenge(ab);ab.audioMode=true;initAntiBot(form,ab);};}
+ }
+ const hp=form.querySelector('[name="website"]');
+ if(hp)hp.addEventListener("paste",e=>e.preventDefault());
+ if(TURNSTILE_SITE_KEY)renderTurnstile(form);
+ abSyncButton(form); return ab;
 }
 function renderTurnstile(form){
  const box=form.querySelector(".turnstileBox"); if(!box||box.dataset.done) return;
@@ -690,17 +739,14 @@ async function verifyAntiBot(form, err, fingerprint){
  const fail=msg=>{ err.textContent=msg; return false; };
  if(form.querySelector('[name="website"]').value.trim())
  return fail("تعذر إرسال الطلب — حاول مرة أخرى");
- const humanBox=form.querySelector('[name="humanCheck"]');
- if(!humanBox||!humanBox.checked)
- return fail("علّم على «أنا إنسان، ولست روبوتاً» أولاً");
+ if(hvCfg().enabled&&!ab.done)
+ return fail("أكمل تحقق الأمان أولاً: اسحب القطعة إلى العلامة واختر الصورة الصحيحة");
  if(Date.now()-ab.startedAt<AB_MIN_FILL_MS)
  return fail("انتظر قليلاً وأكمل ملء الاستمارة، ثم أكد الطلب");
  if(abAttempts().length>=AB_MAX_ATTEMPTS)
  return fail("محاأصبحت كثيرة في وقت قصير — انتظر 10 دقائق أو تواصل معنا عبر واتساب");
- const given=parseInt(abDigits(form.querySelector('[name="captchaAnswer"]').value),10);
- if(given!==ab.answer){ abNewChallenge(ab); initAntiBot(form,ab);
- form.querySelector('[name="captchaAnswer"]').value=""; abSyncButton(form);
- return fail("إجابة التحقق غير صحيحة — أجب عن السؤال الجديد وحاول مرة أخرى"); }
+ if(ab.done&&Date.now()-ab.proof.at>=5*60*1000){ abNewChallenge(ab); initAntiBot(form,ab);
+ return fail("انتهت صلاحية التحقق — أكمل التحدي الجديد وحاول مرة أخرى"); }
  // روابط/سبام في الاسم أو العنوان
  const spammy=["name","address"].some(n=>{ const el=form.querySelector(`[name="${n}"]`);
  return el && /(https?:\/\/|www\.|\.com|\.net|\.org)/i.test(el.value); });
@@ -756,6 +802,7 @@ async function loadData(){
  if(r.key==="gtm_id" && r.value) TRACK.gtm=r.value.trim();
  if(r.key==="category_icons_v34"){try{STORE_CFG.categoryIcons=JSON.parse(r.value||"{}")||{};}catch(e){}}
  if(r.key==="referral_v34"){try{STORE_CFG.referral=JSON.parse(r.value||"null");}catch(e){}}
+ if(r.key==="human_verify_v37"){try{const hv=JSON.parse(r.value||"null");if(hv)STORE_CFG.humanVerify={enabled:hv.enabled!==false,mode:["both","slider","image"].includes(hv.mode)?hv.mode:"both",tolerance:Math.min(12,Math.max(4,Number(hv.tolerance)||7))};}catch(e){}}
  if(r.key==="turnstile_site_key" && r.value) TURNSTILE_SITE_KEY=r.value.trim();
  if(["store_theme","theme_primary","theme_accent","theme_bg"].includes(r.key))
  themeSettings[r.key]=(r.value||"").trim();
@@ -1733,7 +1780,7 @@ function viewProduct(id){
  if(el.type==="radio"){ if(el.checked)qfState[el.name]=el.value; }
  else if(el.type==="checkbox")qfState[el.name]=el.checked;
  else qfState[el.name]=el.value; });
- if(qfAB)qfAB.human=!!qfState.humanCheck; };
+  };
  const restoreQuickForm=f=>{ Object.entries(qfState).forEach(([name,val])=>{
  f.querySelectorAll(`[name="${name}"]`).forEach(el=>{
  if(el.type==="radio")el.checked=el.value===val;
@@ -6423,7 +6470,7 @@ function tabSecurity(){
  <p>لا نرسل رمز SMS ولا ندّعي ذلك. التحقق الحقيقي: سؤال ضد الروبوتات +
  حارس خادمي (حد محاأصبحت، قائمة سوداء، منع تكرار) + <b>تأكيد واتساب/هاتف
  قبل الإرسال</b> — لا يُشحن أي طرد قبل أن يرد العميل ويؤكد.</p>
- <p>بديل صوتي للتحقق: زر «اسمع السؤال» في استمارة الطلب يقرأ السؤال الحسابي بصوت عالٍ لمن يصعب عليه قراءته، مع زر سؤال جديد.</p>
+ <p>تحقق الأمان: سحب قطعة إلى علامة ثم اختيار صورة، ويتغير التحدي تلقائياً عند الخطأ. البديل الصوتي يقرأ سؤالاً لمن يصعب عليه التحقق المرئي.</p>
  <p>درجة الخطر ظاهرة على كل طلب في الطلبات وسبام، والأرقام الوهمية
  (مكررة/متسلسلة) تُرفض في الاستمارة.</p></div>
  <div class="opCard"><h2>الجلسات والأجهزة</h2>
@@ -6455,17 +6502,24 @@ function tabSpamProtection(){
  طلبات مكررة بنفس الرقم أي +30 · اسم قصير كثير +10.
  من 60 وطلع تصبح «خطر عالي» وتظهر في <a href="#/admin/spam">سبام</a> قبل أن ترسل الطرد.</p></div>
  <div class="opCard"><h2>تحقق ضد البوتات في الطلب</h2>
- <p>يعمل الآن دون أن تاجعل شيئاً: حقل مخفي يصيد البوتات، وقت أدنى للتعمير،
- سؤال حسابي بسيط (مثال 3 + 4) في استمارة الطلب وصفحات الهبوط،
- وحدّ محاأصبحت محلي. هذا يوقف أغلب الطلبات الوهمية الآلية.</p>
+ <p>يعمل الآن: حقل مخفي، وقت أدنى للتعمير، <b>تحقق قوي بخطوتين</b>
+ (سحب قطعة إلى علامة + اختيار صورة صحيحة)، بديل صوتي، وحارس خادمي.
+ عند الخطأ يتغير التحدي تلقائياً، وبعد 3 أخطاء يُقفل 30 ثانية.</p>
+ <div class="row"><label><input type="checkbox" id="hvEnabled" ${STORE_CFG.humanVerify.enabled?"checked":""}> تفعيل تحقق الأمان</label>
+ <label>النوع <select id="hvMode">
+  <option value="both" ${STORE_CFG.humanVerify.mode==="both"?"selected":""}>سحب + صورة (الأقوى)</option>
+  <option value="slider" ${STORE_CFG.humanVerify.mode==="slider"?"selected":""}>سحب فقط</option>
+  <option value="image" ${STORE_CFG.humanVerify.mode==="image"?"selected":""}>صورة فقط</option></select></label>
+ <label>هامش السحب <input id="hvTol" type="number" min="4" max="12" value="${STORE_CFG.humanVerify.tolerance}" style="max-width:90px"></label>
+ <button class="btn small" id="saveHv">حفظ تحقق الأمان</button></div>
  <p><b>Cloudflare Turnstile (اختياري، أقوى):</b> إذا حبيت تحقق إضافي،
  اخلق widget في حسابك في Cloudflare (Turnstile) وضع الـ<b>site key</b> هنا.
  الـ<b>secret key</b> ما يوضعش هنا أبداً — يوضع في Supabase ← Edge Functions ←
  <b>verify-captcha</b> كمخفٍ <b>TURNSTILE_SECRET_KEY</b>، وهو الذي يتحقق في الخادم.
- دون site key، السؤال الحسابي يبقى هو التحقق.</p>
+ دون site key، تحقق السحب والصورة يبقى هو التحقق.</p>
  <div class="row"><label>Turnstile site key ${A.settings.turnstile_site_key?'<span class="ok">— موضوع ✓</span>':"— غير موضوع (السؤال الحسابي فقط)"}</label>
  <input id="setTurnstile" value="${esc(A.settings.turnstile_site_key||"")}"
- autocomplete="off" placeholder="اتركه فارغًا إذا لم يكن لديك"></div>
+ autocomplete="off" placeholder="اتركه فارغاً إذا لم يكن لديك"></div>
  <button class="btn small" id="saveTurnstile">حفظ مفتاح Turnstile</button></div>
  <div class="opCard"><h2>القائمة السوداء</h2>
  <div class="toolbar"><input id="blPhone" placeholder="رقم الهاتف (05/06/07…)" style="max-width:240px">
@@ -6476,6 +6530,12 @@ function tabSpamProtection(){
  <button class="btn small danger" data-unblack="${esc(b.phone)}">أزل</button></div>`).join("")
  :`<p class="emptyState">القائمة فارغة — أضف أرقام الطلبات الوهمية لكي تتعرف وحدها المرة القادمة.</p>`}
  </div>`);
+ document.getElementById("saveHv").onclick=async()=>{
+ const hv={enabled:document.getElementById("hvEnabled").checked,mode:document.getElementById("hvMode").value,
+ tolerance:Math.min(12,Math.max(4,Number(document.getElementById("hvTol").value)||7))};
+ const {error}=await sb.from("settings").upsert({key:"human_verify_v37",value:JSON.stringify(hv)});
+ if(error){alert("لم يُحفظ — شغّل supabase-schema-v37.sql أولاً");return;}
+ STORE_CFG.humanVerify=hv; alert("حُفظ تحقق الأمان ✓ يظهر في استمارات الطلب من الزيارة القادمة"); tabSpamProtection(); };
  document.getElementById("saveTurnstile").onclick=async()=>{
  const value=document.getElementById("setTurnstile").value.trim();
  if(value && /[<>"'\s]/.test(value)){alert("المفتاح فيه رموز غير صالحة — انسخه كما هو من Cloudflare");return;}
@@ -6483,7 +6543,7 @@ function tabSpamProtection(){
  if(error){alert("لم يُحفظ — شغّل schema v7 أولاً");return;}
  A.settings.turnstile_site_key=value; TURNSTILE_SITE_KEY=value;
  alert(value?"حُفظ Turnstile ✓ — يبدأ في الظهور في استمارات الطلب من الزيارة القادمة، ولا تنسَ الـsecret في دالة verify-captcha"
- :"تنحّى Turnstile — بقي السؤال الحسابي فقط");
+ :"تنحّى Turnstile — بقي تحقق السحب والصورة فقط");
  tabSpamProtection(); };
  document.getElementById("addBlacklist").onclick=async()=>{
  const phone=normPhone(document.getElementById("blPhone").value);
@@ -7771,7 +7831,7 @@ const ADDONS_CATALOG=[
  ["استمارة الاهتمام","جمع أرقام المهتمين ومتابعتهم بواتساب","#/admin/leads",()=>true],
  ["الإحالة","رابط إحالة وكود مكافأة حقيقي تختاره","#/admin/referral",()=>!!parseJsonSetting("referral_v34",null)],
  ["نقطة البيع POS","بيع نقدي مباشر مع إنقاص المخزون","#/admin/pos",()=>true],
- ["الحماية من السبام","سؤال حسابي + صوت + حارس خادمي + Turnstile اختياري","#/admin/spam-protection",()=>true],
+ ["الحماية من السبام","سحب + صورة + بديل صوتي + حارس خادمي + Turnstile اختياري","#/admin/spam-protection",()=>true],
  ["الأتمتة والتنبيهات","تنبيهات مخزون/طلبات ووسوم تلقائية","#/admin/automations",()=>true],
  ["النسخ الاحتياطي والتصدير","JSON وCSV وGoogle Sheets","#/admin/import",()=>true]];
 function tabAddons(){
@@ -8414,7 +8474,6 @@ const I18N={
 "أكد الطلب — الدفع عند الاستلام":["Confirmer — paiement à la livraison","Confirm order — cash on delivery"],
 "التوصيل":["Livraison","Delivery"],"المجموع عند الاستلام":["Total à la livraison","Total on delivery"],
 "مجاني":["Gratuit","Free"],"يُؤكد عبر واتساب":["Confirmé via WhatsApp","Confirmed via WhatsApp"],
-"أنا إنسان، ولست روبوتاً":["Je suis humaine, pas un robot","I am human, not a robot"],
 "تتبع طلبك من هنا":["Suivez votre commande ici","Track your order here"],
 "رقم التتبع (أو رقم الطلب)":["Numéro de suivi (ou de commande)","Tracking (or order) number"],
 "عرض حالة طلبي":["Voir le statut","Show my order status"],

@@ -1067,3 +1067,17 @@ body.adminMode main{max-width:none;margin:0;padding:0;min-height:100dvh}
 .giftBox summary{cursor:pointer;font-weight:700}
 .giftBox .toolbar{flex-wrap:wrap;gap:8px;margin-top:8px}
 .giftBox input{flex:1;min-width:180px}
+
+/* v37 تحقق أمان قوي */
+.hvBox{background:var(--surface);border:2px solid var(--gold);border-radius:16px;padding:16px;margin:14px 0}
+.hvHead{display:flex;gap:12px;align-items:center}.hvHead small{display:block;color:var(--muted,#777);font-weight:400}
+.hvShield{font-size:30px}.hvSteps{margin-inline-start:auto;background:var(--blush);border-radius:999px;padding:4px 12px;font-weight:800}
+.hvInstr{margin:14px 0 8px}.hvTrack{direction:ltr;position:relative;height:56px;background:linear-gradient(90deg,var(--blush),#fff);border:2px dashed var(--pink);border-radius:999px;margin:10px 4px;touch-action:none}
+.hvTarget{position:absolute;top:50%;transform:translateY(-50%);font-size:30px;color:#c99700}
+.hvPiece{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:2px solid var(--pink-d);background:var(--pink-d);color:#fff;font-size:20px;cursor:grab;touch-action:none;z-index:2}
+.hvPiece:active{cursor:grabbing}.hvPiece:focus-visible,.hvTile:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.hvGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px}
+.hvTile{font-size:42px;padding:14px 6px;border:2px solid var(--line);border-radius:14px;background:#fff;cursor:pointer}
+.hvTile:hover{border-color:var(--pink-d);transform:translateY(-2px)}
+.hvMsg{min-height:1.3em;font-weight:700}.hvDone{background:#e8f7ee;border:1px solid #9fd8ae;color:#176b35;border-radius:12px;padding:14px;font-weight:800;margin-top:12px}
+@media(max-width:480px){.hvTile{font-size:34px}}
