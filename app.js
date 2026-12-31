@@ -5945,12 +5945,13 @@ async function viewLanding(slug){
  const unitPrice=chosen&&Number(v.price)>0?Number(v.price):price;
  const hero = (lpGallerySel&&images.includes(lpGallerySel)?lpGallerySel:"")
  || (chosen&&v.image_url) || images[0] || EDITOR.identity.logo;
+ const lpDesign=lpDesignOf(lp);
  const lpFeatureList=(lp.benefits||[]).filter(b=>
- !/^(الألوان المتوفرة|المقاسات المتوفرة):/.test(String(b)));
- app.innerHTML = `<div class="lpWrap">
+ !/^(الألوان المتوفرة|المقاسات المتوفرة):/.test(String(b))&&!String(b).startsWith("__design__:"));
+ app.innerHTML = `<div class="lpWrap" style="${lpDesignStyle(lp)}">
  <div class="lpTopBar">🚚 توصيل إلى <span>58 ولاية</span> | 🤝 الدفع نقداً عند الاستلام</div>
  <section class="lpHero">
- <div class="lpImgBox"><span class="lpBadge">الدفع عند الاستلام ✨</span>
+ <div class="lpImgBox"><span class="lpBadge">${esc(lpDesign.badge||"الدفع عند الاستلام ✨")}</span>
  ${galleryHTML(images,hero,lp.title)}</div>
  <div class="lpHeroInfo">
  <h1>${esc(lp.title)}</h1>
@@ -5962,8 +5963,10 @@ async function viewLanding(slug){
  <button type="button" class="btn lpCta" id="lpHeroCta">اطلب الآن — الدفع عند الاستلام 🛍️</button>
  ${trustBadgesHTML()}
  </div></section>
- ${lpFeatureList.length?`<h2 class="lpSectionTitle">لماذا <span>هذا المنتج</span>؟</h2>
- <div class="lpCards">${lpFeatureList.slice(0,3).map((b,i)=>`<div class="lpCard">
+ ${(lpDesign.cards.length||lpFeatureList.length)?`<h2 class="lpSectionTitle">${esc(lpDesign.why_title||"لماذا هذا المنتج؟")}</h2>
+ <div class="lpCards">${lpDesign.cards.length?lpDesign.cards.map(c=>`<div class="lpCard">
+ <div class="lpCardIcon">${esc(c.icon)}</div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></div>`).join("")
+ :lpFeatureList.slice(0,3).map((b,i)=>`<div class="lpCard">
  <div class="lpCardIcon">${["✨","🛍️","📦"][i]||"✓"}</div><p>${esc(b)}</p></div>`).join("")}</div>`:""}
  ${variants.length?`${optionSelectorHTML(groups,variants,sel,"data-lpoptgroup")}
  ${chosen?`<p class="pdChosen ok">اخترت: ${esc(variantLabel(v))} — متوفر: ${v.stock} قطعة</p>`
@@ -6177,6 +6180,24 @@ async function viewLanding(slug){
 }
 
 /* توليد ذكي بقالب من بيانات المنتج (دون مفتاح AI) */
+function sanitizeLpDesign(d){
+ const hex=v=>/^#[0-9a-fA-F]{6}$/.test(String(v||""))?String(v):"";
+ const txt=(v,n)=>String(v||"").trim().slice(0,n);
+ const cards=Array.isArray(d&&d.cards)?d.cards.slice(0,3).map(c=>({
+  icon:txt(c&&c.icon,4)||"✨",title:txt(c&&c.title,60),text:txt(c&&c.text,220)
+ })).filter(c=>c.title||c.text):[];
+ return {primary:hex(d&&d.primary)||"#8D4325",accent:hex(d&&d.accent)||"#C69C46",
+  badge:txt(d&&d.badge,40),why_title:txt(d&&d.why_title,80),cards};
+}
+function lpDesignOf(lp){
+ const line=(lp.benefits||[]).find(b=>String(b).startsWith("__design__:"));
+ if(line){ try{ return sanitizeLpDesign(JSON.parse(String(line).slice(11))); }catch(e){} }
+ return sanitizeLpDesign(null);
+}
+function lpDesignStyle(lp){
+ const d=lpDesignOf(lp);
+ return `--lp-primary:${d.primary};--lp-accent:${d.accent}`;
+}
 function generateLandingDraft(prod, imageUrl){
  const cat=prod.category||"";
  const benefits=[];
@@ -6231,7 +6252,7 @@ async function aiGenerateLanding(prod, imageUrl){
  (prod.price>0?"، السعر "+prod.price+" دج":"، السعر غير محدد: اقترح سعر بيع مناسباً في الجزائر في suggested_price")+
  "، الوصف: "+(prod.description||"")+
  (variants?"، الخيارات المتوفرة: "+variants:"")+
- ". أعد JSON فقط دون شرح: {\"title\":\"...\",\"subtitle\":\"...\",\"suggested_price\":2900,\"benefits\":[\"...\",\"...\",\"...\",\"...\"],\"faq\":[{\"q\":\"...\",\"a\":\"...\"}]}"+
+ ". صمّم الصفحة بنفسك حسب صورة المنتج: اختر لوناً رئيسياً مطابقاً للمنتج ولوناً مميزاً مكملاً، وشارة قصيرة، وعنوان قسم، وثلاث بطاقات. أعد JSON فقط دون شرح: {\"title\":\"...\",\"subtitle\":\"...\",\"suggested_price\":2900,\"design\":{\"primary\":\"#8D4325\",\"accent\":\"#C69C46\",\"badge\":\"...\",\"why_title\":\"...\",\"cards\":[{\"icon\":\"👜\",\"title\":\"...\",\"text\":\"...\"}]},\"benefits\":[\"...\",\"...\",\"...\",\"...\"],\"faq\":[{\"q\":\"...\",\"a\":\"...\"}]}"+
  " دون خصومات وهمية ودون وعود كاذبة، والدفع عند الاستلام، والتوصيل إلى المكتب أو المنزل."+
  " اذكر اختيار اللون، والمقاس إن كان للمنتج مقاس. لا تخترع مواصفات غير موجودة في الوصف أو الصورة.";
  let text="";
@@ -6284,7 +6305,8 @@ async function aiGenerateLanding(prod, imageUrl){
  return {...draft,price:prod.price>0?prod.price:(suggested>0?suggested:draft.price),
  _priceSuggested:!(prod.price>0)&&suggested>0,
  title:parsed.title||draft.title,subtitle:parsed.subtitle||draft.subtitle,
- benefits:Array.isArray(parsed.benefits)&&parsed.benefits.length?parsed.benefits:draft.benefits,
+ benefits:["__design__:"+JSON.stringify(sanitizeLpDesign(parsed.design)),
+ ...(Array.isArray(parsed.benefits)&&parsed.benefits.length?parsed.benefits:draft.benefits)],
  faq:Array.isArray(parsed.faq)&&parsed.faq.length?parsed.faq:draft.faq};
 }
 function readImageFile(file){
@@ -6428,13 +6450,14 @@ function tabLandings(){
 }
 function landingPreviewHTML(lp){
  const imgs=(lp.images||[]).filter(Boolean);
+ const design=lpDesignOf(lp);
  const feats=(lp.benefits||[]).filter(b=>
- !/^(الألوان المتوفرة|المقاسات المتوفرة):/.test(String(b)));
+ !/^(الألوان المتوفرة|المقاسات المتوفرة):/.test(String(b))&&!String(b).startsWith("__design__:"));
  return `<div class="opCard"><h2>معاينة الصفحة الواجدة</h2>
- <div class="lpWrap lpPreviewWrap">
+ <div class="lpWrap lpPreviewWrap" style="${lpDesignStyle(lp)}">
  <div class="lpTopBar">🚚 توصيل إلى <span>58 ولاية</span> | 🤝 الدفع نقداً عند الاستلام</div>
  <section class="lpHero">
- <div class="lpImgBox"><span class="lpBadge">الدفع عند الاستلام ✨</span>
+ <div class="lpImgBox"><span class="lpBadge">${esc(design.badge||"الدفع عند الاستلام ✨")}</span>
  ${imgs.length?`<img src="${esc(imgs[0])}" alt="" style="width:100%;display:block">`:""}</div>
  <div class="lpHeroInfo">
  <h1>${esc(lp.title||"")}</h1>
@@ -6445,8 +6468,10 @@ function landingPreviewHTML(lp){
  ${feats.length?`<ul class="lpFeatures">${feats.slice(0,5).map(b=>`<li>${esc(b)}</li>`).join("")}</ul>`:""}
  <button class="btn lpCta" type="button">اطلب الآن — الدفع عند الاستلام 🛍️</button>
  </div></section>
- ${feats.length?`<h2 class="lpSectionTitle">لماذا <span>هذا المنتج</span>؟</h2>
- <div class="lpCards">${feats.slice(0,3).map((b,i)=>`<div class="lpCard">
+ ${(design.cards.length||feats.length)?`<h2 class="lpSectionTitle">${esc(design.why_title||"لماذا هذا المنتج؟")}</h2>
+ <div class="lpCards">${design.cards.length?design.cards.map(c=>`<div class="lpCard">
+ <div class="lpCardIcon">${esc(c.icon)}</div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></div>`).join("")
+ :feats.slice(0,3).map((b,i)=>`<div class="lpCard">
  <div class="lpCardIcon">${["✨","🛍️","📦"][i]||"✓"}</div><p>${esc(b)}</p></div>`).join("")}</div>`:""}
  <p style="text-align:center"><small>هذه معاينة فقط. عدّل في الأسفل، فعّل «منشورة» ثم احفظ ليظهر الرابط للعملاء.</small></p>
  </div></div>`;
@@ -6470,7 +6495,7 @@ function landingEditor(){
  <span>السعر القديم (فقط إذا كان حقيقيًا) <input id="lpOldPrice" type="number" min="0"
  value="${lp.old_price||""}" style="width:130px;display:inline-block"></span></div>
  <div class="row"><label>المزايا (كل ميزة في سطر)</label>
- <textarea id="lpBenefits" rows="5">${esc((lp.benefits||[]).join("\n"))}</textarea></div>
+ <textarea id="lpBenefits" rows="5">${esc((lp.benefits||[]).filter(b=>!String(b).startsWith("__design__:")).join("\n"))}</textarea></div>
  <div class="row"><label>الصور (كل رابط في سطر)</label>
  <textarea id="lpImages" rows="3" dir="ltr">${esc((lp.images||[]).filter(i=>!String(i).startsWith("data:")).join("\n"))}</textarea>
  ${(lp.images||[]).some(i=>String(i).startsWith("data:"))?`<p>يوجدة صورة مرفوعة محفوظة مع الصفحة ✓</p>`:""}
@@ -6501,7 +6526,8 @@ function landingEditor(){
  const row={id:slug,product_id:document.getElementById("lpProduct").value||null,
  title,subtitle:document.getElementById("lpSubtitle").value.trim()||null,price,
  old_price:Number(document.getElementById("lpOldPrice").value)||null,
- benefits:document.getElementById("lpBenefits").value.split("\n").map(x=>x.trim()).filter(Boolean),
+ benefits:[...((lp.benefits||[]).filter(b=>String(b).startsWith("__design__:"))),
+ ...document.getElementById("lpBenefits").value.split("\n").map(x=>x.trim()).filter(Boolean)],
  images:[...uploaded,...document.getElementById("lpImages").value.split("\n").map(x=>x.trim()).filter(Boolean)],
  faq:document.getElementById("lpFaq").value.split("\n").map(l=>{
  const [q,...rest]=l.split("|"); return {q:(q||"").trim(),a:rest.join("|").trim()};})
