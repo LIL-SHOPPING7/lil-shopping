@@ -6322,10 +6322,13 @@ async function aiGenerateLanding(prod, imageUrl){
   const parts=[{text:prompt}];
   const imagePart=await imagePartForGemini(imageUrl);
   if(imagePart) parts.push(imagePart);
-  const models=[model.replace(/-lite$/,"")];
+  // النموذج الأساسي حصته المجانية صغيرة (نحو 20/يوم)؛ عند 429/503
+  // ننتقل لنماذج Flash-Lite المجانية بحصة أكبر بكثير (نحو 500/يوم)
+  const models=[...new Set([model.replace(/-lite$/,""),
+   "gemini-3.5-flash-lite","gemini-3.1-flash-lite"])];
   let res=null,data={},lastStatus=0;
   for(const m of models){
-   for(let attempt=0;attempt<3;attempt++){
+   for(let attempt=0;attempt<2;attempt++){
     res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+
      encodeURIComponent(m)+":generateContent",{method:"POST",
      headers:{"Content-Type":"application/json","x-goog-api-key":key},
