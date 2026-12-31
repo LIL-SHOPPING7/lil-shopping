@@ -6458,28 +6458,35 @@ async function generateExtraImages(prod,imageUrl,msg){
  const small=await shrinkImageDataUrl(imageUrl,500);
  const colors=(prod._colors||"").split(/[،,]/).map(x=>x.trim()).filter(Boolean);
  const scenes=[
-  "Professional e-commerce lifestyle photo of exactly this product in real use, elegant bright setting, keep the product identical in shape, colour and details, no text, no watermark",
-  "Close-up detail photo of exactly this product showing its material, stitching and finishing quality, soft studio light, keep the product identical, no text, no watermark",
-  "Elegant flat-lay advertising photo of exactly this product on a warm cream background with soft shadows and minimal props, keep the product identical, no text, no watermark",
+  "Professional e-commerce lifestyle photo of exactly this product in real use, elegant bright setting, keep the product identical in shape, colour and details, no text, no watermark, no brand logos",
+  "Close-up detail photo of exactly this product showing its material, stitching and finishing quality, soft studio light, keep the product identical, no text, no watermark, no brand logos",
+  "Elegant flat-lay advertising photo of exactly this product on a warm cream background with soft shadows and minimal props, keep the product identical, no text, no watermark, no brand logos",
   colors.length>1
-   ? "Professional product photo of exactly this product in the colour "+colors[1]+", clean studio background, keep the same shape and details, only change the colour, no text, no watermark"
-   : "Professional product photo of exactly this product from a different angle on a clean studio background, keep the product identical, no text, no watermark",
+   ? "Professional product photo of exactly this product in the colour "+colors[1]+", clean studio background, keep the same shape and details, only change the colour, no text, no watermark, no brand logos"
+   : "Professional product photo of exactly this product from a different angle on a clean studio background, keep the product identical, no text, no watermark, no brand logos",
  ];
- const out=[];
+ const out=[]; let lastErr="";
  for(let i=0;i<scenes.length;i++){
   if(msg) msg.textContent="جارٍ توليد الصور الإضافية… "+(i+1)+" من "+scenes.length;
-  const {data,error}=await sb.functions.invoke("ai-images",
-   {body:{prompt:scenes[i],image:small}});
-  if(error||!data||!data.ok){
+  let done=false;
+  for(let attempt=0;attempt<3&&!done;attempt++){
+   const {data,error}=await sb.functions.invoke("ai-images",
+    {body:{prompt:scenes[i],image:small}});
+   if(!error&&data&&data.ok){
+    out.push("data:image/jpeg;base64,"+data.image); done=true; break;
+   }
    let detail=(data&&data.error)||"";
    if(!detail&&error&&error.context){
     try{ const body=await error.context.clone().json();
      detail=body.error||""; }catch(_){}
    }
-   throw new Error(detail||(error&&error.message)||"فشل توليد الصور");
+   lastErr=detail||(error&&error.message)||"فشل توليد الصور";
+   // رفض مؤقت من مرشح المحتوى (3030) أو خطأ خادم: إعادة المحاولة تنجح غالباً
+   if(!/3030|HTTP 5\d\d/.test(lastErr)) break;
+   if(msg) msg.textContent="جارٍ توليد الصور الإضافية… "+(i+1)+" من "+scenes.length+" (إعادة محاولة)";
   }
-  out.push("data:image/jpeg;base64,"+data.image);
  }
+ if(!out.length) throw new Error(lastErr||"فشل توليد الصور");
  return out;
 }
  const runAiGenerate=async(prod,btn,msg)=>{
