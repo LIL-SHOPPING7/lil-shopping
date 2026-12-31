@@ -6947,19 +6947,31 @@ const pixelsOnCount=A=>PIXEL_PLATFORMS.filter(p=>pixelValue(A,p.key)).length;
 
 function tabPixels(){
  const ev=t=>A.events.filter(x=>x.type===t).length;
- adminShell("pixels", `<h1 class="adminH">البكسلات والتتبع</h1>
+ const activePx=PIXEL_PLATFORMS.filter(p=>pixelValue(A,p.key)).length;
+ adminShell("pixels", `<h1 class="adminH">إعدادات البكسل والتتبع</h1>
+ <p>البكسل كود صغير من Meta أو TikTok أو Google يخبر المنصة بمن زار متجرك
+ ومن طلب، فتصل إعلاناتك إلى المشترين المناسبين.</p>
+ <div class="pixelStats">
+  <div class="pixelStat"><b>${activePx}</b><span>البكسلات المفعّلة</span>
+  <small>عدد البكسلات التي تعمل حاليًا على متجرك</small></div>
+  <div class="pixelStat"><b>${activePx}</b><span>المنصات المستخدمة</span>
+  <small>عدد منصات الإعلانات التي قمت بربطها</small></div>
+  <div class="pixelStat"><b>${PIXEL_PLATFORMS.length}</b><span>منصات متاحة</span>
+  <small>كلها مجانية ودون حدود في منصتك</small></div>
+ </div>
  <div class="summary">
  <p>ضع الـID الخاص بكل منصة إعلانات تستعملها، واترك فارغ التي لا تستعملها —
  البكسل يتحمّل في المتجر وصفحات الهبوط فقط إذا كان الـID موضوع، ولا يوجد أي ID مكتوب في الكود.
  الأحداث التي تُرسل: زيارة الصفحة، مشاهدة منتج، إضافة إلى السلة، بدء الطلب، وطلبات مكتملة
  (Purchase / CompletePayment) بالقيمة بالدينار.</p>
- ${PIXEL_PLATFORMS.map(p=>`<div class="row">
- <label>${p.label} ${pixelValue(A,p.key)?'<span class="ok">— موضوع ✓</span>':"— غير موضوع"}</label>
+ <div class="pixelGrid">${PIXEL_PLATFORMS.map(p=>`<article class="addonCard">
+ <div class="addonTop"><b>${p.label}</b>
+ <span class="badge ${pixelValue(A,p.key)?"riskLow":"riskMed"}">${pixelValue(A,p.key)?"مفعّل ✓":"جاهز"}</span></div>
  <input id="${p.field}" value="${esc(pixelValue(A,p.key))}" autocomplete="off" dir="ltr"
  placeholder="اتركه فارغًا إذا لم يكن لديك">
  <small>${p.hint}</small>
  <button type="button" class="btn small ghost" data-pixel-test="${p.key}">اختبار الإرسال</button>
- <span data-pixel-test-msg="${p.key}" role="status"></span></div>`).join("")}
+ <span data-pixel-test-msg="${p.key}" role="status"></span></article>`).join("")}</div>
  <button class="btn" id="savePixels">حفظ البكسلات</button>
  <p>تبدأ العمل من الزيارة القادمة للمتجر بعد الحفظ. الـIDs عامة بطبيعتها
  (تظهر في صفحة المتجر مثل أي بكسل)، لكن مفاتيح DHD وAI تبقى خاصة بك ولا تظهر للعملاء.</p></div>

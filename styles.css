@@ -1458,3 +1458,13 @@ body::after{inset-inline-end:-12vw;top:48vh;
  background:linear-gradient(145deg,#fff5f8,#ffe3ec)}
 .carrierCard .addonBtn{width:100%}
 .carrierKey{display:flex;flex-direction:column;gap:8px;width:100%}
+
+/* v86: pixel settings cards */
+.pixelStats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+.pixelStat{background:#fff;border:1px solid #f3d7e1;border-radius:18px;
+ padding:16px;display:flex;flex-direction:column;gap:4px}
+.pixelStat b{font-size:28px;color:#c2185b}
+.pixelStat small{color:#6b5560}
+.pixelGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.pixelGrid{grid-template-columns:1fr}
+ .pixelStats{grid-template-columns:1fr}}
