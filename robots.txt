@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /#/admin
+Sitemap: https://lil-shopping-two.vercel.app/sitemap.xml
