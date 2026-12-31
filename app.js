@@ -9250,3 +9250,24 @@ async function syncSheets(order){
  sp.addEventListener("click",enter);
  setTimeout(enter,7000);
 })();
+
+/* v76: soft tap sound on icons/buttons */
+(function(){
+ var ctx=null;
+ document.addEventListener("click",function(e){
+  if(!e.target.closest("button,a,.bottomNav,[role=button]"))return;
+  try{
+   ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
+   if(ctx.state==="suspended")ctx.resume();
+   var o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;
+   o.type="sine";
+   o.frequency.setValueAtTime(880,t);
+   o.frequency.exponentialRampToValueAtTime(660,t+0.09);
+   g.gain.setValueAtTime(0.0001,t);
+   g.gain.exponentialRampToValueAtTime(0.06,t+0.015);
+   g.gain.exponentialRampToValueAtTime(0.0001,t+0.12);
+   o.connect(g);g.connect(ctx.destination);
+   o.start(t);o.stop(t+0.13);
+  }catch(err){}
+ },true);
+})();
