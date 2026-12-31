@@ -1122,12 +1122,18 @@ function viewHome(){
  :`<button type="button" class="btn heroBtn" data-scroll-section="${esc(
  EDITOR.hero.buttonLink.replace(/^#\/?/,"")||"featured")}">${esc(EDITOR.hero.buttonText)}</button>`):"";
  const sectionHTML={
- hero:`<section class="hero heroCentered" id="section-hero"><div class="heroCopy">
+ hero:(()=>{const imgs=[...new Set(products.flatMap(prod=>(prod.variants||[]).map(v=>v.image_url).concat(prod.image_url||[])).filter(Boolean))];
+ const collage=(imgs.length?imgs:["assets/pack-beige.jpg","assets/pack-cream.jpg","assets/pack-brown.jpg"]).slice(0,4);
+ while(collage.length<4)collage.push(collage[collage.length-1]||EDITOR.identity.logo);
+ return `<section class="hero heroBanner" id="section-hero">
+ <div class="heroCollage" aria-hidden="true">${collage.map(src=>`<img src="${esc(src)}" alt="">`).join("")}</div>
+ <div class="heroShade"></div>
+ <div class="heroCopy">
  <img class="heroLogo" src="${esc(EDITOR.identity.logo)}" alt="${esc(EDITOR.identity.name)}">
  <span class="heroKicker">الدفع عند الاستلام · التوصيل إلى جميع الولايات</span>
  <h1>${esc(EDITOR.hero.title||EDITOR.identity.name)}</h1>
  ${EDITOR.hero.subtitle?`<p class="heroSubtitle">${esc(EDITOR.hero.subtitle)}</p>`:""}
- ${heroBtn}</div>
+ ${heroBtn}</div>`;})()+`
  <div class="bannerCarousel" aria-label="عروض المتجر">${products.filter(inStock).slice(0,5).map(prod=>
  `<a class="bannerSlide" href="#/product/${prod.id}"><img src="${esc((prod.variants[0]||{}).image_url||EDITOR.identity.logo)}" alt="">
  <span><b>${esc(prod.name)}</b><small>${fmt(prod.price)} · الدفع عند الاستلام</small></span></a>`).join("")}</div>
@@ -4125,7 +4131,7 @@ function storeEditorPreviewHTML(cfg){
  const sample=(A&&A.prods?A.prods:products).slice(0,3);
  const cats=["الكل",...new Set((A&&A.prods?A.prods:products).map(p=>p.category||"أخرى"))];
  const sectionSample={
- hero:`<div class="sePrevHero"><img class="sePrevHeroLogo" src="${esc(c.identity.logo)}" alt="">
+ hero:`<div class="sePrevHero sePrevBanner"><div class="sePrevCollage" aria-hidden="true">${sample.flatMap(prod=>(prod.variants||[]).map(v=>v.image_url)).filter(Boolean).slice(0,4).map(src=>`<img src="${esc(src)}" alt="">`).join("")}</div><div class="sePrevShade"></div><img class="sePrevHeroLogo" src="${esc(c.identity.logo)}" alt="">
  <span class="heroKicker">الدفع عند الاستلام · التوصيل إلى جميع الولايات</span>
  <h3>${esc(c.hero.title||c.identity.name)}</h3><p class="heroSubtitle">${esc(c.hero.subtitle)}</p>
  ${c.hero.buttonText?`<span class="sePrevBtn">${esc(c.hero.buttonText)}</span>`:""}
