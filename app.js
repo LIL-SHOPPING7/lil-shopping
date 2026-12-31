@@ -8377,29 +8377,50 @@ function tabPaymentMethods(){const m=paymentMethodsCfg();
  try{await saveSetting("payment_methods",cfg);STORE_CFG.paymentMethods=cfg;
  document.getElementById("pmMsg").textContent="تم حفظ طرق الدفع ✓";}catch(e){
  document.getElementById("pmMsg").textContent="لم يُحفظ — شغّل supabase-schema-v20.sql أولاً";}};}
-function tabDeliveryCompanies(){const list=parseJsonSetting("delivery_companies",[]);
- settingsCard("delivery-companies","شركات التوصيل",`<div class="opCard"><h2>DHD — مرتبطة عبر API</h2>
- <p>${A.dhdTokenSaved?"المفتاح محفوظ والإرسال للموافقة ومزامنة المراحل يعملان.":"ضع مفتاح DHD من التوصيل والشحن."}</p>
- <a class="btn small" href="#/admin/shipping">إعداد DHD ›</a></div>
- <div class="opCard"><h2>شركات يدوية إضافية</h2>
- <p>سجّل شركات تستعملها يدويًا (دون API): الاسم ورقم الهاتف وملاحظة الأسعار. لا تُرسل الطلبات إليها تلقائيًا.</p>
- <div id="dcList">${list.map((c,i)=>`<div class="toolbar" data-dcompany="${i}">
- <input data-dcname value="${esc(c.name||"")}" placeholder="اسم الشركة">
- <input data-dcphone value="${esc(c.phone||"")}" placeholder="الهاتف">
- <input data-dcnote value="${esc(c.note||"")}" placeholder="الأسعار / الولايات">
- <button class="btn small danger" data-dcdel2="${i}">حذف</button></div>`).join("")}</div>
- <button class="btn small ghost" id="dcAdd">+ شركة يدوية</button>
- <button class="btn" id="dcSave2">حفظ الشركات</button><p id="dcMsg2"></p></div>`);
- const collect=()=>[...app.querySelectorAll("[data-dcompany]")].map(r=>({
- name:r.querySelector("[data-dcname]").value.trim(),phone:r.querySelector("[data-dcphone]").value.trim(),
- note:r.querySelector("[data-dcnote]").value.trim()})).filter(c=>c.name);
- document.getElementById("dcAdd").onclick=async()=>{try{await saveSetting("delivery_companies",[...collect(),{name:"",phone:"",note:""}]);}catch(e){}
- A.settings.delivery_companies=JSON.stringify([...collect(),{name:"شركة جديدة",phone:"",note:""}]);tabDeliveryCompanies();};
- app.querySelectorAll("[data-dcdel2]").forEach(b=>b.onclick=()=>{const l=collect();l.splice(Number(b.dataset.dcdel2),1);
- A.settings.delivery_companies=JSON.stringify(l);tabDeliveryCompanies();});
- document.getElementById("dcSave2").onclick=async()=>{try{await saveSetting("delivery_companies",collect());
- STORE_CFG.deliveryCompanies=collect();document.getElementById("dcMsg2").textContent="تم الحفظ ✓";}
- catch(e){document.getElementById("dcMsg2").textContent="لم يُحفظ — شغّل supabase-schema-v20.sql أولاً";}};}
+const CARRIERS=["DHD", "Yalidine", "Yaltec", "Guepex", "Med Express", "Ecotrack مخصص", "Clawdya TMS مخصص", "We Can Services", "Economiqua", "Easy & Speed", "Noest", "ZR Express", "Maystro", "Conexlog", "Abex Express", "RB Livraison", "Rex Livraison", "MSM Go", "Prest", "Areex", "Speed Delivery", "BA Consult", "WorldExpress", "Rocket Delivery", "Mono Hub", "48Hr Livraison", "Packers", "Coyote Express", "GOLIVRI", "Anderson Delivery", "FRET.Direct", "Distazero", "Salva Delivery", "Ultra Express", "Negmar Express", "TSL Express", "Assil Delivery", "Allo Livraison", "OM Express", "Imir Logistics", "HHD Express", "Expedia Chrono", "Univer Delivery", "Swift Express", "Navex Delivery", "Delivromail", "FZ Delivery", "Colireli", "Colivraison", "Zimou Express", "PDEX", "Si Express", "Elogistia", "Ecom Delivery", "Majorex", "OKS Box", "Colex", "Aranex", "Samex", "Chronorex", "One Express", "Wassim Express", "Amana Speed", "Eco Rapide Express", "Royaume Delivery", "AB Delivery", "Jaguar Livraison", "Wee Wee Delivery", "SBL Express", "RM Express", "Lynx Express", "RJ 360 Express", "Boogi Technologie", "Atlas Express", "Rihal Express", "GS Ecommerce", "Colizone", "Cirta Express", "Quick Delivery DZ", "On Time Express", "Jo Express", "Tawsil Star", "Ruta Express", "RS Express", "Alania Express", "BFK Express", "Vitrans", "Fast Horse Express", "El Guide Delivery", "Champion Logistics", "Ovred", "Mazaya Logistics", "LIH LIH Express", "Zinya Tec", "Win Delivery", "Speed Mail", "Leopard Express", "Red Ex", "Sultan Colis Express", "Flash Delivery", "Collog Express", "Leopard New", "Terminal Delivery", "MDM Express", "Near Delivery", "Osen Express"];
+function tabDeliveryCompanies(){
+ const keys=parseJsonSetting("carrier_keys",{});
+ const card=name=>{
+  const linked=name==="DHD"?A.dhdTokenSaved:!!keys[name];
+  return `<article class="carrierCard" data-carrier="${esc(name)}">
+  <div class="carrierLogo">${esc(name.slice(0,2).toUpperCase())}</div>
+  <b>${esc(name)}</b>
+  <span class="badge ${linked?"riskLow":"riskMed"}">${linked?"مرتبطة ✓":"غير مرتبطة"}</span>
+  ${name==="DHD"
+   ?`<a class="btn addonBtn" href="#/admin/shipping">إعداد DHD</a>`
+   :`<button type="button" class="btn addonBtn" data-connect="${esc(name)}">${linked?"تحديث المفتاح":"ربط"}</button>
+     <div class="carrierKey" hidden>
+      <input type="password" dir="ltr" placeholder="مفتاح API الخاص بـ ${esc(name)}">
+      <button type="button" class="btn small" data-savekey="${esc(name)}">حفظ المفتاح</button>
+      <small>أدخل المفتاح بنفسك؛ يُحفظ في إعداداتك ولا يظهر في المتجر.
+      الربط الكامل للإرسال يحتاج تأكيد واجهة الشركة.</small></div>`}
+  </article>`;};
+ settingsCard("delivery-companies","ربط شركات التوصيل",`
+ <p>اربط متجرك بشركات التوصيل المتعددة لإرسال الطلبات وتتبعها.
+ اختر الشركة وأدخل مفتاح API الخاص بها.</p>
+ <div class="row"><input id="carrierSearch" placeholder="ابحث عن شركة التوصيل…"></div>
+ <p id="carrierCount">عرض ${CARRIERS.length} شركة</p>
+ <div class="carrierGrid" id="carrierGrid">${CARRIERS.map(card).join("")}</div>
+ <p id="dcMsg2"></p>`);
+ document.getElementById("carrierSearch").oninput=e=>{
+  const q=e.target.value.trim().toLowerCase();let n=0;
+  app.querySelectorAll("[data-carrier]").forEach(c=>{
+   const show=c.dataset.carrier.toLowerCase().includes(q);
+   c.style.display=show?"":"none";if(show)n++;});
+  document.getElementById("carrierCount").textContent="عرض "+n+" من "+CARRIERS.length+" شركة";};
+ app.querySelectorAll("[data-connect]").forEach(b=>b.onclick=()=>{
+  const box=b.parentElement.querySelector(".carrierKey");
+  box.hidden=!box.hidden;});
+ app.querySelectorAll("[data-savekey]").forEach(b=>b.onclick=async()=>{
+  const name=b.dataset.savekey;
+  const input=b.parentElement.querySelector("input");
+  const v=input.value.trim();if(!v)return;
+  const all={...parseJsonSetting("carrier_keys",{}),[name]:v};
+  try{await saveSetting("carrier_keys",all);
+   A.settings.carrier_keys=JSON.stringify(all);
+   document.getElementById("dcMsg2").textContent="تم حفظ مفتاح "+name+" ✓";
+   tabDeliveryCompanies();
+  }catch(e){document.getElementById("dcMsg2").textContent="لم يُحفظ المفتاح";}});}
 function tabCurrencies(){const list=parseJsonSetting("currencies",[{code:"DZD",symbol:"دج",rate:1}]);
  settingsCard("currencies","العملات",`<div class="opCard"><p>العملة الأساسية للطلب والدفع هي الدينار الجزائري. العملات الإضافية للعرض التقريبي فقط بسعر صرف تدخله بنفسك.</p>
  <div id="curList">${list.map((c,i)=>`<div class="toolbar" data-cur="${i}">
