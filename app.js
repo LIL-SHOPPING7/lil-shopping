@@ -6816,7 +6816,7 @@ const I18N={
 "سياسة التوصيل والتبديل":["Politique de livraison et d'échange","Delivery & exchange policy"],
 "الكمية":["Quantité","Quantity"],
 "اختر الخيارات أولاً":["Choisissez d'abord les options","Choose options first"],
-"⚡ اطلب الآن — الدفع عند الاستلام":["Commander — paiement à la livraison","Order now — cash on delivery"],
+"اطلب الآن — الدفع عند الاستلام":["Commander — paiement à la livraison","Order now — cash on delivery"],
 "أضف إلى المفضلة":["Ajouter aux favoris","Add to favorites"],
 "في المفضلة":["Dans les favoris","In favorites"],
 "لم يتم اختيار كل الخيارات بعد.":["Toutes les options ne sont pas encore choisies.","Not all options are chosen yet."],
