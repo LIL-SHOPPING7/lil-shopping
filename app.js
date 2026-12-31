@@ -617,7 +617,9 @@ function abNewChallenge(ab){
  ab.imgDone=cfg.mode==="slider"; ab.done=false; ab.proof=null; ab.points=[]; ab.moves=0;
  ab.tiles=[...HV_TILES].sort(()=>Math.random()-.5);
  ab.imgTarget=ab.tiles[Math.floor(Math.random()*ab.tiles.length)];
- ab.a=3+Math.floor(Math.random()*12); ab.b=3+Math.floor(Math.random()*12); ab.answer=ab.a+ab.b;
+ ab.op=Math.random()<.5?"+":"-";
+ if(ab.op==="+"){ab.a=3+Math.floor(Math.random()*12); ab.b=3+Math.floor(Math.random()*12); ab.answer=ab.a+ab.b;}
+ else {ab.a=8+Math.floor(Math.random()*13); ab.b=2+Math.floor(Math.random()*(ab.a-3)); ab.answer=ab.a-ab.b;}
  ab.challengeAt=Date.now(); return ab;
 }
 function abVerified(form){
@@ -655,26 +657,30 @@ function hvFail(form,msg){
  if(locked)hvStartCountdown(form);
  abSyncButton(form);
 }
-function hvBeepQuestion(ab,msgEl){
- try{ const AC=window.AudioContext||window.webkitAudioContext; if(!AC)throw 0;
-  const ctx=ab._audioCtx||(ab._audioCtx=new AC()); ctx.resume();
-  let t=ctx.currentTime+.1; const beep=f=>{const o=ctx.createOscillator(),g=ctx.createGain();
-   o.frequency.value=f;g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.001,t+.22);
-   o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.24);t+=.34;};
-  for(let i=0;i<ab.a;i++)beep(660); t+=.5; for(let i=0;i<ab.b;i++)beep(880);
-  if(msgEl)msgEl.textContent="اسمع النغمات: عدّ النغمات الأولى ثم الثانية واجمعهما، واكتب المجموع.";
-  return true;
- }catch(e){ if(msgEl)msgEl.textContent="الصوت غير متاح في هذا المتصفح — استعمل التحقق المرئي."; return false; }
+const HV_NUM_WORDS=["صفر","واحد","اثنان","ثلاثة","أربعة","خمسة","ستة","سبعة","ثمانية","تسعة","عشرة","أحد عشر","اثنا عشر","ثلاثة عشر","أربعة عشر","خمسة عشر","ستة عشر","سبعة عشر","ثمانية عشر","تسعة عشر","عشرون"];
+function hvAudioQuestion(ab){
+ const opWord=ab.op==="-"?"ناقص":"زائد";
+ return {spoken:"كم يساوي "+(HV_NUM_WORDS[ab.a]||ab.a)+" "+opWord+" "+(HV_NUM_WORDS[ab.b]||ab.b)+"؟ اكتب الإجابة بالأرقام.",
+  written:"كم يساوي "+ab.a+" "+opWord+" "+ab.b+"؟"};
+}
+function hvTextQuestion(form,ab){
+ const q=hvAudioQuestion(ab), box=form.querySelector("[data-hv-audio-fallback]"), m=form.querySelector("[data-hv-msg]");
+ if(box){box.hidden=false; box.textContent="تعذّر تشغيل الصوت في هذا المتصفح. أجب عن السؤال المكتوب: "+q.written;}
+ if(m)m.textContent="اكتب إجابة سؤال الجمع أو الطرح المكتوب ثم أكّد الإجابة.";
+ const input=form.querySelector('[name="captchaAnswer"]'); if(input)input.focus();
+ return false;
 }
 function hvSpeakQuestion(form,ab){
- const m=form.querySelector("[data-hv-msg]");
- const fallback=()=>hvBeepQuestion(ab,m);
+ const m=form.querySelector("[data-hv-msg]"), box=form.querySelector("[data-hv-audio-fallback]");
+ if(box)box.hidden=true;
+ let fellBack=false;
+ const fallback=()=>{if(!fellBack){fellBack=true;hvTextQuestion(form,ab);}};
  try{ if(!("speechSynthesis" in window)||typeof SpeechSynthesisUtterance==="undefined")return fallback();
   const speak=()=>{ try{ speechSynthesis.cancel(); speechSynthesis.resume&&speechSynthesis.resume();
-   const u=new SpeechSynthesisUtterance("كم يساوي "+ab.a+" زائد "+ab.b+"؟");
+   const u=new SpeechSynthesisUtterance(hvAudioQuestion(ab).spoken);
    u.lang="ar"; u.rate=.8; u.volume=1;
    const v=(speechSynthesis.getVoices()||[]).find(x=>/^ar/i.test(x.lang)); if(v)u.voice=v;
-   let started=false; u.onstart=()=>{started=true; if(m)m.textContent="يُقرأ السؤال الآن صوتياً…";};
+   let started=false; u.onstart=()=>{started=true; if(m)m.textContent="يُقرأ سؤال الجمع أو الطرح الآن صوتياً…";};
    u.onerror=()=>{if(!started)fallback();};
    speechSynthesis.speak(u);
    setTimeout(()=>{if(!started&&!speechSynthesis.speaking)fallback();},900);
@@ -702,7 +708,9 @@ function initAntiBot(form, prev){
   if(ab.done){
    body.innerHTML=`<div class="hvDone">✓ تم التحقق من أنك إنسان</div>`;
   } else if(ab.audioMode){
-   body.innerHTML=`<div class="row"><label>اسمع السؤال ثم اكتب الإجابة بالأرقام
+   body.innerHTML=`<div class="row"><p class="hvInstr">اسمع سؤال الجمع أو الطرح ثم اكتب الإجابة بالأرقام.</p>
+    <p class="hvInstr" data-hv-audio-fallback hidden></p>
+    <label>الإجابة
     <input name="captchaAnswer" inputmode="numeric" autocomplete="off" placeholder="اكتب الإجابة"></label>
     <div class="toolbar"><button type="button" class="btn small" data-hv-listen>🔊 اسمع السؤال</button>
     <button type="button" class="btn small" data-hv-audio-check>تأكيد الإجابة</button>
