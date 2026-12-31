@@ -1287,3 +1287,11 @@ input,select,textarea{border-radius:14px}
  letter-spacing:-.2px;margin:26px 0 14px}
 .mobileBottomNav{border-top:0;
  box-shadow:0 -8px 30px rgba(60,30,45,.10)}
+
+/* v64: gold bottom-nav icons */
+.mobileBottomNav a{color:#b8860b}
+.mobileBottomNav .navIcon{color:#c99700}
+.mobileBottomNav .navBubble{
+ background:linear-gradient(145deg,#e6c25a,#b8860b)}
+.mobileBottomNav a.navActive{color:#8a6508}
+.mobileBottomNav a.navActive .navIcon{color:#fff}
