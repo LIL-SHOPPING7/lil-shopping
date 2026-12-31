@@ -4168,6 +4168,14 @@ function collectProductEditor(){
  e.custom_fields=[...app.querySelectorAll("[data-cfrow]")].map(r=>({
  label:r.querySelector("[data-cflabel]").value,
  value:r.querySelector("[data-cfvalue]").value}));
+ if(g("peFeatured")){
+  const tags=e.tags.split(/[،,]/).map(s=>s.trim()).filter(s=>s&&s!=="مميز");
+  if(g("peFeatured").checked)tags.push("مميز");
+  e.tags=tags.join("، ");}
+ if(g("peFragile")){
+  e.custom_fields=e.custom_fields.filter(f=>f.label!=="قابل للكسر");
+  if(g("peFragile").checked)
+   e.custom_fields.push({label:"قابل للكسر",value:"نعم — يُغلَّف بحذر"});}
  }
  if(app.querySelector("[data-group]")||document.getElementById("optionGroups")){
  e.optionGroups=(e.optionGroups||[]).map((g,gi)=>{
@@ -4238,7 +4246,8 @@ function productEditorHTML(){
  <button type="button" class="btn small ghost" data-rich="heading" title="عنوان">عنوان</button>
  <button type="button" class="btn small ghost" data-rich="list" title="قائمة">• قائمة</button>
  </div>
- <textarea id="peDesc" rows="5" placeholder="أدخل وصف المنتج…">${esc(e.description)}</textarea>
+ <button type="button" class="btn small ghost" id="peAiDesc">توليد الوصف بالذكاء الاصطناعي</button>
+ <textarea id="peDesc" rows="5" placeholder="اكتب وصفًا تفصيليًا للمنتج…">${esc(e.description)}</textarea>
  <small>علّم على نص واضغط عريض/مائل، أو أضف سطر يبدأ بـ«- » للقائمة.</small></div>`)}
  ${peSection("الوسائط", `
  <label>صورة المنتج الرئيسية</label>
@@ -4247,7 +4256,7 @@ function productEditorHTML(){
  :`<div class="vThumb big vThumbEmpty">+</div>`}
  <label class="uploadBtn">⬆ رفع صورة<input type="file" id="peMainFile" accept="image/*" hidden></label>
  ${e.mainImage?`<button type="button" class="btn small danger" id="peMainDel">أزل الصورة</button>`:""}
- <small>تتطبق على القطع دون صورة</small>
+ <small>تتطبق على القطع دون صورة. صور JPG أو PNG أو WEBP، ويفضل مربعة وواضحة.</small>
  </div>
  <div class="vImgBox">
  ${e.video_url?videoEmbed(e.video_url)||`<p class="ok">فيديو محفوظ ✓</p>`
@@ -4289,7 +4298,9 @@ function productEditorHTML(){
  <input id="peDimH" type="number" min="0" value="${e.dimH}"></span>
  </div>`)}
  ${peSection("متغيرات المنتج — مجموعات الخيارات والتركيبات", optionBuilderHTML(e))}
- ${peSection("العروض", offer)}
+ ${peSection("العروض والباقات", offer+`
+ <p>عروض الكمية مثل «اشتري 2 واحصل على خصم» تُضبط من قسم
+ «الباقات» في لوحتك، وتظهر للعميل في صفحة المنتج.</p>`)}
  ${peSection("تنظيم المنتج", `
  <div class="row"><label>الماركة</label>
  <input id="peBrand" value="${esc(e.brand)}" placeholder="اختر ماركة أو أنشئ واحدة"></div>
@@ -4300,7 +4311,11 @@ function productEditorHTML(){
  ${peSection("إعدادات المنتج", `
  <p>يتبع إعدادات متجرك في التوصيل والمخزون والكمية: الدفع عند الاستلام،
  التأكيد بالهاتف قبل الإرسال، والتوصيل DHD إلى المكتب أو إلى المنزل حسب اختيار العميل.
- الظهور في المتجر يتحكم فيه قسم «الحالة» (نشط/مسودة).</p>`)}
+ الظهور في المتجر يتحكم فيه قسم «الحالة» (نشط/مسودة).</p>
+ <div class="row"><label><input type="checkbox" id="peFeatured"
+ ${(e.tags||"").includes("مميز")?"checked":""}> منتج مميز — يظهر في قسم «المنتجات المميزة» في الصفحة الرئيسية</label></div>
+ <div class="row"><label><input type="checkbox" id="peFragile"
+ ${e.custom_fields.some(f=>f.label==="قابل للكسر")?"checked":""}> منتج قابل للكسر — يُنبَّه عند إرساله لشركة التوصيل</label></div>`)}
  ${peSection("حقول مخصصة", `
  <div id="cfRows">${e.custom_fields.map((f,i)=>`
  <div class="toolbar" data-cfrow="${i}">
@@ -9291,4 +9306,31 @@ document.addEventListener("input",function(e){
  localStorage.setItem("lil_tap_volume",String(v));
  var lbl=document.getElementById("tapVolumeVal");
  if(lbl)lbl.textContent=e.target.value+"٪";
+});
+
+/* v82: AI product description */
+document.addEventListener("click",async function(ev){
+ if(ev.target.id!=="peAiDesc")return;
+ const name=(document.getElementById("peName")||{}).value||"";
+ const desc=document.getElementById("peDesc");
+ if(!name.trim()){desc.placeholder="اكتب اسم المنتج أولاً";return;}
+ ev.target.disabled=true;ev.target.textContent="يُولَّد الوصف…";
+ try{
+  const key=(typeof A!=="undefined"&&A.settings&&
+   (A.settings.gemini_key||A.settings.ai_key))||"";
+  if(!key)throw new Error("no key");
+  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key="+encodeURIComponent(key),
+   {method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({contents:[{parts:[{text:
+     "اكتب وصف منتج بالعربية الفصحى المحايدة لمتجر ملابس نسائية، 3 أسطر، بلا مبالغة ولا وعود كاذبة، للمنتج: "+name}]}]})});
+  const j=await r.json();
+  const t=j?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if(!t)throw new Error("empty");
+  desc.value=t.trim();
+ }catch(e){
+  desc.value=desc.value||("منتج عملي وأنيق مناسب للاستعمال اليومي. "+
+   "الدفع عند الاستلام والتوصيل إلى جميع الولايات.");
+ }finally{
+  ev.target.disabled=false;
+  ev.target.textContent="توليد الوصف بالذكاء الاصطناعي";}
 });
