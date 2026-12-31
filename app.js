@@ -2055,7 +2055,7 @@ function viewProduct(id){
  ({error}=await sb.from("orders").insert(o2));}
  saved=!error;if(error)console.error(error);}
  if(!saved&&giftAmt)await refundGift(appliedGift.code,giftAmt,orderRef);
- abMarkOrdered(phone+"|"+dueTotal);
+ abMarkOrdered(phone+"|"+dueTotal); syncSheets(order);
  try{localStorage.setItem("lil_customer",JSON.stringify({name,phone,address:el("address").value.trim(),wilaya:wid,dtype,commune}));}catch(e){}
  pixel("Purchase",{value:total,currency:"DZD"});trackEvent("order",p.id);
  const msg=["طلب جديد — "+EDITOR.identity.name,
@@ -2477,7 +2477,7 @@ function viewCheckout(){
  ({error} = await sb.from("orders").insert(o2)); }
  saved = !error; if (error) console.error(error); }
  if(!saved&&giftAmt)await refundGift(appliedGift.code,giftAmt,orderRef);
- abMarkOrdered(phone+"|"+total);
+ abMarkOrdered(phone+"|"+total); syncSheets(order);
  pixel("Purchase", {value:total, currency:"DZD"});
  trackEvent("order");
  const msg = ["طلب جديد — "+EDITOR.identity.name,
@@ -5883,6 +5883,18 @@ function tabImport(){
  اختيارية: wilaya_name, address, subtotal, delivery_fee, items. الطلبات المستوردة تدخل بحالة «جديد».</p>
  <input type="file" id="importFile" accept=".csv,text/csv">
  <p id="importMsg"></p></div>
+ <div class="opCard"><h2>مزامنة تلقائية مع Google Sheets</h2>
+ <p>كل طلبية جديدة تدخل جدولك وحدها. الخطوات مرة واحدة:
+ 1) افتح جدول Google Sheets ← Extensions ← Apps Script.
+ 2) الصق الكود تحت واحفظ، ثم Deploy ← Web app ← Anyone.
+ 3) انسخ رابط النشر والصقه هنا واحفظ.</p>
+ <textarea id="sheetsCode" rows="6" readonly dir="ltr">function doPost(e){var d=JSON.parse(e.postData.contents);var s=SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();s.appendRow([d.date,d.name,d.phone,d.wilaya,d.commune,d.delivery,d.address,d.items,d.subtotal,d.fee,d.total,d.status]);return ContentService.createTextOutput("ok");}</textarea>
+ <div class="row"><label>رابط Apps Script (Web app URL)</label>
+ <input id="sheetsWebhook" dir="ltr" value="${esc(A.settings.sheets_webhook||"")}"
+ placeholder="https://script.google.com/macros/s/.../exec"></div>
+ <div class="toolbar"><button class="btn" id="saveSheets">حفظ الرابط</button>
+ <button class="btn ghost" id="testSheets">إرسال سطر تجريبي</button></div>
+ <p id="sheetsMsg"></p></div>
  <div class="opCard"><h2>ملاحظة</h2>
  <p>الاستيراد يضيف طلبات جديدة فقط، لا يغيّر الطلبات الموجودة وما يحذف شيئاً.</p></div>`);
  document.getElementById("backupJson").onclick=()=>
@@ -5893,6 +5905,19 @@ function tabImport(){
  downloadFile("lil-shopping-products.csv", productsCsv(), "text/csv;charset=utf-8");
  document.getElementById("sheetsCsv").onclick=()=>
  downloadFile("lil-shopping-google-sheets.csv", ordersCsv(), "text/csv;charset=utf-8");
+ document.getElementById("saveSheets").onclick=async()=>{
+  const v=document.getElementById("sheetsWebhook").value.trim();
+  const {error}=await sb.from("settings").upsert({key:"sheets_webhook",value:v});
+  document.getElementById("sheetsMsg").textContent=
+   error?"حدث خطأ في الحفظ":"تم حفظ رابط المزامنة ✓";
+  if(!error)A.settings.sheets_webhook=v;};
+ document.getElementById("testSheets").onclick=async()=>{
+  await syncSheets({customer_name:"تجربة",phone:"0000000000",
+   wilaya_name:"المسيلة",commune:"المسيلة",delivery_type:"home",
+   address:"",items:[{product:"منتج تجريبي",qty:1}],
+   subtotal:1000,delivery_fee:500,total:1500,status:"new"});
+  document.getElementById("sheetsMsg").textContent=
+   "أُرسل السطر التجريبي — تحقق من جدولك";};
  document.getElementById("customersCsv").onclick=()=>{
  const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
  const rows=customerAgg().map(c=>[c.name,c.phone,c.orders,c.delivered,c.spent,c.wilaya].map(q).join(","));
@@ -6214,7 +6239,7 @@ async function viewLanding(slug){
  ({error}=await sb.from("orders").insert(o2));}
  saved=!error; if(error)console.error(error);}
  if(!saved&&giftAmt)await refundGift(appliedGift.code,giftAmt,orderRef);
- abMarkOrdered(phone+"|"+total);
+ abMarkOrdered(phone+"|"+total); syncSheets(order);
  pixel("Purchase",{value:total,currency:"DZD"}); trackEvent("order",lp.product_id);
  const msg=["طلب جديد — Lil Shopping (صفحة هبوط)",
  `• ${lp.title}${chosen?" ("+variantLabel(v)+")":lpOption?" ("+lpOption+")":""} × ${qty} — ${fmt(sub)}`,
@@ -9146,6 +9171,26 @@ loadData().catch(e=>{ console.error(e); }).then(()=>{ try{ saveCart(); initI18n(
  const a=document.getElementById("app");
  if(a&&!a.innerHTML.trim())a.innerHTML="<h1>Lil Shopping</h1><p>حدث خطأ أثناء تحميل المتجر. حدّث الصفحة وحاول مجدداً.</p><p><button class=\"btn\" onclick=\"location.reload()\">تحديث الصفحة</button></p>"; }
  if(!sessionStorage.getItem("lil_visited")){ sessionStorage.setItem("lil_visited","1"); trackEvent("visit"); } });
+
+
+/* v67: مزامنة تلقائية مع Google Sheets عبر Apps Script */
+async function syncSheets(order){
+ try{
+  if(!sb)return;
+  const {data}=await sb.from("settings").select("value")
+   .eq("key","sheets_webhook").maybeSingle();
+  const url=data&&data.value; if(!url)return;
+  await fetch(url,{method:"POST",mode:"no-cors",
+   headers:{"Content-Type":"text/plain"},
+   body:JSON.stringify({date:new Date().toISOString(),
+    name:order.customer_name,phone:order.phone,
+    wilaya:order.wilaya_name,commune:order.commune,
+    delivery:order.delivery_type,address:order.address||"",
+    items:(order.items||[]).map(i=>i.product+" x"+i.qty).join("، "),
+    subtotal:order.subtotal,fee:order.delivery_fee,total:order.total,
+    status:order.status})});
+ }catch(e){}
+}
 
 /* v61 liquid nav bubble */
 (function(){
