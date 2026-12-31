@@ -1263,3 +1263,11 @@ main>*{animation:lilFadeUp .5s ease both}
  .mobileBottomNav a.navCenter{color:var(--muted)}
  .mobileBottomNav a.navCenter.navActive{color:#fff}
 }
+
+/* v62: professional line icons in bottom nav */
+.mobileBottomNav .navIcon{display:grid;place-items:center;
+ width:26px;height:26px}
+.mobileBottomNav .navIcon svg{width:24px;height:24px;display:block}
+.mobileBottomNav a{font-size:11px;letter-spacing:.1px}
+.mobileBottomNav a.navActive .navIcon{transform:translateY(-24px)}
+.mobileBottomNav a.navActive .navIcon svg{width:26px;height:26px}
