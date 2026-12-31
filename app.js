@@ -605,6 +605,7 @@ function antiBotHTML(){
   <span><b>تحقق الأمان</b><small>أكمل التحقق لتفعيل زر الطلب. عند الخطأ يتغير التحدي تلقائياً.</small></span>
   <span class="hvSteps" data-hv-steps></span></div>
   <div data-hv-body></div>
+  <div class="hvCount" data-hv-count hidden><span>انتظر</span><b data-hv-count-num>30</b><span>ثانية</span><div class="hvCountBar"><i data-hv-count-bar></i></div></div>
   <p class="hvMsg" data-hv-msg role="status" aria-live="polite"></p>
   <div class="toolbar"><button type="button" class="btn small ghost" data-hv-audio>🔊 تحقق صوتي بديل</button></div>
  </div>
@@ -631,13 +632,58 @@ function abSyncButton(form){
  btn.disabled=!ok; btn.classList.toggle("btnLocked",!ok);
  btn.title=ok?"":"أكمل تحقق الأمان أولاً";
 }
+function hvLocked(ab){return !!(ab&&ab.lockedUntil&&Date.now()<ab.lockedUntil);}
+function hvStartCountdown(form){
+ const ab=form._ab, box=form.querySelector("[data-hv-count]"); if(!box)return;
+ clearInterval(ab._countTimer);
+ const num=box.querySelector("[data-hv-count-num]"), bar=box.querySelector("[data-hv-count-bar]");
+ const tick=()=>{ const left=Math.max(0,Math.ceil(((ab.lockedUntil||0)-Date.now())/1000));
+  if(left>0){box.hidden=false; if(num)num.textContent=left; if(bar)bar.style.width=(left/30*100)+"%";
+   form.querySelectorAll("[data-hv-piece],[data-hv-tile],[data-hv-audio],[data-hv-listen],[data-hv-audio-check]").forEach(el=>el.disabled=true);}
+  else {box.hidden=true; clearInterval(ab._countTimer); ab.lockedUntil=0;
+   form.querySelectorAll("[data-hv-piece],[data-hv-tile],[data-hv-audio],[data-hv-listen],[data-hv-audio-check]").forEach(el=>el.disabled=false);
+   const m=form.querySelector("[data-hv-msg]"); if(m)m.textContent="انتهى الانتظار — أكمل التحدي الجديد الآن.";} };
+ tick(); if(hvLocked(ab))ab._countTimer=setInterval(tick,200);
+}
 function hvFail(form,msg){
- const ab=form._ab; ab.fails=(ab.fails||0)+1;
+ const ab=form._ab; if(hvLocked(ab)){hvStartCountdown(form);return;}
+ ab.fails=(ab.fails||0)+1;
  const locked=ab.fails>=3; if(locked){ab.lockedUntil=Date.now()+30000;ab.fails=0;}
- abNewChallenge(ab); initAntiBot(form,ab);
+ const wasAudio=ab.audioMode; abNewChallenge(ab); ab.audioMode=wasAudio; initAntiBot(form,ab);
  const m=form.querySelector("[data-hv-msg]");
- if(m)m.textContent=locked?"محاولات خاطئة متكررة — انتظر 30 ثانية ثم أكمل التحدي الجديد.":(msg+" تغيّر التحدي تلقائياً، حاول مرة أخرى.");
+ if(m)m.textContent=locked?"محاولات خاطئة متكررة — انتظر حتى ينتهي العدّاد ثم أكمل التحدي الجديد.":(msg+" تغيّر التحدي تلقائياً، حاول مرة أخرى.");
+ if(locked)hvStartCountdown(form);
  abSyncButton(form);
+}
+function hvBeepQuestion(ab,msgEl){
+ try{ const AC=window.AudioContext||window.webkitAudioContext; if(!AC)throw 0;
+  const ctx=ab._audioCtx||(ab._audioCtx=new AC()); ctx.resume();
+  let t=ctx.currentTime+.1; const beep=f=>{const o=ctx.createOscillator(),g=ctx.createGain();
+   o.frequency.value=f;g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.001,t+.22);
+   o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.24);t+=.34;};
+  for(let i=0;i<ab.a;i++)beep(660); t+=.5; for(let i=0;i<ab.b;i++)beep(880);
+  if(msgEl)msgEl.textContent="اسمع النغمات: عدّ النغمات الأولى ثم الثانية واجمعهما، واكتب المجموع.";
+  return true;
+ }catch(e){ if(msgEl)msgEl.textContent="الصوت غير متاح في هذا المتصفح — استعمل التحقق المرئي."; return false; }
+}
+function hvSpeakQuestion(form,ab){
+ const m=form.querySelector("[data-hv-msg]");
+ const fallback=()=>hvBeepQuestion(ab,m);
+ try{ if(!("speechSynthesis" in window)||typeof SpeechSynthesisUtterance==="undefined")return fallback();
+  const speak=()=>{ try{ speechSynthesis.cancel(); speechSynthesis.resume&&speechSynthesis.resume();
+   const u=new SpeechSynthesisUtterance("كم يساوي "+ab.a+" زائد "+ab.b+"؟");
+   u.lang="ar"; u.rate=.8; u.volume=1;
+   const v=(speechSynthesis.getVoices()||[]).find(x=>/^ar/i.test(x.lang)); if(v)u.voice=v;
+   let started=false; u.onstart=()=>{started=true; if(m)m.textContent="يُقرأ السؤال الآن صوتياً…";};
+   u.onerror=()=>{if(!started)fallback();};
+   speechSynthesis.speak(u);
+   setTimeout(()=>{if(!started&&!speechSynthesis.speaking)fallback();},900);
+  }catch(e){fallback();} };
+  if(!(speechSynthesis.getVoices()||[]).length){ let done=false;
+   speechSynthesis.onvoiceschanged=()=>{if(!done){done=true;speak();}};
+   setTimeout(()=>{if(!done){done=true;speak();}},600);
+  } else speak();
+ }catch(e){fallback();}
 }
 function hvComplete(form,method){
  const ab=form._ab; ab.done=true;
@@ -652,7 +698,7 @@ function initAntiBot(form, prev){
  const body=form.querySelector("[data-hv-body]"), steps=form.querySelector("[data-hv-steps]");
  if(body){
   const total=ab.mode==="both"?2:1, cur=ab.done?total:(ab.sliderDone?total:1);
-  if(steps)steps.textContent=ab.done?"✓":cur+" / "+total;
+  if(steps)steps.textContent=ab.done?"✓ تم":(total===2?"الخطوتان معاً · "+cur+" من 2":"خطوة واحدة");
   if(ab.done){
    body.innerHTML=`<div class="hvDone">✓ تم التحقق من أنك إنسان</div>`;
   } else if(ab.audioMode){
@@ -661,15 +707,9 @@ function initAntiBot(form, prev){
     <div class="toolbar"><button type="button" class="btn small" data-hv-listen>🔊 اسمع السؤال</button>
     <button type="button" class="btn small" data-hv-audio-check>تأكيد الإجابة</button>
     <button type="button" class="btn small ghost" data-hv-visual>عودة إلى التحقق المرئي</button></div></div>`;
-   const listen=body.querySelector("[data-hv-listen]");
-   listen.onclick=()=>{ const m=form.querySelector("[data-hv-msg]");
-    try{ if(!("speechSynthesis" in window))throw 0; speechSynthesis.cancel();
-     const u=new SpeechSynthesisUtterance("كم يساوي "+ab.a+" زائد "+ab.b+"؟"); u.lang="ar-DZ"; u.rate=.85;
-     const v=speechSynthesis.getVoices().find(x=>/^ar/i.test(x.lang)); if(v)u.voice=v; speechSynthesis.speak(u);
-     if(m)m.textContent="يُقرأ السؤال الآن صوتياً…";
-    }catch(e){ if(m)m.textContent="الصوت غير متاح في هذا المتصفح — استعمل التحقق المرئي."; } };
+   body.querySelector("[data-hv-listen]").onclick=()=>{if(!hvLocked(ab))hvSpeakQuestion(form,ab);};
    body.querySelector("[data-hv-visual]").onclick=()=>{ab.audioMode=false;abNewChallenge(ab);initAntiBot(form,ab);};
-   body.querySelector("[data-hv-audio-check]").onclick=()=>{
+   body.querySelector("[data-hv-audio-check]").onclick=()=>{ if(hvLocked(ab)){hvStartCountdown(form);return;}
     const given=parseInt(abDigits(body.querySelector('[name="captchaAnswer"]').value),10);
     if(given===ab.answer){ab.audioMode=false;hvComplete(form,"audio");} else hvFail(form,"إجابة غير صحيحة."); };
    const ae=body.querySelector('[name="captchaAnswer"]'); ae.addEventListener("paste",e=>e.preventDefault());
@@ -679,16 +719,25 @@ function initAntiBot(form, prev){
      <span class="hvTarget" style="left:calc(${ab.target}% - 17px)" aria-hidden="true">◆</span>
      <button type="button" class="hvPiece" data-hv-piece role="slider" aria-label="قطعة التحقق، اسحبها إلى العلامة أو استعمل الأسهم ثم Enter"
       aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ab.pos)}" style="left:calc(${ab.pos}% - 22px)">⇆</button>
-    </div><small>يمكن استعمال لوحة المفاتيح: الأسهم للتحريك وEnter للتأكيد.</small>`;
+    </div><small>يمكن استعمال لوحة المفاتيح: الأسهم للتحريك وEnter للتأكيد.</small>
+    ${ab.mode==="both"?`<p class="hvInstr"><b>الخطوة 2 معها:</b> بعد السحب اختر صورة ${esc(ab.imgTarget[2])}</p>
+    <div class="hvGrid">${ab.tiles.map(t=>`<button type="button" class="hvTile" data-hv-tile="${t[0]}" disabled aria-label="${esc(t[2])}"><span aria-hidden="true">${t[1]}</span></button>`).join("")}</div>
+    <small>تُفعَّل الصور بعد إتمام السحب.</small>`:""}`;
    const track=body.querySelector("[data-hv-track]"), piece=body.querySelector("[data-hv-piece]");
    let dragging=false,dragStart=0;
    const setPos=x=>{ const r=track.getBoundingClientRect();
     ab.pos=Math.max(0,Math.min(100,((x-r.left)/r.width)*100));
     piece.style.left="calc("+ab.pos+"% - 22px)"; piece.setAttribute("aria-valuenow",Math.round(ab.pos)); };
-   const check=dur=>{ if(ab.lockedUntil&&Date.now()<ab.lockedUntil){hvFail(form,"انتظر قليلاً.");return;}
+   const check=dur=>{ if(hvLocked(ab)){hvStartCountdown(form);return;}
     if(Math.abs(ab.pos-ab.target)<=ab.tolerance&&dur>=300&&(ab.points.length>=4||ab.moves>=4)){
      ab.sliderDone=true; if(ab.mode==="slider")hvComplete(form,"slider");
-     else {initAntiBot(form,ab); const m=form.querySelector("[data-hv-msg]"); if(m)m.textContent="أحسنت، أكمل الخطوة الثانية.";}
+     else {piece.disabled=true; piece.textContent="✓";
+      body.querySelectorAll("[data-hv-tile]").forEach(b=>{b.disabled=false;
+       b.onclick=()=>{if(hvLocked(ab)){hvStartCountdown(form);return;}
+        if(b.dataset.hvTile===ab.imgTarget[0])hvComplete(form,"slider+image");
+        else hvFail(form,"اختيار غير صحيح.");};});
+      const st=form.querySelector("[data-hv-steps]"); if(st)st.textContent="الخطوتان معاً · 2 من 2";
+      const m=form.querySelector("[data-hv-msg]"); if(m)m.textContent="أحسنت، أكمل الخطوة الثانية: اختر الصورة.";}
     } else hvFail(form,"لم تصل القطعة إلى العلامة."); };
    piece.addEventListener("pointerdown",e=>{dragging=true;dragStart=Date.now();ab.points=[];piece.setPointerCapture(e.pointerId);setPos(e.clientX);});
    piece.addEventListener("pointermove",e=>{if(!dragging)return;setPos(e.clientX);ab.points.push(Date.now());});
@@ -702,13 +751,14 @@ function initAntiBot(form, prev){
    body.innerHTML=`<p class="hvInstr"><b>${ab.mode==="both"?"الخطوة 2:":""} اختر صورة ${esc(ab.imgTarget[2])}</b></p>
     <div class="hvGrid">${ab.tiles.map(t=>`<button type="button" class="hvTile" data-hv-tile="${t[0]}" aria-label="${esc(t[2])}"><span aria-hidden="true">${t[1]}</span></button>`).join("")}</div>`;
    body.querySelectorAll("[data-hv-tile]").forEach(b=>b.onclick=()=>{
-    if(ab.lockedUntil&&Date.now()<ab.lockedUntil){hvFail(form,"انتظر قليلاً.");return;}
+    if(hvLocked(ab)){hvStartCountdown(form);return;}
     if(b.dataset.hvTile===ab.imgTarget[0])hvComplete(form,ab.mode==="both"?"slider+image":"image");
     else hvFail(form,"اختيار غير صحيح."); });
   }
+  if(hvLocked(ab))hvStartCountdown(form);
   const audioBtn=form.querySelector("[data-hv-audio]");
   if(audioBtn){audioBtn.style.display=ab.done||ab.audioMode?"none":"";
-   audioBtn.onclick=()=>{ab.audioMode=true;abNewChallenge(ab);ab.audioMode=true;initAntiBot(form,ab);};}
+   audioBtn.onclick=()=>{if(hvLocked(ab)){hvStartCountdown(form);return;}ab.audioMode=true;abNewChallenge(ab);ab.audioMode=true;initAntiBot(form,ab);};}
  }
  const hp=form.querySelector('[name="website"]');
  if(hp)hp.addEventListener("paste",e=>e.preventDefault());
