@@ -704,3 +704,38 @@ footer{background:var(--surface);margin-top:56px;padding:42px 20px 96px}
  #topbar .modeToggle{width:33px;height:33px}
  .langToggle button{padding:3px 6px;font-size:11px}
 }
+
+/* v23 — صفحة منتج نظيفة بلا فوضى: صورة، سعر، خيارات، عروض، طلب، استمارة */
+.pdClean{align-items:start;gap:24px}
+.pdClean .pdInfo{display:flex;flex-direction:column;gap:10px}
+.pdClean .pdInfo h1{margin:0;font-size:28px;line-height:1.35}
+.pdClean .pdPrice{font-size:32px;font-weight:900;color:var(--pink-d)}
+.pdClean .pdRating,.pdClean .pdStockLine{margin:0}
+.pdClean .pdOptions{margin:4px 0}
+.pdClean .pdOptGroup{margin:14px 0}
+.pdClean .sizeGuideRow{margin:0}
+.pdQtyOffers{display:flex;flex-direction:column;gap:12px;margin:6px 0}
+.pdOffers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pdOffer{display:flex;flex-direction:column;gap:2px;align-items:center;padding:14px 10px;border:2px solid var(--line);border-radius:14px;background:var(--surface);color:var(--brown);font-family:inherit;font-size:16px;cursor:pointer}
+.pdOffer b{font-size:17px}.pdOffer span{color:var(--pink-d);font-weight:800}
+.pdOffer.on{border-color:var(--pink);background:var(--blush);box-shadow:0 0 0 2px var(--pink)}
+.pdOffer:disabled{opacity:.45;cursor:not-allowed}
+.pdOrderBtn{width:100%;font-size:20px;font-weight:900;padding:18px;border-radius:16px}
+.pdTrustLine{margin:0;text-align:center;color:#8a6d5c;font-weight:700;font-size:14.5px}
+.pdSecondary{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.pdSecondary .btn{flex:1;min-width:110px;text-align:center}
+.pdClean .quickOrder{margin:10px 0 0}
+.pdClean .quickSubmit{width:100%;font-size:19px;padding:17px;border-radius:14px}
+.pdDetails{margin:22px 0;background:var(--surface);border:1.5px solid var(--line);border-radius:16px;padding:6px 18px}
+.pdDetails>summary{font-size:18px;font-weight:900;padding:14px 0;cursor:pointer;color:var(--pink-d)}
+.pdDetails .pdTabsBox{border:0;box-shadow:none;padding:0 0 14px;margin:0}
+.pdRelated{margin:22px 0}
+@media(max-width:820px){
+ .pdClean{gap:14px}
+ .pdClean .pdMainWrap{border-radius:18px}
+ .pdClean .pdInfo h1{font-size:24px}
+ .pdClean .pdPrice{font-size:28px}
+ .pdSticky{bottom:64px;padding-bottom:10px}
+ main{padding-bottom:170px}
+ #waFloat{bottom:160px}
+}
