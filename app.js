@@ -9381,17 +9381,8 @@ async function notifyEmail(order){
   if(done)return; done=true;
   try{
    var ctx=new (window.AudioContext||window.webkitAudioContext)();
-   /* v103: short welcome shop-bell chime (ding-dong), royalty-free style */
-   [[1318.5,0],[1046.5,0.35],[1567.98,0.7]].forEach(function(n){
-    var f=n[0],d=n[1];
-    [1,2].forEach(function(h){
-     var o=ctx.createOscillator(),g=ctx.createGain();
-     o.type="sine";o.frequency.value=f*h;
-     g.gain.setValueAtTime(0.0001,ctx.currentTime+d);
-     g.gain.exponentialRampToValueAtTime(h===1?0.16:0.05,ctx.currentTime+d+0.02);
-     g.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+d+1.1);
-     o.connect(g);g.connect(ctx.destination);
-     o.start(ctx.currentTime+d);o.stop(ctx.currentTime+d+1.15);});});
+   /* v104: soft female welcome voice */
+   var a=new Audio("assets/welcome.mp3?v=104"); a.volume=0.9; a.play();
   }catch(e){}
   try{sessionStorage.setItem("lil_splash","1");}catch(e){}
   sp.classList.add("splashOut");
