@@ -1480,3 +1480,10 @@ body::after{inset-inline-end:-12vw;top:48vh;
 #installStore{background:linear-gradient(135deg,#c2185b,#e75480);
  color:#fff;border:0;border-radius:12px;padding:10px 18px;font-weight:900}
 #installClose{background:none;border:0;font-size:20px;color:#6b5560}
+
+/* v97 شريط كلام متحرك */
+.announce{overflow:hidden;white-space:nowrap}
+.marqueeTrack{display:inline-flex;gap:48px;animation:marqueeMove 18s linear infinite;will-change:transform}
+.marqueeTrack span{white-space:nowrap}
+@keyframes marqueeMove{from{transform:translateX(0)}to{transform:translateX(50%)}}
+@media(prefers-reduced-motion:reduce){.marqueeTrack{animation:none}}

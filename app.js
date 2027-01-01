@@ -302,7 +302,8 @@ function updateAnnouncementBar(){
  if(prepTime) parts.push("⏳ مدة التحضير: "+prepTime);
  if(EDITOR.announcement.text) parts.push(EDITOR.announcement.text);
  /* لا علامة عملة في الشريط العلوي؛ تبقى في أسعار المنتجات والطلب فقط */
- a.textContent=parts.join(" • ").replace(/\s*دج(?=\s|•|$)/g,"");
+ const txt=parts.join("  ✦  ").replace(/\s*دج(?=\s|•|$)/g,"");
+ a.innerHTML=txt?`<div class="marqueeTrack"><span>${esc(txt)}</span><span aria-hidden="true">${esc(txt)}</span></div>`:"";
 }
 /* سطر ثقة اختياري: يفعّله المالك من إعدادات الطلب فقط إذا كان يسمح فعلاً بالمعاينة */
 const inspectLineHTML=()=>STORE_CFG.inspectBeforePay
