@@ -2007,7 +2007,7 @@ function viewProduct(id){
  const names=["options","phone","name","email","wilaya","dtype","commune","address",
  ...STORE_CFG.checkoutFields.map((cf,i)=>"custom_"+i)];
  const errors=names.map(n=>[n,validateOne(n)]).filter(x=>x[1]);
- if(errors.length){ err.textContent="صحح الحقول المحددة بالأحمر ثم أكد الطلب.";
+ if(errors.length){ err.textContent="صحح الحقول المحددة بالأحمر ثم أكد الطلب: "+errors.map(x=>x[1]).join("، "); alert(err.textContent);
  const first=f.querySelector(`[name="${errors[0][0]}"]`);
  if(first&&first.focus)first.focus();
  else {const h=document.getElementById("variantHint")||f;
