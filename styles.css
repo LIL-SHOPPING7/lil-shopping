@@ -1509,3 +1509,8 @@ body:has(.quickForm) .installBar{display:none!important}
 /* v101: خلفية أخف ومساحة سفلية */
 body::before,body::after{opacity:.07}
 main{padding-bottom:190px}
+
+/* v102: الصورة لا تغطي الخيارات */
+.gallery,.pdLayout,.pdInfo{height:auto!important;min-height:0!important}
+.gallery img.main{height:auto!important;max-height:72vh;object-fit:cover}
+.pdInfo{position:relative;z-index:2;background:var(--surface,#fff)}
