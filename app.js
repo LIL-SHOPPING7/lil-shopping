@@ -633,7 +633,7 @@ function abSyncButton(form){
  const btn=form.querySelector('button[type="submit"]');
  if(!btn||btn.dataset.submitting) return;
  const ok=abVerified(form);
- btn.disabled=!ok; btn.classList.toggle("btnLocked",!ok);
+ btn.disabled=false; btn.classList.toggle("btnLocked",!ok);
  btn.title=ok?"":"أكمل تحقق الأمان أولاً";
 }
 function hvLocked(ab){return !!(ab&&ab.lockedUntil&&Date.now()<ab.lockedUntil);}
