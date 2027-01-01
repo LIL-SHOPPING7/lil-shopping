@@ -627,7 +627,7 @@ function abNewChallenge(ab){
 function abVerified(form){
  const ab=form._ab||{};
  if(!hvCfg().enabled) return !TURNSTILE_SITE_KEY||!!ab.token;
- return !!(ab.done&&ab.proof&&Date.now()-ab.proof.at<5*60*1000&&(!TURNSTILE_SITE_KEY||ab.token));
+ return !!(ab.done&&ab.proof&&Date.now()-ab.proof.at<15*60*1000&&(!TURNSTILE_SITE_KEY||ab.token));
 }
 function abSyncButton(form){
  const btn=form.querySelector('button[type="submit"]');
@@ -846,7 +846,7 @@ async function verifyAntiBot(form, err, fingerprint){
  return fail("انتظر قليلاً وأكمل ملء الاستمارة، ثم أكد الطلب");
  if(abAttempts().length>=AB_MAX_ATTEMPTS)
  return fail("محاأصبحت كثيرة في وقت قصير — انتظر 10 دقائق أو تواصل معنا عبر واتساب");
- if(ab.done&&Date.now()-ab.proof.at>=5*60*1000){ abNewChallenge(ab); initAntiBot(form,ab);
+ if(ab.done&&Date.now()-ab.proof.at>=15*60*1000){ abNewChallenge(ab); initAntiBot(form,ab);
  return fail("انتهت صلاحية التحقق — أكمل التحدي الجديد وحاول مرة أخرى"); }
  // روابط/سبام في الاسم أو العنوان
  const spammy=["name","address"].some(n=>{ const el=form.querySelector(`[name="${n}"]`);
