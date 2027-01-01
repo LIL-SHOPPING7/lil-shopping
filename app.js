@@ -9381,14 +9381,17 @@ async function notifyEmail(order){
   if(done)return; done=true;
   try{
    var ctx=new (window.AudioContext||window.webkitAudioContext)();
-   [523.25,659.25,783.99,1046.5,783.99,659.25,587.33,783.99,880,1046.5,1174.66,1046.5,880,783.99,659.25,523.25].forEach(function(f,i){
-    var o=ctx.createOscillator(),g=ctx.createGain();
-    o.type="sine";o.frequency.value=f;
-    g.gain.setValueAtTime(0.0001,ctx.currentTime+i*0.28);
-    g.gain.exponentialRampToValueAtTime(0.14,ctx.currentTime+i*0.28+0.05);
-    g.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+i*0.28+0.55);
-    o.connect(g);g.connect(ctx.destination);
-    o.start(ctx.currentTime+i*0.28);o.stop(ctx.currentTime+i*0.28+0.6);});
+   /* v103: short welcome shop-bell chime (ding-dong), royalty-free style */
+   [[1318.5,0],[1046.5,0.35],[1567.98,0.7]].forEach(function(n){
+    var f=n[0],d=n[1];
+    [1,2].forEach(function(h){
+     var o=ctx.createOscillator(),g=ctx.createGain();
+     o.type="sine";o.frequency.value=f*h;
+     g.gain.setValueAtTime(0.0001,ctx.currentTime+d);
+     g.gain.exponentialRampToValueAtTime(h===1?0.16:0.05,ctx.currentTime+d+0.02);
+     g.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+d+1.1);
+     o.connect(g);g.connect(ctx.destination);
+     o.start(ctx.currentTime+d);o.stop(ctx.currentTime+d+1.15);});});
   }catch(e){}
   try{sessionStorage.setItem("lil_splash","1");}catch(e){}
   sp.classList.add("splashOut");
