@@ -9381,8 +9381,7 @@ async function notifyEmail(order){
   if(done)return; done=true;
   try{
    var ctx=new (window.AudioContext||window.webkitAudioContext)();
-   /* v104: soft female welcome voice */
-   var a=new Audio("assets/welcome.mp3?v=104"); a.volume=0.9; a.play();
+   /* v105: no entrance sound */
   }catch(e){}
   try{sessionStorage.setItem("lil_splash","1");}catch(e){}
   sp.classList.add("splashOut");
