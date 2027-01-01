@@ -9381,14 +9381,14 @@ async function notifyEmail(order){
   if(done)return; done=true;
   try{
    var ctx=new (window.AudioContext||window.webkitAudioContext)();
-   /* v105: no entrance sound */
+   /* v106: auto enter splash */
   }catch(e){}
   try{sessionStorage.setItem("lil_splash","1");}catch(e){}
   sp.classList.add("splashOut");
   setTimeout(function(){sp.remove();},650);
  };
  sp.addEventListener("click",enter);
- setTimeout(enter,7000);
+ setTimeout(enter,1200);
 })();
 
 /* v76: soft tap sound on icons/buttons */
