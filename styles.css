@@ -1505,3 +1505,7 @@ body:has(.quickForm) .installBar{display:none!important}
 .pdLayout{display:block!important}
 .pdLayout>*{max-width:100%}
 @media(min-width:1101px){.pdLayout{display:grid!important;grid-template-columns:minmax(0,1.05fr) minmax(340px,.95fr)}}
+
+/* v101: خلفية أخف ومساحة سفلية */
+body::before,body::after{opacity:.07}
+main{padding-bottom:190px}
