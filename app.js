@@ -9233,6 +9233,21 @@ window.addEventListener("hashchange", route);
 /* PWA: تثبيت المنصة كتطبيق + Service Worker للإشعارات والسرعة */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
  navigator.serviceWorker.register("sw.js").catch(()=>{});
+/* v96: متصفح Messenger/Facebook — فتح في Chrome */
+(function(){
+ if(!/FBAN|FBAV|Messenger/i.test(navigator.userAgent))return;
+ if(location.hash.startsWith("#/admin"))return;
+ const bar=document.createElement("div");
+ bar.className="installBar"; bar.style.bottom="150px";
+ const url=location.href;
+ bar.innerHTML=`<span><b>لطلب أسهل افتح المتجر في Chrome</b>
+ <small>متصفح Messenger قد يوقف تأكيد الطلب</small></span>
+ <button type="button" id="openChrome">فتح في Chrome</button>`;
+ document.body.appendChild(bar);
+ bar.querySelector("#openChrome").onclick=()=>{
+  location.href="intent://"+url.replace(/^https?:\/\//,"")+
+   "#Intent;scheme=https;package=com.android.chrome;end";};
+})();
 /* v89: زر تثبيت المتجر في هاتف الزبون */
 (function(){
  if(location.hash.startsWith("#/admin"))return;
