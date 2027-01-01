@@ -1492,3 +1492,10 @@ body::after{inset-inline-end:-12vw;top:48vh;
 body:has(.quickForm) .installBar{display:none!important}
 .quickForm .abBox{padding:12px;margin:12px 0}
 .quickForm .turnstileBox{margin:6px 0}
+
+/* v99: لا تداخل في التطبيق */
+@media(max-width:1100px){
+ .gallery.pdLayout,.pdLayout,.productLayout,.productGrid{
+  grid-template-columns:minmax(0,1fr)!important;gap:16px}
+ .pdInfo,.pdTabsBox,.quickOrder,.quickForm{min-width:0;max-width:100%}
+}
