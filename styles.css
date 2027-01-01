@@ -1487,3 +1487,8 @@ body::after{inset-inline-end:-12vw;top:48vh;
 .marqueeTrack span{white-space:nowrap}
 @keyframes marqueeMove{from{transform:translateX(0)}to{transform:translateX(50%)}}
 @media(prefers-reduced-motion:reduce){.marqueeTrack{animation:none}}
+
+/* v98 تنظيم صفحة الطلب */
+body:has(.quickForm) .installBar{display:none!important}
+.quickForm .abBox{padding:12px;margin:12px 0}
+.quickForm .turnstileBox{margin:6px 0}
