@@ -575,7 +575,7 @@ async function orderGuard(form,err,payload){
  const {data,error}=await sb.functions.invoke("order-guard",
  {body:{...payload,turnstile_token:(form._ab||{}).token||"",human_proof:(form._ab||{}).proof||null}});
  if(error||!data) return {ok:true,unavailable:true,risk:0,reasons:[]};
- if(!data.ok){ err.textContent=data.message||"تعذر إرسال الطلب الآن — حاول لاحقاً أو تواصل عبر واتساب"; return data; }
+ if(!data.ok){ err.textContent=data.message||"تعذر إرسال الطلب الآن — حاول لاحقاً أو تواصل عبر واتساب"; err.scrollIntoView({behavior:"smooth",block:"center"}); alert(err.textContent); return data; }
  return data;
  }catch(e){ return {ok:true,unavailable:true,risk:0,reasons:[]}; }
 }
@@ -837,7 +837,7 @@ function renderTurnstile(form){
  fingerprint: بصمة الطلب لمنع التكرار (هاتف+مجموع مثلاً). */
 async function verifyAntiBot(form, err, fingerprint){
  const ab=form._ab||initAntiBot(form);
- const fail=msg=>{ err.textContent=msg; return false; };
+ const fail=msg=>{ err.textContent=msg; err.scrollIntoView({behavior:"smooth",block:"center"}); alert(msg); return false; };
  if(form.querySelector('[name="website"]').value.trim())
  return fail("تعذر إرسال الطلب — حاول مرة أخرى");
  if(hvCfg().enabled&&!ab.done)
