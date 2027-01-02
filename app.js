@@ -57,6 +57,10 @@ const EDITOR_DEFAULTS={
  identity:{name:"Lil Shopping",logo:"assets/logo.png",favicon:"assets/logo.png"},
  nav:{shop:"المتجر",favorites:"المفضلة",blog:"المدونة",track:"تتبع طلبك",cart:"السلة"},
  announcement:{text:"الدفع عند الاستلام — التوصيل متوفر، ويظهر السعر الإجمالي قبل الطلب",visible:true},
+ splash:{cards:[
+ {image:"assets/banner-robe-purple.webp",label:"روب قطيفة"},
+ {image:"assets/banner-bag-beige.webp",label:"باك الشتاء"},
+ {image:"assets/banner-robe-burgundy.webp",label:"تشكيلة جديدة"}]},
  hero:{title:"Lil Shopping",subtitle:"ملابس — الدفع عند الاستلام في جميع الولايات",
  image:"assets/logo.png",buttonText:"تسوق الآن",buttonLink:"#/featured",
  badge:"الدفع عند الاستلام · التوصيل إلى جميع الولايات",
@@ -133,6 +137,10 @@ function normalizeStoreEditor(raw){
  Object.keys(c.nav).forEach(k=>c.nav[k]=editorText(c.nav[k],40)||EDITOR_DEFAULTS.nav[k]);
  c.announcement.text=editorText(c.announcement.text,240);
  c.announcement.visible=c.announcement.visible!==false;
+ c.splash.cards=(Array.isArray(c.splash.cards)?c.splash.cards:[]).slice(0,3)
+ .map((x,i)=>({image:editorSafeUrl(x&&x.image,EDITOR_DEFAULTS.splash.cards[i].image),
+ label:editorText(x&&x.label,40)||EDITOR_DEFAULTS.splash.cards[i].label}));
+ while(c.splash.cards.length<3)c.splash.cards.push({...EDITOR_DEFAULTS.splash.cards[c.splash.cards.length]});
  ["title","subtitle","buttonText","badge"].forEach(k=>c.hero[k]=editorText(c.hero[k],k==="subtitle"?300:160));
  c.hero.image=editorSafeUrl(c.hero.image,c.identity.logo);
  c.hero.buttonLink=editorSafeUrl(c.hero.buttonLink,"#/");
@@ -234,6 +242,12 @@ function applyStoreEditor(raw,opts){
  rootEl.style.setProperty("--heading-font",EDITOR_FONTS[c.appearance.headingFont]);
  else rootEl.style.removeProperty("--heading-font");
  }
+ document.querySelectorAll("#lilSplash .splashCards figure").forEach((fig,i)=>{
+ const card=c.splash.cards[i]; if(!card)return;
+ const img=fig.querySelector("img"), cap=fig.querySelector("figcaption");
+ if(img&&card.image)img.src=card.image;
+ if(cap&&card.label)cap.textContent=card.label; });
+ try{localStorage.setItem("lil_splash_cards",JSON.stringify(c.splash.cards));}catch(e){}
  renderStoreFooter(); applyWa(); updateAnnouncementBar();
  return EDITOR;
 }
@@ -5233,6 +5247,12 @@ function tabStoreEditor(draftIn){
  <div class="row"><label>شارات الواجهة (سطر لكل شارة)</label>
  <textarea id="seHeroBadges" rows="4">${esc(cfg.hero.badges.join("\n"))}</textarea></div>
  </div>
+ <div class="opCard"><h2>صور شاشة الدخول الثلاث</h2>
+ <p><small>هذه الصور تظهر عند فتح المتجر. ارفع صورة وبدّل اسمها، ثم احفظ للنشر.</small></p>
+ ${cfg.splash.cards.map((card,i)=>`
+ ${seImageField("صورة الدخول "+(i+1),"splash.cards."+i+".image",card.image)}
+ ${seField("اسم صورة الدخول "+(i+1),"splash.cards."+i+".label",card.label)}`).join("")}
+ </div>
  <div class="opCard"><h2>أقسام الصفحة الرئيسية: العنوان والظهور والترتيب</h2>
  ${cfg.sections.map((sec,i)=>`<div class="seSectionRow" data-se-section="${sec.id}">
  <b>${esc((EDITOR_SECTION_DEFS.find(([id])=>id===sec.id)||[])[1]||sec.id)}</b>
@@ -9372,6 +9392,12 @@ async function notifyEmail(order){
 (function(){
  var sp=document.getElementById("lilSplash");
  if(!sp)return;
+ try{var cached=JSON.parse(localStorage.getItem("lil_splash_cards")||"[]");
+ sp.querySelectorAll(".splashCards figure").forEach(function(fig,i){
+  var card=cached[i]; if(!card)return;
+  var img=fig.querySelector("img"),cap=fig.querySelector("figcaption");
+  if(img&&card.image)img.src=card.image;
+  if(cap&&card.label)cap.textContent=card.label;});}catch(e){}
  try{
   if(sessionStorage.getItem("lil_splash")==="1"||
      location.hash.indexOf("#/admin")===0){sp.remove();return;}
