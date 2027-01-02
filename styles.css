@@ -1544,3 +1544,10 @@ input[type=search],#q{border-radius:999px!important;border:1px solid #e8dcc8;bac
 @media(min-width:900px){.grid,.productsGrid{grid-template-columns:repeat(4,1fr)}}
 .bottomNav,.mobileNav{background:rgba(255,248,240,.97)!important;border-top:1px solid #e8dcc8}
 .heroBanner,.bannerCarousel{border-radius:20px;overflow:hidden;background:#111}
+/* v111 match mockup closer */
+.brand span{display:none!important}
+.brand img{height:44px!important}
+.hero h1{display:none!important}
+.hero{padding:18px 14px!important;background:#fff8f0!important}
+.announceBar,.marquee,.topStrip{background:#111!important;color:#e8dcc8!important}
+header nav a{font-size:13px}
