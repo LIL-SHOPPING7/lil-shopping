@@ -1551,3 +1551,8 @@ input[type=search],#q{border-radius:999px!important;border:1px solid #e8dcc8;bac
 .hero{padding:18px 14px!important;background:#fff8f0!important}
 .announceBar,.marquee,.topStrip{background:#111!important;color:#e8dcc8!important}
 header nav a{font-size:13px}
+/* v113 clean header */
+#topbar{position:sticky;top:0;z-index:60;display:flex;align-items:center;justify-content:space-between;min-height:64px;padding:6px 14px;background:rgba(255,248,240,.97)}
+#topbar nav{display:flex;align-items:center;gap:14px;margin-inline-start:auto}
+.modeToggle{border:1px solid #e8dcc8;background:#fffdf8;border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer;color:#111}
+@media(max-width:700px){#topbar nav a:not(#cartLink){display:none}.brand img{height:40px!important}}
