@@ -1,5 +1,5 @@
 "use strict";
-/* Lil Shopping — منصة واحدة: متجر + لوحة تحكم (Supabase)
+/* LILMA — منصة واحدة: متجر + لوحة تحكم (Supabase)
  ملاحظة: صورة الروب (robe-std) إنها placeholder بصورة الباك مؤقتاً —
  خليل يجب يرسل صورة الروب الحقيقية ونستبدلها في assets + variants.image_url. */
 const CFG = window.LIL_CONFIG || {};
@@ -54,7 +54,7 @@ const EDITOR_FONTS={
  serif:"'Times New Roman',Georgia,Tahoma,serif",
  verdana:"Verdana,Tahoma,Arial,sans-serif"};
 const EDITOR_DEFAULTS={
- identity:{name:"Lil Shopping",logo:"assets/logo.png",favicon:"assets/logo.png"},
+ identity:{name:"LILMA",logo:"assets/logo-lilma.png",favicon:"assets/logo-lilma.png"},
  nav:{shop:"المتجر",favorites:"المفضلة",blog:"المدونة",track:"تتبع طلبك",cart:"السلة"},
  announcement:{text:"الدفع عند الاستلام — التوصيل متوفر، ويظهر السعر الإجمالي قبل الطلب",visible:true},
  welcomeCoupon:{visible:true,code:"WELCOME10",text:"كوبون ترحيبي لأول طلب"},
@@ -62,8 +62,8 @@ const EDITOR_DEFAULTS={
  {image:"assets/banner-robe-purple.webp",label:"روب قطيفة"},
  {image:"assets/banner-bag-beige.webp",label:"باك الشتاء"},
  {image:"assets/banner-robe-burgundy.webp",label:"تشكيلة جديدة"}]},
- hero:{title:"Lil Shopping",subtitle:"ملابس — الدفع عند الاستلام في جميع الولايات",
- image:"assets/logo.png",buttonText:"تسوق الآن",buttonLink:"#/featured",
+ hero:{title:"LILMA",subtitle:"ملابس — الدفع عند الاستلام في جميع الولايات",
+ image:"assets/logo-lilma.png",buttonText:"تسوق الآن",buttonLink:"#/featured",
  badge:"الدفع عند الاستلام · التوصيل إلى جميع الولايات",
  bannerImages:[...HERO_BANNER_IMAGES],bannerAutoplay:true,bannerSpeed:3.2,
  showLogo:true,showTitle:true,showSubtitle:true,showBadge:true,
@@ -132,8 +132,8 @@ function normalizeStoreEditor(raw){
  let parsed=raw;
  if(typeof raw==="string"){ try{parsed=JSON.parse(raw||"{}");}catch(e){parsed={};} }
  const c=editorMerge(EDITOR_DEFAULTS,parsed||{});
- c.identity.name=editorText(c.identity.name,80)||"Lil Shopping";
- c.identity.logo=editorSafeUrl(c.identity.logo,"assets/logo.png");
+ c.identity.name=editorText(c.identity.name,80)||"LILMA";
+ c.identity.logo=editorSafeUrl(c.identity.logo,"assets/logo-lilma.png");
  c.identity.favicon=editorSafeUrl(c.identity.favicon,c.identity.logo);
  Object.keys(c.nav).forEach(k=>c.nav[k]=editorText(c.nav[k],40)||EDITOR_DEFAULTS.nav[k]);
  c.announcement.text=editorText(c.announcement.text,240);
@@ -3430,14 +3430,14 @@ const orderItemsText = x => (x.items||[])
 const orderDestText = x => (x.wilaya_name||WILAYAS[x.wilaya_id-1]||"")+" — "+(x.commune||"")+
  (x.delivery_type==="desk" ? " (الاستلام من المكتب)" : " (التوصيل إلى المنزل)");
 function waConfirmMsg(x){
- return "مرحباً "+(x.customer_name||"")+"، معك متجر Lil Shopping 🌸\n"+
+ return "مرحباً "+(x.customer_name||"")+"، معك متجر LILMA 🌸\n"+
  "وصلنا طلبك: "+orderItemsText(x)+"\n"+
  "المجموع عند الاستلام: "+fmt(x.total)+" (شاملاً التوصيل)\n"+
  "الوجهة: "+orderDestText(x)+"\n"+
  "هل نؤكد الطلب ونرسله؟ أجب بنعم أو لا، ماكراً لك 🌸";
 }
 function waReminderMsg(x){
- return "مرحباً "+(x.customer_name||"")+"، معك متجر Lil Shopping 🌸\n"+
+ return "مرحباً "+(x.customer_name||"")+"، معك متجر LILMA 🌸\n"+
  "طلبك "+orderItemsText(x)+" بمجموع "+fmt(x.total)+" عند الاستلام ما يزال بانتظار التأكيد.\n"+
  "هل نؤكده ونرسله إلى "+orderDestText(x)+"؟ أجب بنعم أو لا، ماكراً لك 🌸";
 }
@@ -3473,7 +3473,7 @@ const unconfirmedLate = () => A.orders.filter(x=>x.status==="new" &&
  ملصقها الرسمي (label API) — هذا للتنظيم واللصق على الطرد لديك،
  والملصق الرسمي يبقى الخاص بـ DHD عندما توافق على الطرد في منصتهم. */
 function labelHTML(x){ return `<div class="parcelLabel">
- <div class="labelHead"><img src="assets/logo.png" alt=""><b>Lil Shopping</b>
+ <div class="labelHead"><img src="assets/logo-lilma.png" alt=""><b>LILMA</b>
  <span>الدفع عند الاستلام</span></div>
  <div class="labelRow"><span>المستلم</span><b>${esc(x.customer_name)}</b></div>
  <div class="labelRow"><span>الهاتف</span><b dir="ltr">${esc(x.phone)}</b></div>
@@ -3485,7 +3485,7 @@ function labelHTML(x){ return `<div class="parcelLabel">
  <div class="labelTotal">المجموع عند الاستلام: ${fmt(x.total)}</div>
  ${trackQrHTML(x.tracking||String(x.id))}
  ${x.tracking?"":`<div class="trackingText">رقم الطلب: ${esc(x.id)} — رقم التتبع يظهر بعد الإرسال لـDHD</div>`}
- <small>ملصق تنظيمي من منصة Lil Shopping — الملصق الرسمي الخاص بـ DHD يخرج من منصتهم بعد الموافقة.</small>
+ <small>ملصق تنظيمي من منصة LILMA — الملصق الرسمي الخاص بـ DHD يخرج من منصتهم بعد الموافقة.</small>
  </div>`; }
 function printLabel(x){ let box=document.getElementById("printLabel");
  if (!box){ box=document.createElement("div"); box.id="printLabel"; document.body.appendChild(box); }
@@ -3494,7 +3494,7 @@ const labelBtn = x => `<button class="btn small ghost" data-printlabel="${x.id}"
  <button class="btn small ghost" data-printinvoice="${x.id}">طباعة الفاتورة</button><br>`;
 function invoiceHTML(x){ const disc=Number(x.discount_amount)||0;
  return `<div class="invoice">
- <div class="labelHead"><img src="assets/logo.png" alt=""><b>Lil Shopping</b>
+ <div class="labelHead"><img src="assets/logo-lilma.png" alt=""><b>LILMA</b>
  <span>فاتورة / وصل طلب</span></div>
  <div class="labelRow"><span>رقم الطلب</span><b>${esc(x.id)}</b></div>
  <div class="labelRow"><span>التاريخ</span><b>${x.created_at?new Date(x.created_at).toLocaleString("fr-DZ"):"—"}</b></div>
@@ -3510,7 +3510,7 @@ function invoiceHTML(x){ const disc=Number(x.discount_amount)||0;
  <div class="labelRow"><span>التوصيل</span><b>${fmt(x.delivery_fee)}</b></div>
  <div class="labelTotal">المجموع عند الاستلام: ${fmt(x.total)}</div>
  ${trackQrHTML(x.tracking||String(x.id))}
- <small>الدفع عند الاستلام — شكراً لثقتك بـLil Shopping 🌸</small>
+ <small>الدفع عند الاستلام — شكراً لثقتك بـLILMA 🌸</small>
  </div>`; }
 function printInvoice(x){ let box=document.getElementById("printLabel");
  if(!box){box=document.createElement("div");box.id="printLabel";document.body.appendChild(box);}
@@ -3549,19 +3549,19 @@ function beep(){ /* v77: رنة تنبيه بنغمتين كرسائل المح�
  } catch(e){}
 }
 async function showNewOrderNotification(n, first){
- const title="طلب جديد في Lil Shopping 🌸";
+ const title="طلب جديد في LILMA 🌸";
  const body=n+" طلب جديد تنتظر التأكيد"+(first?": "+first.customer_name+" — "+fmt(first.total):"");
  try {
  const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
  if (reg && Notification.permission==="granted"){
- await reg.showNotification(title, {body, icon:"assets/icon-192.png",
- badge:"assets/icon-192.png", tag:"lil-new-order",
+ await reg.showNotification(title, {body, icon:"assets/icon-lilma-192.png",
+ badge:"assets/icon-lilma-192.png", tag:"lil-new-order",
  data:{url:location.origin+location.pathname+"#/admin/orders"}});
  return;
  }
  } catch(e){}
  if ("Notification" in window && Notification.permission==="granted")
- new Notification(title, {body, icon:"assets/icon-192.png"});
+ new Notification(title, {body, icon:"assets/icon-lilma-192.png"});
 }
 
 /* ===== إعدادات الإشعارات (settings.notification_prefs — للمالك فقط) =====
@@ -3591,12 +3591,12 @@ async function browserNotify(title,body){
  try{
  const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();
  if(reg&&"Notification" in window&&Notification.permission==="granted"){
- await reg.showNotification(title,{body,icon:"assets/icon-192.png",
- badge:"assets/icon-192.png",tag:"lil-notif",
+ await reg.showNotification(title,{body,icon:"assets/icon-lilma-192.png",
+ badge:"assets/icon-lilma-192.png",tag:"lil-notif",
  data:{url:location.origin+location.pathname+"#/admin"}}); return true; }
  }catch(e){}
  if("Notification" in window&&Notification.permission==="granted"){
- new Notification(title,{body,icon:"assets/icon-192.png"}); return true; }
+ new Notification(title,{body,icon:"assets/icon-lilma-192.png"}); return true; }
  return false;
 }
 /* تنبيهات عند فتح اللوحة: مخزون قليل/غير مكتملة/زوار — مرة في اليوم لكل نوع */
@@ -3611,7 +3611,7 @@ async function checkNotificationAlerts(){
  localStorage.setItem("lil_notif_"+key,today); return true; }catch(e){ return true; } };
  const low=A.vars.filter(v=>v.stock<=1);
  if(prefs.low_stock&&low.length&&once("low_stock"))
- await browserNotify("مخزون قليل في Lil Shopping",
+ await browserNotify("مخزون قليل في LILMA",
  low.length+" صنف مخزونه 1 أو نفد — راجع المخزون في اللوحة");
  const abandoned=(A.incomplete||[]).filter(x=>x.status==="abandoned");
  if(prefs.abandoned&&abandoned.length&&once("abandoned"))
@@ -3620,7 +3620,7 @@ async function checkNotificationAlerts(){
  const visitsToday=A.events.filter(x=>x.type==="visit"&&
  new Date(x.created_at).toDateString()===today).length;
  if(prefs.visitors&&visitsToday&&once("visitors"))
- await browserNotify("زوار اليوم في Lil Shopping",visitsToday+" زيارة مسجلة اليوم");
+ await browserNotify("زوار اليوم في LILMA",visitsToday+" زيارة مسجلة اليوم");
 }
 function startNewOrderPolling(){
  if (newOrderTimer || !sb || !A) return;
@@ -3639,13 +3639,13 @@ function startNewOrderPolling(){
  if(prefs.new_order&&prefs.channels.browser&&!inQuietHours(prefs)){
  beep(); showNewOrderNotification(fresh.length, fresh[0]); }
  const news=A.orders.filter(x=>x.status==="new").length;
- document.title="("+news+") طلبات جديدة — Lil Shopping";
+ document.title="("+news+") طلبات جديدة — LILMA";
  } catch(e){}
  }, 10000);
 }
 function stopNewOrderPolling(){
  if (newOrderTimer){ clearInterval(newOrderTimer); newOrderTimer=null; }
- knownOrderIds=null; document.title="Lil Shopping — الدفع عند الاستلام";
+ knownOrderIds=null; document.title="LILMA — الدفع عند الاستلام";
 }
 function notifCard(){
  const perm = "Notification" in window ? Notification.permission : "unsupported";
@@ -4366,7 +4366,7 @@ function productEditorHTML(){
  <textarea id="peSeoDesc" rows="2" placeholder="اتركه فارغ = وصف المنتج">${esc(e.seo_description)}</textarea></div>
  <div class="seoPreview">
  <small>lil-shopping-two.vercel.app › product</small>
- <div class="seoTitle" id="seoTitlePrev">${esc(seoTitle)} — Lil Shopping</div>
+ <div class="seoTitle" id="seoTitlePrev">${esc(seoTitle)} — LILMA</div>
  <p id="seoDescPrev">${esc(seoDesc)}</p>
  <small>قد تعرض محركات البحث نصاً مختلفاً.</small>
  </div>`)}
@@ -4530,9 +4530,9 @@ function bindProductEditor(){
  stock:Math.max(0,Number(v.stock)||0),
  price:Number(v.price)>0?Number(v.price):null,
  sku:(v.sku||"").trim()||null,
- image_url:v.image_url||e.mainImage||"assets/logo.png"}; });
+ image_url:v.image_url||e.mainImage||"assets/logo-lilma.png"}; });
  if(!vars.length) vars.push({id:"",options:[],color:"",size:"",stock:0,price:null,sku:null,
- image_url:e.mainImage||"assets/logo.png"});
+ image_url:e.mainImage||"assets/logo-lilma.png"});
  const btn=document.getElementById("peSave"); btn.disabled=true; btn.textContent="يُحفظ…";
  const id=e.id||("p-"+Date.now().toString(36));
  const row={id,name,price,active:e.status==="active",description:e.description||""};
@@ -4581,8 +4581,8 @@ function bindProductEditor(){
    const emails=(subs||[]).map(r=>r.email);
    if(emails.length) await sb.functions.invoke("send-email",
     {body:{action:"announce",emails,
-     subject:"منتج جديد: "+name+" — Lil Shopping",
-     text:"وصل منتج جديد إلى Lil Shopping: "+name+" بسعر "+price+
+     subject:"منتج جديد: "+name+" — LILMA",
+     text:"وصل منتج جديد إلى LILMA: "+name+" بسعر "+price+
       " دج، الدفع عند الاستلام. اطلبه من المتجر الآن."}});
   }catch(err){}
  }
@@ -4600,7 +4600,7 @@ function tabProducts(){
  const totalStock=vs.reduce((a,v)=>a+(v.stock||0),0);
  return `<div class="summary"><div>
  <span><img class="vThumb" style="width:56px;height:56px;display:inline-block;vertical-align:middle"
- src="${esc((vs[0]||{}).image_url||"assets/logo.png")}" alt="">
+ src="${esc((vs[0]||{}).image_url||"assets/logo-lilma.png")}" alt="">
  <b>${esc(p.name)}</b> — ${fmt(p.price)}
  <span class="badge">${esc(p.category||"أخرى")}</span>
  ${p.active?"":'<span class="badge riskMed">مسودة/مخفي</span>'}
@@ -5055,7 +5055,7 @@ function themePreviewHTML(t){
  const style=Object.entries(v).map(([k,val])=>`${k}:${val}`).join(";");
  return `<div class="themePreview" style="${style};background:var(--cream);color:var(--brown)">
  <div class="tpHero" style="background:var(--blush)">
- <b style="color:var(--pink-d)">Lil Shopping</b>
+ <b style="color:var(--pink-d)">LILMA</b>
  <small>ملابس — الدفع عند الاستلام</small></div>
  <div class="tpCard" style="background:var(--surface);border-radius:var(--radius)">
  <span>باك الشتاء<br><span class="tpPrice" style="color:var(--pink-d)">3 000 دج</span></span>
@@ -5526,7 +5526,7 @@ function tabAppearance(){
  </div>
  <div class="opCard"><h2>هوية المتجر</h2>
  <div class="row"><label>اسم المتجر (يظهر في الأعلى وفي عنوان الصفحة)</label>
- <input id="setStoreName" value="${esc(A.settings.store_name||"Lil Shopping")}"></div>
+ <input id="setStoreName" value="${esc(A.settings.store_name||"LILMA")}"></div>
  <button class="btn" id="saveStoreName">حفظ الاسم</button>
  <p>تبديل الشعار يحتاج ملف صورة جديد في مجلد assets.</p></div>
  <div class="opCard"><h2>صورة الروب</h2>
@@ -5900,7 +5900,7 @@ function productsCsv(){
  A.prods.map(p=>head.map(k=>q(p[k])).join(",")).join("\n");
 }
 async function restoreBackup(data){
- if (!data || data.app!=="lil-shopping") throw new Error("ملف ليس نسخة Lil Shopping");
+ if (!data || data.app!=="lil-shopping") throw new Error("ملف ليس نسخة LILMA");
  let done=[];
  if ((data.products||[]).length){
  const rows=data.products.map(p=>({id:p.id,name:p.name,price:p.price,
@@ -6315,7 +6315,7 @@ async function viewLanding(slug){
  if(!saved&&giftAmt)await refundGift(appliedGift.code,giftAmt,orderRef);
  abMarkOrdered(phone+"|"+total); syncSheets(order); notifyEmail(order);
  pixel("Purchase",{value:total,currency:"DZD"}); trackEvent("order",lp.product_id);
- const msg=["طلب جديد — Lil Shopping (صفحة هبوط)",
+ const msg=["طلب جديد — LILMA (صفحة هبوط)",
  `• ${lp.title}${chosen?" ("+variantLabel(v)+")":lpOption?" ("+lpOption+")":""} × ${qty} — ${fmt(sub)}`,
  `الاسم: ${name}`,`الهاتف: ${phone}`,`الولاية: ${wid} ${order.wilaya_name}`,
  `البلدية: ${commune}`,
@@ -6366,14 +6366,14 @@ function generateLandingDraft(prod, imageUrl){
  benefits.push("الدفع عند الاستلام — لا تدفع إلا عند وصول الطلب إليك");
  benefits.push("التوصيل إلى المكتب أو إلى المنزل، ويظهر السعر الإجمالي قبل التأكيد");
  benefits.push("سنؤكد معك عبر الهاتف قبل الإرسال");
- if(cat) benefits.push("من تشكيلة "+cat+" في Lil Shopping");
+ if(cat) benefits.push("من تشكيلة "+cat+" في LILMA");
  const inStockVars=(prod.variants||[]).filter(v=>v.stock>0);
  if(inStockVars.length) benefits.push("متوفر الآن: "+inStockVars.map(v=>v.name).join("، "));
  return {id:slugify((prod._free?prod.name:prod.id)+"-"+Date.now().toString(36)),
  product_id:prod._free?null:prod.id,
  title:prod.name, subtitle:(prod.description||"")+" الدفع عند الاستلام والتوصيل إلى جميع الولايات.",
  price:prod.price, old_price:null, benefits,
- images:[imageUrl||((prod.variants||[])[0]||{}).image_url||prod.image_url||"assets/logo.png"].filter(Boolean),
+ images:[imageUrl||((prod.variants||[])[0]||{}).image_url||prod.image_url||"assets/logo-lilma.png"].filter(Boolean),
  faq:DEFAULT_LP_FAQ, whatsapp:WA, published:false};
 }
 /* توليد صفحة هبوط بالذكاء الاصطناعي: Gemini أو OpenAI بمفتاح صاحب المتجر المحفوظ في الإعدادات */
@@ -7322,7 +7322,7 @@ function tabAbandoned(){
  const stageMsg=ageH<3?"لاحظنا أنك بدأت طلباً ولم تكمله. هل نساعدك في إتمامه؟"
  :ageH<24?"ما زال طلبك محفوظاً عندنا. هل نكمله معاً؟ الدفع عند الاستلام."
  :"آخر تذكير: هل ما زلت مهتماً بطلبك؟ أخبرنا وسنحجزه لك.";
- const msg="مرحباً "+(x.customer_name||"")+"، معك متجر Lil Shopping 🌸 "+stageMsg;
+ const msg="مرحباً "+(x.customer_name||"")+"، معك متجر LILMA 🌸 "+stageMsg;
  return `<div class="checkRow"><span class="checkText">
  <b>${esc(x.customer_name||"—")} — ${esc(x.phone||"")}</b>
  <small>${esc((x.items||[]).map(i=>i.product+(i.variant?" ("+i.variant+")":"")+" × "+(i.qty||1)).join(" + "))}
@@ -7438,7 +7438,7 @@ function tabGiftCards(){
    ${c.note?" · "+esc(c.note):""}</small></span></div>
    <div class="toolbar">
    <button class="btn small ghost" data-gccopy="${esc(c.code)}">نسخ الرمز</button>
-   ${c.customer_phone?`<a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/${esc(String(c.customer_phone).replace(/\D/g,"").replace(/^0/,"213"))}?text=${encodeURIComponent("بطاقة هدية من Lil Shopping 🎁\nالرمز: "+c.code+"\nالرصيد: "+fmt(c.balance)+"\nاكتب الرمز في «هل لديك بطاقة هدية؟» عند إتمام الطلب في المتجر.")}">إرسال واتساب</a>`:""}
+   ${c.customer_phone?`<a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/${esc(String(c.customer_phone).replace(/\D/g,"").replace(/^0/,"213"))}?text=${encodeURIComponent("بطاقة هدية من LILMA 🎁\nالرمز: "+c.code+"\nالرصيد: "+fmt(c.balance)+"\nاكتب الرمز في «هل لديك بطاقة هدية؟» عند إتمام الطلب في المتجر.")}">إرسال واتساب</a>`:""}
    <button class="btn small ghost" data-gctopup="${c.id}">شحن رصيد</button>
    <button class="btn small ghost" data-gctoggle="${c.id}" data-on="${c.active?0:1}">${c.active?"أوقف":"فعّل"}</button>
    <button class="btn small danger" data-gcdel="${c.id}">حذف</button></div></div>`;}).join("")
@@ -7649,7 +7649,7 @@ function tabCampaigns(){
 function tabAutomations(){
  const rules=parseJsonSetting("automation_rules",{});
  const templates=[
- ["تأكيد الطلب","مرحباً {name}، معك متجر Lil Shopping. طلبك: {items}، المجموع {total}. هل تؤكد الطلب؟"],
+ ["تأكيد الطلب","مرحباً {name}، معك متجر LILMA. طلبك: {items}، المجموع {total}. هل تؤكد الطلب؟"],
  ["تذكير غير مؤكد","مرحباً {name}، ما زال طلبك بانتظار التأكيد. هل نرسله إليك؟ الدفع عند الاستلام."],
  ["استرداد طلب غير مكتمل","مرحباً {name}، بدأت طلبًا ولم تكمله. هل نساعدك في إتمامه؟"],
  ["وصول إلى الولاية","مرحباً {name}، وصل طلبك إلى ولايتك. رقم التتبع: {tracking}."],
@@ -7734,7 +7734,7 @@ function tabDiscounts(){
 function settingsCard(tab,title,body){adminShell(tab,`<h1 class="adminH">${title}</h1>${body}`);}
 function tabStoreDetails(){
  settingsCard("store-details","تفاصيل المتجر",`<div class="opCard">
- <div class="row"><label>اسم المتجر</label><input id="sdName" value="${esc(A.settings.store_name||"Lil Shopping")}"></div>
+ <div class="row"><label>اسم المتجر</label><input id="sdName" value="${esc(A.settings.store_name||"LILMA")}"></div>
  <div class="row"><label>واتساب المتجر (بصيغة دولية دون +)</label><input id="sdWa" value="${esc(A.settings.whatsapp||WA)}"></div>
  <div class="row"><label>بريد المتجر (خاص — لا يظهر للعملاء)</label>
  <input id="sdEmail" type="email" value="${esc(A.settings.store_email||"")}" placeholder="store@example.com"></div>
@@ -7929,9 +7929,9 @@ function tabNotifications(){
  const chRow=(key,label,note,disabled)=>`<label class="checkRow notifRow">
  <input type="checkbox" data-notifch="${key}" ${prefs.channels[key]?"checked":""} ${disabled?"disabled":""}>
  <span class="checkText"><b>${label}</b><small>${note}</small></span></label>`;
- const tpls=[["تأكيد الطلب","مرحباً {الاسم}، معك متجر Lil Shopping 🌸 وصلنا طلبك {المنتج} بمجموع {المجموع} دج شاملاً التوصيل. هل نؤكده الآن؟"],
+ const tpls=[["تأكيد الطلب","مرحباً {الاسم}، معك متجر LILMA 🌸 وصلنا طلبك {المنتج} بمجموع {المجموع} دج شاملاً التوصيل. هل نؤكده الآن؟"],
  ["تم الشحن","مرحباً {الاسم}، تم شحن طلبك مع DHD، ورقم التتبع {التتبع}. المبلغ عند الاستلام {المجموع} دج."],
- ["إعادة الاتصال","مرحباً {الاسم}، حاولنا الاتصال بك لتأكيد طلبك في Lil Shopping. متى يناسبك أن نتصل بك مرة أخرى؟"]];
+ ["إعادة الاتصال","مرحباً {الاسم}، حاولنا الاتصال بك لتأكيد طلبك في LILMA. متى يناسبك أن نتصل بك مرة أخرى؟"]];
  settingsCard("notifications","الإشعارات",`
  <div class="opCard"><h2>متى ننبهك؟</h2>
  ${evRow("new_order","طلب جديد","صوت وإشعار في المتصفح واللوحة مفتوحة (فحص كل 10 ثوانٍ)")}
@@ -8000,7 +8000,7 @@ function tabNotifications(){
  msg.textContent="الإشعارات فقط مسموحة في المتصفح — فعّلها من إعدادات الموقع.";
  msg.className="err";return; }
  beep();
- const ok=await browserNotify("إشعار تجريبي — Lil Shopping 🌸",
+ const ok=await browserNotify("إشعار تجريبي — LILMA 🌸",
  "هكذا يصلك تنبيه الطلب الجديدة واللوحة مفتوحة.");
  msg.textContent=ok?"أُرسل الإشعار التجريبي ✓ (قد يظهر في شريط إشعارات الجهاز)"
  :"تعذّر إظهار الإشعار في هذا الجهاز.";
@@ -8304,7 +8304,7 @@ function tabSeo(){
  settingsCard("seo","SEO وخريطة الموقع",`
  <div class="opCard"><h2>عنوان ووصف المتجر في البحث</h2>
  <div class="row"><label>عنوان SEO</label><input id="seoTitle"
- value="${esc(A.settings.seo_title||"")}" placeholder="Lil Shopping — ملابس، الدفع عند الاستلام"></div>
+ value="${esc(A.settings.seo_title||"")}" placeholder="LILMA — ملابس، الدفع عند الاستلام"></div>
  <div class="row"><label>وصف SEO</label><textarea id="seoDesc" rows="3"
  placeholder="وصف قصير يظهر في قوقل وعند مشاركة الرابط">${esc(A.settings.seo_description||"")}</textarea></div>
  <button class="btn" id="seoSave">حفظ SEO</button><p id="seoMsg"></p>
@@ -9014,7 +9014,7 @@ function tabLeads(){
  <small>${esc(l.interest||"")} · ${l.created_at?new Date(l.created_at).toLocaleString("fr-DZ"):""}
  · ${l.status==="contacted"?"تم الاتصال ✓":"جديد"}</small></span>
  <a class="btn small" target="_blank" rel="noopener"
- href="https://wa.me/${esc(waPhone(l.phone||""))}?text=${encodeURIComponent("مرحباً "+l.customer_name+"، معك متجر Lil Shopping 🌸 سجلت اهتمامك بـ"+(l.interest||"الجديد")+". عندنا جديد قد يعجبك، هل نرسل لك التفاصيل؟")}">واتساب</a>
+ href="https://wa.me/${esc(waPhone(l.phone||""))}?text=${encodeURIComponent("مرحباً "+l.customer_name+"، معك متجر LILMA 🌸 سجلت اهتمامك بـ"+(l.interest||"الجديد")+". عندنا جديد قد يعجبك، هل نرسل لك التفاصيل؟")}">واتساب</a>
  <button class="btn small ghost" data-leadcontacted="${l.id}">تم الاتصال</button>
  <button class="btn small danger" data-leaddel="${l.id}">حذف</button></div>`).join("")
  :`<p class="emptyState">لا يوجد مهتمون بعد — شغّل supabase-schema-v31.sql ثم فعّل الاستمارة.</p>`}</div>`);
@@ -9185,7 +9185,7 @@ const I18N={
 "عرض حالة طلبي":["Voir le statut","Show my order status"],
 "تواصل معنا عبر واتساب":["Contactez-nous sur WhatsApp","Contact us on WhatsApp"],
 "واتساب":["WhatsApp","WhatsApp"],
-"تثبيت تطبيق Lil Shopping":["Installer l'application Lil Shopping","Install the Lil Shopping app"],
+"تثبيت تطبيق LILMA":["Installer l'application LILMA","Install the LILMA app"],
 "من المدونة":["Du blog","From the blog"],"كل المقالات":["Tous les articles","All articles"],
 "اقرأ المقال":["Lire l'article","Read article"],
 "المنتج غير موجود":["Produit introuvable","Product not found"],
@@ -9291,8 +9291,8 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
  if(window.matchMedia("(display-mode: standalone)").matches)return;
  const bar=document.createElement("div");
  bar.className="installBar";
- bar.innerHTML=`<img src="assets/icon-192.png" alt="">
-  <span><b>ثبّت Lil Shopping في هاتفك</b>
+ bar.innerHTML=`<img src="assets/icon-lilma-192.png" alt="">
+  <span><b>ثبّت LILMA في هاتفك</b>
   <small>يفتح كتطبيق بأيقونة في الشاشة الرئيسية</small></span>
   <button type="button" id="installStore">تثبيت</button>
   <button type="button" id="installClose" aria-label="إغلاق">×</button>`;
@@ -9323,7 +9323,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
 loadData().catch(e=>{ console.error(e); }).then(()=>{ try{ saveCart(); initI18n();
  route(); maybeShowPopup(); }catch(e){ console.error(e);
  const a=document.getElementById("app");
- if(a&&!a.innerHTML.trim())a.innerHTML="<h1>Lil Shopping</h1><p>حدث خطأ أثناء تحميل المتجر. حدّث الصفحة وحاول مجدداً.</p><p><button class=\"btn\" onclick=\"location.reload()\">تحديث الصفحة</button></p>"; }
+ if(a&&!a.innerHTML.trim())a.innerHTML="<h1>LILMA</h1><p>حدث خطأ أثناء تحميل المتجر. حدّث الصفحة وحاول مجدداً.</p><p><button class=\"btn\" onclick=\"location.reload()\">تحديث الصفحة</button></p>"; }
  if(!sessionStorage.getItem("lil_visited")){ sessionStorage.setItem("lil_visited","1"); trackEvent("visit"); } });
 
 

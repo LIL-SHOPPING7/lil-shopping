@@ -1514,3 +1514,14 @@ main{padding-bottom:190px}
 .gallery,.pdLayout,.pdInfo{height:auto!important;min-height:0!important}
 .gallery img.main{height:auto!important;max-height:72vh;object-fit:cover}
 .pdInfo{position:relative;z-index:2;background:var(--surface,#fff)}
+
+/* v110 LILMA theme: cream/black/gold/deep-rose like approved mockup */
+:root{--pink:#a4133c;--pink-d:#7f0e2e;--gold:#c9a227;--brown:#111111;--cream:#fff8f0;--blush:#f3e7d3;--line:#e8dcc8;--surface:#fffdf8}
+body{background:#fff8f0;color:#111}
+header,.topbar{background:rgba(255,248,240,.96)!important;border-bottom:1px solid #e8dcc8}
+.brand span{font-family:Georgia,serif;letter-spacing:4px;font-weight:600;color:#111}
+.btn{background:#111;color:#fff;border-radius:999px}
+.btn:hover{background:#a4133c}
+.price{color:#a4133c}
+.card,.productCard{background:#fffdf8;border:1px solid #e8dcc8;border-radius:18px;box-shadow:0 4px 18px rgba(17,17,17,.06)}
+.chip.on{background:#111;color:#fff;border-color:#111}
