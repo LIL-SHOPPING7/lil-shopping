@@ -1530,3 +1530,11 @@ header,.topbar{position:sticky!important;top:0;z-index:60}
 .brand{position:absolute;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:0}
 .brand img{height:34px;width:auto}
 .brand span{font-size:20px;line-height:1}
+/* v110 LILMA splash */
+#lilSplash{background:linear-gradient(180deg,#fff8f0,#f3e7d3)!important;color:#111}
+#lilSplash .splashWave{display:none}
+#lilSplash .splashLogo{width:min(72vw,340px);height:auto}
+#lilSplash h1{display:none}
+#lilSplash p{letter-spacing:3px;font-size:12px;color:#7a6a55}
+#splashEnter{background:#111!important;color:#fff!important;border-radius:999px;padding:14px 44px}
+#lilSplash .splashCards figure{border-radius:18px;overflow:hidden;border:1px solid #e8dcc8;background:#fffdf8}
