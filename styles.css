@@ -1525,3 +1525,8 @@ header,.topbar{background:rgba(255,248,240,.96)!important;border-bottom:1px soli
 .price{color:#a4133c}
 .card,.productCard{background:#fffdf8;border:1px solid #e8dcc8;border-radius:18px;box-shadow:0 4px 18px rgba(17,17,17,.06)}
 .chip.on{background:#111;color:#fff;border-color:#111}
+/* v110 fixed centered brand */
+header,.topbar{position:sticky!important;top:0;z-index:60}
+.brand{position:absolute;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:0}
+.brand img{height:34px;width:auto}
+.brand span{font-size:20px;line-height:1}
