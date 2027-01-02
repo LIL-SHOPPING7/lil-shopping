@@ -1589,3 +1589,7 @@ footer .modeToggle{display:inline-block!important;position:static;transform:none
 #topbar .modeToggle{display:none!important}
 footer .modeToggle{display:inline-block!important}
 .brand img{height:64px!important}
+/* v122 cart beside bell */
+#menuBtn{left:auto;right:12px}
+#bellBtn{left:58px;right:auto}
+#cartLink{left:10px!important;right:auto!important;position:absolute;top:50%;transform:translateY(-50%)}
