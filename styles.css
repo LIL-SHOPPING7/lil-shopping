@@ -1604,3 +1604,6 @@ body{background:#fff8f0}
 input[type=search],#q{border-radius:999px!important;padding:14px 20px!important}
 /* v126 floats above nav */
 #waFloat{bottom:92px!important}#storeFloat{bottom:92px!important}
+/* v127 footer logo visible */
+footer img{filter:invert(1) sepia(.4) saturate(2) hue-rotate(5deg);background:transparent!important}
+footer{background:#111!important;color:#fff8f0}
