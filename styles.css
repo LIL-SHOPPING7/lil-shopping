@@ -1607,3 +1607,6 @@ input[type=search],#q{border-radius:999px!important;padding:14px 20px!important}
 /* v127 footer logo visible */
 footer img{filter:invert(1) sepia(.4) saturate(2) hue-rotate(5deg);background:transparent!important}
 footer{background:#111!important;color:#fff8f0}
+/* v128 no duplicate name */
+.footerBrand b{display:none!important}
+#lilSplash h1,#lilSplash .splashName{display:none!important}
