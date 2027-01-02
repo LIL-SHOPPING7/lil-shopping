@@ -1566,3 +1566,8 @@ header nav a{font-size:13px}
 @media(max-width:800px){.brand img{height:38px!important}#cartLink{margin-inline-start:auto;padding-inline-end:2px}.modeToggle{font-size:11px;padding:5px 9px}#topbar{padding:6px 10px}}
 /* v116 tracking away too */
 @media(max-width:800px){#topbar nav a[href="#/track"]{display:none!important}}
+/* v117 bigger logo small side icons */
+#topbar{min-height:76px}
+.brand img{height:58px!important}
+#topbar nav a,#topbar .modeToggle{font-size:12px!important}
+@media(max-width:800px){.brand img{height:52px!important}#cartLink{font-size:12px!important}.modeToggle{font-size:10px!important;padding:4px 8px}}
