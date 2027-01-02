@@ -1583,3 +1583,9 @@ footer .modeToggle{display:inline-block!important;position:static;transform:none
 #topbar{min-height:88px}.brand img{height:66px!important}
 #bellBtn{position:absolute;inset-inline-end:64px;top:50%;transform:translateY(-50%);font-size:19px;text-decoration:none;z-index:3}
 @media(max-width:800px){.brand img{height:60px!important}#bellBtn{inset-inline-end:58px}}
+/* v121 header clean all widths */
+#topbar nav a:not(#cartLink){display:none!important}
+#langToggle{display:none!important}
+#topbar .modeToggle{display:none!important}
+footer .modeToggle{display:inline-block!important}
+.brand img{height:64px!important}
