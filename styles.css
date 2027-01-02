@@ -1593,3 +1593,5 @@ footer .modeToggle{display:inline-block!important}
 #menuBtn{left:auto;right:12px}
 #bellBtn{left:58px;right:auto}
 #cartLink{left:10px!important;right:auto!important;position:absolute;top:50%;transform:translateY(-50%)}
+/* v124 space cart bell */
+#cartLink{left:8px!important}#bellBtn{left:64px!important}
