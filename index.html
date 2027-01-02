@@ -13,13 +13,13 @@
 <meta name="twitter:title" content="LILMA — الدفع عند الاستلام">
 <meta name="twitter:description" content="ملابس، الدفع عند الاستلام، التوصيل إلى جميع الولايات">
 <link rel="icon" id="siteFavicon" href="assets/logo-lilma.png">
-<link rel="manifest" href="manifest.webmanifest?v=118">
+<link rel="manifest" href="manifest.webmanifest?v=119">
 <meta name="theme-color" content="#c94f7c">
 <link rel="apple-touch-icon" id="siteTouchIcon" href="assets/icon-lilma-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preload" as="image" href="assets/banner-robe-purple.webp" fetchpriority="high">
-<link rel="stylesheet" href="styles.css?v=118">
+<link rel="stylesheet" href="styles.css?v=119">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <meta name="google-site-verification" content="rWFW2B45aUHTiRRoVRVFUowBvH4uU774gNZ-6uBYbrk" />
@@ -42,7 +42,7 @@
  <div class="splashBubbles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
  <button id="splashEnter" type="button">ادخل المتجر</button>
 </div>
-<header id="topbar">
+<header id="topbar"><button id="menuBtn" aria-label="القائمة">☰</button><div id="sideMenu" hidden><a href="#/">المتجر</a><a href="#/favorites">المفضلة</a><a href="#/blog">المدونة</a><a href="#/track">تتبع طلبك</a><a href="#/cart">السلة</a></div>
  <a href="#/" class="brand"><img id="storeLogo" src="assets/logo-lilma.png" alt="LILMA"><span id="storeBrandName">LILMA</span></a>
  <nav>
  <a href="#/" data-nav-label="shop">المتجر</a>
@@ -57,7 +57,7 @@
 <main id="app"></main>
 <footer>
  <div id="storeFooter"></div>
- <p><button class="btn small ghost" id="installApp" hidden>تثبيت التطبيق</button></p>
+ <p><button type="button" class="modeToggle" data-mode-toggle>الوضع: حسب النظام</button></p><p><button class="btn small ghost" id="installApp" hidden>تثبيت التطبيق</button></p>
 </footer>
 <nav class="mobileBottomNav" aria-label="التنقل السفلي"><span class="navBubble" aria-hidden="true"></span>
  <a href="#/favorites"><span class="navIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5C7 16.5 3.5 13.3 3.5 9.6 3.5 7 5.5 5 8 5c1.6 0 3.1.8 4 2.1C12.9 5.8 14.4 5 16 5c2.5 0 4.5 2 4.5 4.6 0 3.7-3.5 6.9-8.5 10.9z"/></svg></span>المفضلة</a>
@@ -69,6 +69,6 @@
 <a id="storeFloat" href="#/" aria-label="المتجر"><img src="assets/logo-lilma.png" alt=""><span>المتجر</span></a>
 <a id="waFloat" target="_blank" rel="noopener" aria-label="واتساب">واتساب</a>
 <script src="communes.js"></script>
-<script src="app.js?v=118"></script>
+<script src="app.js?v=119"></script>
 </body>
 </html>

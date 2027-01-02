@@ -1573,3 +1573,9 @@ header nav a{font-size:13px}
 @media(max-width:800px){.brand img{height:52px!important}#cartLink{font-size:12px!important}.modeToggle{font-size:10px!important;padding:4px 8px}}
 /* v118 header no overlap phone */
 @media(max-width:800px){#langToggle{display:none!important}.modeToggle{white-space:nowrap;max-width:92px;overflow:hidden;text-overflow:ellipsis}#cartLink{position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%)}.modeToggle{position:absolute;inset-inline-start:8px;top:50%;transform:translateY(-50%)}.brand img{height:50px!important}}
+/* v119 hamburger menu, mode at footer */
+#menuBtn{position:absolute;inset-inline-start:10px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:24px;cursor:pointer;z-index:3}
+#sideMenu{position:absolute;top:76px;inset-inline-start:10px;background:#fffdf8;border:1px solid #e8dcc8;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;z-index:70;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+#sideMenu[hidden]{display:none}
+@media(max-width:800px){.modeToggle{display:none!important}}
+footer .modeToggle{display:inline-block!important;position:static;transform:none}

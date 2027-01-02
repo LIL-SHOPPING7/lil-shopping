@@ -9528,3 +9528,5 @@ document.addEventListener("click",async function(e){
  try{await navigator.clipboard.writeText(EDITOR.welcomeCoupon.code);
  e.target.textContent="تنسخ ✓";}catch(err){e.target.textContent=EDITOR.welcomeCoupon.code;}
 });
+
+/* v119 hamburger */document.addEventListener('click',e=>{if(e.target.id==='menuBtn'){const m=document.getElementById('sideMenu');m.hidden=!m.hidden}if(e.target.closest&&e.target.closest('#sideMenu a'))document.getElementById('sideMenu').hidden=true});
