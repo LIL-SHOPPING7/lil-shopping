@@ -1602,3 +1602,5 @@ body{background:#fff8f0}
 #catChips .chip.on{background:#111;color:#fff}
 .heroBanner{border-radius:24px;margin:12px;overflow:hidden;background:#111}
 input[type=search],#q{border-radius:999px!important;padding:14px 20px!important}
+/* v126 floats above nav */
+#waFloat{bottom:92px!important}#storeFloat{bottom:92px!important}
