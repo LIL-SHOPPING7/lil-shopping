@@ -1556,3 +1556,9 @@ header nav a{font-size:13px}
 #topbar nav{display:flex;align-items:center;gap:14px;margin-inline-start:auto}
 .modeToggle{border:1px solid #e8dcc8;background:#fffdf8;border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer;color:#111}
 @media(max-width:700px){#topbar nav a:not(#cartLink){display:none}.brand img{height:40px!important}}
+/* v114 logo centered between icons */
+#topbar{position:sticky;top:0}
+.brand{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;background:transparent;padding:0 10px}
+.brand img{height:46px!important;width:auto;display:block}
+#topbar nav{width:100%;justify-content:space-between}
+@media(max-width:800px){#topbar nav a{display:none!important}#topbar nav #cartLink{display:flex!important}.modeToggle{order:-1}}
