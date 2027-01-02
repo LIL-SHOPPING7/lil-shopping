@@ -1595,3 +1595,10 @@ footer .modeToggle{display:inline-block!important}
 #cartLink{left:10px!important;right:auto!important;position:absolute;top:50%;transform:translateY(-50%)}
 /* v124 space cart bell */
 #cartLink{left:8px!important}#bellBtn{left:64px!important}
+/* v125 mockup coordination */
+body{background:#fff8f0}
+#catChips{display:flex;gap:10px;padding:12px 16px;overflow-x:auto}
+#catChips .chip{padding:10px 22px;border:1px solid #e8dcc8;border-radius:999px;background:#fffdf8;color:#111;text-decoration:none;font-weight:700;white-space:nowrap}
+#catChips .chip.on{background:#111;color:#fff}
+.heroBanner{border-radius:24px;margin:12px;overflow:hidden;background:#111}
+input[type=search],#q{border-radius:999px!important;padding:14px 20px!important}

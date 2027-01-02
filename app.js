@@ -12,7 +12,7 @@ let PIXEL_ID = CFG.META_PIXEL_ID || "";
 const TRACK = {meta:PIXEL_ID, tiktok:"", google:"", snap:"", pinterest:"", x:"", linkedin:"", gtm:""};
 /* v29: صور بانر الواجهة التي اختارها المالك — ليست صور منتجات للبيع،
  ولا تُستبدل تلقائيًا بصور المنتجات أو المتغيرات. */
-const HERO_BANNER_IMAGES=[
+const HERO_BANNER_IMAGES=["assets/banner-lilma.webp",
  "assets/banner-robe-purple.webp","assets/banner-bag-black.webp",
  "assets/banner-robe-blue.webp","assets/banner-bag-beige.webp",
  "assets/banner-robe-burgundy.webp","assets/banner-bag-brown.webp",
@@ -9530,3 +9530,5 @@ document.addEventListener("click",async function(e){
 });
 
 /* v119 hamburger */document.addEventListener('click',e=>{if(e.target.id==='menuBtn'){const m=document.getElementById('sideMenu');m.hidden=!m.hidden}if(e.target.closest&&e.target.closest('#sideMenu a'))document.getElementById('sideMenu').hidden=true});
+
+/* v125 mockup chips editable via collections */document.addEventListener('DOMContentLoaded',()=>{const a=document.querySelector('.announce');if(a&&!document.getElementById('catChips')){const d=document.createElement('div');d.id='catChips';d.innerHTML='<a class="chip on" href="#/">👗 نساء</a><a class="chip" href="#/">👔 رجال</a><a class="chip" href="#/">🏠 المنزل</a>';a.after(d)}});
