@@ -1610,3 +1610,8 @@ footer{background:#111!important;color:#fff8f0}
 /* v128 no duplicate name */
 .footerBrand b{display:none!important}
 #lilSplash h1,#lilSplash .splashName{display:none!important}
+/* v129 big logo search pill */
+#topbar{min-height:96px}.brand img{height:78px!important;width:auto}
+#topSearch{display:flex;align-items:center;gap:10px;margin:12px 16px 4px;background:#fffdf8;border:1px solid #e8dcc8;border-radius:999px;padding:10px 16px;box-shadow:0 4px 16px rgba(0,0,0,.05)}
+#topSearch input{flex:1;border:0;outline:0;background:transparent;font-size:15px}
+#topSearch button{background:#111;color:#fff;border:0;border-radius:12px;padding:8px 12px}
