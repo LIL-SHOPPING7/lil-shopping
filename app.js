@@ -57,6 +57,7 @@ const EDITOR_DEFAULTS={
  identity:{name:"Lil Shopping",logo:"assets/logo.png",favicon:"assets/logo.png"},
  nav:{shop:"المتجر",favorites:"المفضلة",blog:"المدونة",track:"تتبع طلبك",cart:"السلة"},
  announcement:{text:"الدفع عند الاستلام — التوصيل متوفر، ويظهر السعر الإجمالي قبل الطلب",visible:true},
+ welcomeCoupon:{visible:true,code:"WELCOME10",text:"كوبون ترحيبي لأول طلب"},
  splash:{cards:[
  {image:"assets/banner-robe-purple.webp",label:"روب قطيفة"},
  {image:"assets/banner-bag-beige.webp",label:"باك الشتاء"},
@@ -137,6 +138,9 @@ function normalizeStoreEditor(raw){
  Object.keys(c.nav).forEach(k=>c.nav[k]=editorText(c.nav[k],40)||EDITOR_DEFAULTS.nav[k]);
  c.announcement.text=editorText(c.announcement.text,240);
  c.announcement.visible=c.announcement.visible!==false;
+ c.welcomeCoupon.visible=c.welcomeCoupon.visible!==false;
+ c.welcomeCoupon.code=editorText(c.welcomeCoupon.code,30).toUpperCase();
+ c.welcomeCoupon.text=editorText(c.welcomeCoupon.text,120);
  c.splash.cards=(Array.isArray(c.splash.cards)?c.splash.cards:[]).slice(0,3)
  .map((x,i)=>({image:editorSafeUrl(x&&x.image,EDITOR_DEFAULTS.splash.cards[i].image),
  label:editorText(x&&x.label,40)||EDITOR_DEFAULTS.splash.cards[i].label}));
@@ -1498,6 +1502,9 @@ function viewHome(){
  </section>`,
  featured:`<section class="homeSection" id="section-featured"><div class="sectionHead"><h2>${esc(editorSection("featured").title)}</h2><p>${list.length} منتج · الأسعار بالدينار والدفع عند الاستلام</p></div>
  <div class="categoryChips" aria-label="تصنيفات المنتجات">${cats.map(c=>`<button type="button" class="catChip ${shopState.cat===c?"on":""}" data-cat="${esc(c)}">${catIcon(c)}${esc(c)}</button>`).join("")}</div>
+ ${EDITOR.welcomeCoupon.visible&&EDITOR.welcomeCoupon.code?`<div class="welcomeCoupon" style="display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;background:#fff0f5;border:1px dashed #c2185b;border-radius:14px;padding:10px;margin:10px 0">
+ <span>🎁 ${esc(EDITOR.welcomeCoupon.text)}: <b dir="ltr">${esc(EDITOR.welcomeCoupon.code)}</b></span>
+ <button type="button" class="btn small" id="copyWelcome">انسخ الكود</button></div>`:""}
  <div class="toolbar shopToolbar">
  <input id="q" type="search" list="searchSuggest" placeholder="ابحث عن منتج…" value="${esc(shopState.q)}">
  <label class="btn small ghost" title="ابحث بصورة" aria-label="ابحث بصورة">📷<input type="file" id="imgSearchFile" accept="image/*" hidden></label><datalist id="searchSuggest">${products.map(prod=>`<option value="${esc(prod.name)}">`).join("")}${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
@@ -5248,6 +5255,11 @@ function tabStoreEditor(draftIn){
  </div>
  <div class="row"><label>شارات الواجهة (سطر لكل شارة)</label>
  <textarea id="seHeroBadges" rows="4">${esc(cfg.hero.badges.join("\n"))}</textarea></div>
+ </div>
+ <div class="opCard"><h2>الكوبون الترحيبي</h2>
+ <label class="checkRow"><input type="checkbox" data-se="welcomeCoupon.visible" ${cfg.welcomeCoupon.visible?"checked":""}> إظهار الكوبون الترحيبي في المتجر</label>
+ ${seField("نص الكوبون","welcomeCoupon.text",cfg.welcomeCoupon.text)}
+ ${seField("كود الكوبون","welcomeCoupon.code",cfg.welcomeCoupon.code,{dir:"ltr",hint:"أنشئ نفس الكود في قسم التخفيضات وحدد قيمة الخصم والحد الأدنى."})}
  </div>
  <div class="opCard"><h2>صور شاشة الدخول الثلاث</h2>
  <p><small>هذه الصور تظهر عند فتح المتجر. ارفع صورة وبدّل اسمها، ثم احفظ للنشر.</small></p>
@@ -9508,4 +9520,11 @@ document.addEventListener("change",async function(e){
   if(box)box.scrollIntoView({behavior:"smooth"});
  }catch(err){ if(box)box.innerHTML="<p>تعذّر قراءة الصورة، جرّب صورة أخرى.</p>"; }
  e.target.value="";
+});
+
+/* v109: welcome coupon copy */
+document.addEventListener("click",async function(e){
+ if(e.target.id!=="copyWelcome")return;
+ try{await navigator.clipboard.writeText(EDITOR.welcomeCoupon.code);
+ e.target.textContent="تنسخ ✓";}catch(err){e.target.textContent=EDITOR.welcomeCoupon.code;}
 });
