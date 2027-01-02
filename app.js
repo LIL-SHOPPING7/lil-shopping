@@ -1499,12 +1499,14 @@ function viewHome(){
  featured:`<section class="homeSection" id="section-featured"><div class="sectionHead"><h2>${esc(editorSection("featured").title)}</h2><p>${list.length} منتج · الأسعار بالدينار والدفع عند الاستلام</p></div>
  <div class="categoryChips" aria-label="تصنيفات المنتجات">${cats.map(c=>`<button type="button" class="catChip ${shopState.cat===c?"on":""}" data-cat="${esc(c)}">${catIcon(c)}${esc(c)}</button>`).join("")}</div>
  <div class="toolbar shopToolbar">
- <input id="q" type="search" list="searchSuggest" placeholder="ابحث عن منتج…" value="${esc(shopState.q)}"><datalist id="searchSuggest">${products.map(prod=>`<option value="${esc(prod.name)}">`).join("")}${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
+ <input id="q" type="search" list="searchSuggest" placeholder="ابحث عن منتج…" value="${esc(shopState.q)}">
+ <label class="btn small ghost" title="ابحث بصورة" aria-label="ابحث بصورة">📷<input type="file" id="imgSearchFile" accept="image/*" hidden></label><datalist id="searchSuggest">${products.map(prod=>`<option value="${esc(prod.name)}">`).join("")}${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
  <select id="sort"><option value="new">الأحدث</option>
  <option value="priceAsc" ${shopState.sort==="priceAsc"?"selected":""}>السعر: من الأقل</option>
  <option value="priceDesc" ${shopState.sort==="priceDesc"?"selected":""}>السعر: من الأعلى</option><option value="name" ${shopState.sort==="name"?"selected":""}>الاسم</option><option value="stock" ${shopState.sort==="stock"?"selected":""}>المتوفر أولاً</option></select>
  <button class="btn small ${shopState.favOnly?"":"ghost"}" id="favOnly">♥ ${esc(EDITOR.nav.favorites)}</button>
  </div>
+ <div id="imgSearchResults"></div>
  ${list.length?`<div class="grid">${list.map(productCard).join("")}</div>`
  :`<p>لم نجد أي منتج مطابق لبحثك.</p>`}</section>`,
  categories:`<section class="homeSection" id="section-categories"><div class="sectionHead">
@@ -8708,6 +8710,7 @@ function viewCollection(id){
  app.innerHTML=`<section class="collectionHero">${c.image?`<img src="${esc(c.image)}" alt="">`:""}
  <div><h1>${esc(c.title)}</h1>${c.subtitle?`<p>${esc(c.subtitle)}</p>`:""}
  <p>${list.length} منتج · الدفع عند الاستلام</p></div></section>
+ <div id="imgSearchResults"></div>
  ${list.length?`<div class="grid">${list.map(productCard).join("")}</div>`
  :`<p class="emptyState">لا توجد منتجات في هذه المجموعة بعد.</p>`}
  <p><a href="#/">كل المنتجات ›</a></p>`;
@@ -9473,4 +9476,36 @@ document.addEventListener("click",async function(ev){
  }finally{
   ev.target.disabled=false;
   ev.target.textContent="توليد الوصف بالذكاء الاصطناعي";}
+});
+
+/* v108: search by image (like AliExpress) — colour similarity, on-device */
+document.addEventListener("change",async function(e){
+ if(e.target.id!=="imgSearchFile")return;
+ const file=e.target.files&&e.target.files[0]; if(!file)return;
+ const box=document.getElementById("imgSearchResults");
+ if(box)box.innerHTML="<p>جاري البحث بالصورة…</p>";
+ const hist=img=>{const c=document.createElement("canvas");c.width=c.height=32;
+  const x=c.getContext("2d");x.drawImage(img,0,0,32,32);
+  const d=x.getImageData(0,0,32,32).data,h=new Array(64).fill(0);
+  for(let i=0;i<d.length;i+=4)h[((d[i]>>6)<<4)|((d[i+1]>>6)<<2)|(d[i+2]>>6)]++;
+  return h.map(v=>v/1024);};
+ const load=src=>new Promise((res,rej)=>{const i=new Image();
+  i.crossOrigin="anonymous";i.onload=()=>res(i);i.onerror=rej;i.src=src;});
+ try{
+  const target=hist(await load(URL.createObjectURL(file)));
+  const scored=[];
+  for(const p of products){
+   const src=(p.variants&&p.variants[0]||{}).image_url; if(!src)continue;
+   try{const h=hist(await load(src));
+    let dist=0; for(let i=0;i<64;i++)dist+=Math.abs(h[i]-target[i]);
+    scored.push({p,score:Math.max(0,Math.round((1-dist/2)*100))});}catch(err){}
+  }
+  scored.sort((a,b)=>b.score-a.score);
+  if(box)box.innerHTML=scored.length?
+   `<h3>أقرب منتجات لصورتك</h3><div class="grid">${scored.slice(0,6).map(x=>
+    `<div>${productCard(x.p)}<p style="text-align:center"><small>تشابه ${x.score}٪</small></p></div>`).join("")}</div>`
+   :"<p>لم نجد منتجاً قريباً من هذه الصورة.</p>";
+  if(box)box.scrollIntoView({behavior:"smooth"});
+ }catch(err){ if(box)box.innerHTML="<p>تعذّر قراءة الصورة، جرّب صورة أخرى.</p>"; }
+ e.target.value="";
 });
